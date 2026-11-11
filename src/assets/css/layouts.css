@@ -1,0 +1,164 @@
+/* ============================================
+   layouts.css — Estilos compartidos de layouts
+   Admin / Docente / Secretaría
+   ============================================ */
+
+/* ---- Contenedor principal ---- */
+.lyt-layout {
+  display: flex;
+  min-height: 100vh;
+  background: #f1f5f9;
+}
+
+/* ---- Sidebar wrapper ---- */
+.lyt-sidebar-wrapper {
+  flex-shrink: 0;
+  align-self: stretch;
+  display: flex;
+}
+
+/* ---- Overlay móvil ---- */
+.lyt-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 40;
+}
+.lyt-overlay.open {
+  display: block;
+}
+
+/* ---- Área de contenido principal ---- */
+.lyt-main {
+  flex: 1;
+  min-height: 100vh;
+  padding: 24px 32px;
+  background: #f1f5f9;
+  min-width: 0;
+}
+
+/* ---- Header ---- */
+.lyt-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
+  background: #0f172a;
+  border-radius: 16px;
+  padding: 14px 20px;
+  border-left: 4px solid #dc661f;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.15);
+  animation: lyt-fadein 0.4s ease both;
+  position: relative;
+  overflow: hidden;
+}
+.lyt-header::after {
+  content: "";
+  position: absolute;
+  top: -32px; right: -32px;
+  width: 120px; height: 120px;
+  border-radius: 50%;
+  background: rgba(220, 102, 31, 0.06);
+  pointer-events: none;
+}
+.lyt-header::before {
+  content: "";
+  position: absolute;
+  bottom: -48px; right: 60px;
+  width: 160px; height: 160px;
+  border-radius: 50%;
+  background: rgba(220, 102, 31, 0.04);
+  pointer-events: none;
+}
+
+@keyframes lyt-fadein {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- Avatar ---- */
+.lyt-avatar {
+  width: 34px; height: 34px;
+  border-radius: 8px; flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.07);
+  border: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700;
+  color: rgba(255, 255, 255, 0.6);
+  letter-spacing: 0.04em;
+}
+
+/* ---- Badge de rol ---- */
+.lyt-badge {
+  font-size: 10px; font-weight: 800;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  color: #ffffff; border-radius: 8px;
+  padding: 6px 14px; white-space: nowrap;
+  position: relative; z-index: 1;
+  flex-shrink: 0;
+}
+
+/* ---- Dot sesión activa ---- */
+.lyt-dot {
+  display: inline-block;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #22c55e; margin-right: 6px;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+  vertical-align: middle; position: relative; top: -1px;
+}
+
+/* ---- Botón hamburger (solo móvil) ---- */
+.lyt-hamburger {
+  display: none;
+  align-items: center; justify-content: center;
+  width: 34px; height: 34px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 9px;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition: background 0.15s, border-color 0.15s;
+  position: relative; z-index: 1;
+}
+.lyt-hamburger:hover {
+  background: rgba(220, 102, 31, 0.15);
+  border-color: rgba(220, 102, 31, 0.4);
+}
+.lyt-hamburger:active {
+  transform: scale(0.95);
+}
+.lyt-hamburger svg {
+  width: 16px; height: 16px;
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 2;
+  stroke-linecap: round;
+  fill: none;
+}
+
+/* ---- Responsive ---- */
+@media (max-width: 768px) {
+  .lyt-sidebar-wrapper {
+    position: fixed;
+    top: 0; left: 0;
+    height: 100vh;
+    z-index: 50;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+  }
+  .lyt-sidebar-wrapper.open {
+    transform: translateX(0);
+  }
+  .lyt-main {
+    padding: 16px;
+  }
+  .lyt-hamburger {
+    display: flex;
+  }
+  .lyt-badge {
+    display: none;
+  }
+}

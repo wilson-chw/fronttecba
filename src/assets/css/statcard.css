@@ -1,0 +1,144 @@
+.sc-card {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid var(--app-border, #e4e7ec);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.sc-card:hover {
+  border-color: #cfd4dc;
+}
+
+.sc-body {
+  display: flex;
+  flex-direction: column;
+  padding: 15px 16px 13px;
+  flex: 1;
+}
+
+.sc-label {
+  margin: 0 0 8px;
+  color: #667085;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+.sc-value-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sc-value {
+  margin: 0;
+  color: #101828;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-icon {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #f5f6f8;
+  color: #475467;
+}
+
+.sc-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.sc-card.stat-estudiantes .sc-icon {
+  background: #fdf1e9;
+  color: #dc661f;
+}
+
+.sc-card.stat-carreras .sc-icon {
+  background: #eff8ff;
+  color: #1570ef;
+}
+
+.sc-card.stat-matriculaciones .sc-icon {
+  background: #ecfdf3;
+  color: #027a48;
+}
+
+.sc-card.stat-asignaturas .sc-icon {
+  background: #f4f3ff;
+  color: #6941c6;
+}
+
+.sc-trend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.sc-trend-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.sc-trend--up .sc-trend-badge {
+  background: #ecfdf3;
+  color: #027a48;
+}
+
+.sc-trend--down .sc-trend-badge {
+  background: #fef3f2;
+  color: #b42318;
+}
+
+.sc-trend-label {
+  color: #98a2b3;
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.sc-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 13px;
+}
+
+.sc-progress-track {
+  flex: 1;
+  height: 4px;
+  background: #f2f4f7;
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.sc-progress-fill {
+  height: 100%;
+  background: var(--app-brand, #dc661f);
+  border-radius: 99px;
+}
+
+.sc-progress-value {
+  min-width: 30px;
+  color: #667085;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}

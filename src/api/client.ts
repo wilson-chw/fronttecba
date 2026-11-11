@@ -1,0 +1,2306 @@
+import axios from "axios";
+
+import type {
+  AdminPorOfertaResponse,
+  AlumnoParaSesion,
+  Asignatura,
+  Asistencia,
+  BuscarEstudianteItem,
+  CalificacionRead,
+  Carrera,
+  Facultad,
+  GerencialCarrera,
+  GerencialFacultad,
+  GerencialModalidad,
+  CatalogoItem,
+  DashboardResumen,
+  DashboardDocenteResumen,
+  DashboardMKTResumen,
+  AsignaturaDocente,
+  Docente,
+  EstadoAsistencia,
+  Grupo,
+  HistorialEstudianteResponse,
+  HorarioOfertaCreate,
+  HorarioOfertaOut,
+  ImportacionResultado,
+  InscritoEnOferta,
+  Estudiante,
+  LoginPayload,
+  Matriculacion,
+  Modalidad,
+  OfertaAsignatura,
+  CarreraEstudiante,
+  OfertaAsignaturaResumen,
+  OfertaDisponible,
+  OfertaParaMatricular,
+  PaginatedResponse,
+  PeriodoAcademico,
+  PeriodoClase,
+  Turno,
+  OfertaConHorarios,
+  PlanificacionMateria,
+  PanelAlumnosResponse,
+  ResumenOfertaItem,
+  Rol,
+  SesionResumen,
+  TokenResponse,
+  Usuario,
+} from "../types/api";
+
+const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api/v1";
+const TOKEN_KEY = "sge_tecba_token";
+const USER_KEY  = "sge_tecba_user";
+const REALTIME_URL = import.meta.env.VITE_REALTIME_URL ?? `${API_URL.replace(/\/api\/v1$/, "")}/api/v1/realtime/stream`;
+
+export const api = axios.create({ baseURL: API_URL, timeout: 15000 });
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const isLoginEndpoint = (error.config?.url ?? "").includes("/auth/login");
+    if (error.response?.status === 401 && !isLoginEndpoint) {
+      authStorage.clear();
+      window.location.href = "/login";
+    }
+    return Promise.reject(error);
+  }
+);
+
+export const authStorage = {
+  getToken: () => localStorage.getItem(TOKEN_KEY),
+  setSession: (payload: TokenResponse) => {
+    localStorage.setItem(TOKEN_KEY, payload.access_token);
+    localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
+  },
+  clear: () => {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  },
+  getUser: () => {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  },
+};
+
+export function getRealtimeUrl(): string {
+  return REALTIME_URL;
+}
+
+export async function login(payload: LoginPayload): Promise<TokenResponse> {
+  const { data } = await api.post<TokenResponse>("/auth/login", payload);
+  authStorage.setSession(data);
+  return data;
+}
+
+export async function uploadImportFile(file: File): Promise<ImportacionResultado> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const { data } = await api.post<ImportacionResultado>("/importacion", formData);
+  return data;
+}
+
+export async function fetchDashboardResumen(): Promise<DashboardResumen> {
+  const { data } = await api.get<DashboardResumen>("/dashboard/resumen");
+  return data;
+}
+
+export async function fetchDashboardDocenteResumen(): Promise<DashboardDocenteResumen> {
+  const { data } = await api.get<DashboardDocenteResumen>("/dashboard/docente/resumen");
+  return data;
+}
+
+export async function fetchDashboardMKTResumen(): Promise<DashboardMKTResumen> {
+  const { data } = await api.get<DashboardMKTResumen>("/dashboard/mkt/resumen");
+  return data;
+}
+
+export async function fetchMisAsignaturas(): Promise<AsignaturaDocente[]> {
+  const { data } = await api.get<AsignaturaDocente[]>("/docente/mis-asignaturas");
+  return data;
+}
+
+export async function fetchMiHorario(): Promise<HorarioOfertaOut[]> {
+  const { data } = await api.get<HorarioOfertaOut[]>("/docente/horario");
+  return data;
+}
+
+export async function crearHorario(payload: HorarioOfertaCreate): Promise<HorarioOfertaOut> {
+  const { data } = await api.post<HorarioOfertaOut>("/docente/horario", payload);
+  return data;
+}
+
+export async function fetchEstudiantes(params: {
+  page: number;
+  pageSize: number;
+  search?: string;
+  estado_estudiante_id?: number | null;
+  genero_id?: number | null;
+  activo?: boolean | null;
+  registrado_por_id?: number | null;
+  ci_duplicado?: boolean | null;
+}) {
+  const { data } = await api.get<PaginatedResponse<Estudiante>>("/estudiantes", {
+    params: {
+      page: params.page,
+      page_size: params.pageSize,
+      search: params.search?.trim() || undefined,
+      estado_estudiante_id: params.estado_estudiante_id ?? undefined,
+      genero_id: params.genero_id ?? undefined,
+      activo: params.activo ?? undefined,
+      registrado_por_id: params.registrado_por_id ?? undefined,
+      ci_duplicado: params.ci_duplicado ?? undefined,
+    },
+  });
+  return data;
+}
+
+export interface IdentificadoresEstudiantePreview {
+  codigo_estudiante: string;
+  correo_institucional: string;
+  anio_ingreso: number;
+}
+
+export async function fetchIdentificadoresEstudiantePreview(params: {
+  carrera_id?: number | null;
+  nombres: string;
+  apellido_paterno?: string | null;
+  apellido_materno?: string | null;
+  anio?: number | null;
+}): Promise<IdentificadoresEstudiantePreview> {
+  const { data } = await api.get<IdentificadoresEstudiantePreview>(
+    "/estudiantes/identificadores-preview",
+    {
+      params: {
+        carrera_id: params.carrera_id ?? undefined,
+        nombres: params.nombres,
+        apellido_paterno: params.apellido_paterno || undefined,
+        apellido_materno: params.apellido_materno || undefined,
+        anio: params.anio ?? undefined,
+      },
+    },
+  );
+  return data;
+}
+
+export async function fetchCarreras(params: { page: number; pageSize: number }) {
+  const { data } = await api.get<PaginatedResponse<Carrera>>("/carreras", {
+    params: { page: params.page, page_size: params.pageSize },
+  });
+  return data;
+}
+
+export async function fetchAsignaturas(params: {
+  page: number;
+  pageSize: number;
+  search?: string;
+  carrera_id?: number;
+  sinCarrera?: boolean;
+}) {
+  const { data } = await api.get<PaginatedResponse<Asignatura>>("/asignaturas", {
+    params: {
+      page: params.page,
+      page_size: params.pageSize,
+      search: params.search || undefined,
+      carrera_id: params.carrera_id || undefined,
+      sin_carrera: params.sinCarrera || undefined,
+    },
+  });
+  return data;
+}
+
+export async function fetchMatriculaciones(params: { page: number; pageSize: number }) {
+  const { data } = await api.get<PaginatedResponse<Matriculacion>>("/matriculaciones", {
+    params: { page: params.page, page_size: params.pageSize },
+  });
+  return data;
+}
+
+export async function fetchInscripcionesEstudiante(estudiante_id: number): Promise<Matriculacion[]> {
+  const { data } = await api.get<PaginatedResponse<Matriculacion>>("/matriculaciones", {
+    params: { estudiante_id, page_size: 200 },
+  });
+  return data.items;
+}
+
+export async function fetchAsistencias(params: { page: number; pageSize: number }) {
+  const { data } = await api.get<PaginatedResponse<Asistencia>>("/asistencias", {
+    params: { page: params.page, page_size: params.pageSize },
+  });
+  return data;
+}
+
+export async function createCarrera(data: { codigo: string; nombre: string; nombre_oficial?: string | null; duracion?: string | null; modalidad_academica_id?: number | null; facultad_id?: number | null }) {
+  const { data: res } = await api.post<Carrera>("/carreras", data);
+  return res;
+}
+
+export async function updateCarrera(id: number, data: { codigo?: string; nombre?: string; nombre_oficial?: string | null; duracion?: string | null; activo?: boolean; modalidad_academica_id?: number | null; facultad_id?: number | null }) {
+  const { data: res } = await api.put<Carrera>(`/carreras/${id}`, data);
+  return res;
+}
+
+export async function deleteCarrera(id: number): Promise<void> {
+  await api.delete(`/carreras/${id}`);
+}
+
+export async function createAsignatura(data: { codigo: string; nombre: string; nombre_normalizado?: string | null }) {
+  const { data: res } = await api.post<Asignatura>("/asignaturas", data);
+  return res;
+}
+
+export async function updateAsignatura(id: number, data: { codigo?: string; nombre?: string; nombre_normalizado?: string | null; activo?: boolean }) {
+  const { data: res } = await api.put<Asignatura>(`/asignaturas/${id}`, data);
+  return res;
+}
+
+export async function deleteAsignatura(id: number): Promise<void> {
+  await api.delete(`/asignaturas/${id}`);
+}
+
+export async function fetchEstadosEstudiante(): Promise<{ id: number; nombre: string }[]> {
+  const { data } = await api.get("/estudiantes/estados");
+  return data;
+}
+
+export async function fetchGeneros(): Promise<{ id: number; codigo: string; nombre: string }[]> {
+  const { data } = await api.get("/estudiantes/catalogos/generos");
+  return data;
+}
+
+export async function fetchPlanesPago(): Promise<{ id: number; codigo: string; nombre: string }[]> {
+  const { data } = await api.get("/estudiantes/catalogos/planes-pago");
+  return data;
+}
+
+export async function fetchTiposBeca(): Promise<{ id: number; codigo: string; nombre: string; porcentaje_descuento: number }[]> {
+  const { data } = await api.get("/estudiantes/catalogos/tipos-beca");
+  return data;
+}
+
+export async function createEstudiante(data: {
+  cedula_identidad?: string | null;
+  emision_ci?: string | null;
+  extension_ci?: string | null;
+  codigo_estudiante?: string | null;
+  nombres: string;
+  apellido_paterno?: string | null;
+  apellido_materno?: string | null;
+  genero_id?: number | null;
+  telefono?: string | null;
+  correo?: string | null;
+  estado_estudiante_id?: number | null;
+  observacion?: string | null;
+  activo?: boolean;
+  carrera_id?: number | null;
+  fecha_inscripcion?: string | null;
+  fecha_nacimiento?: string | null;
+  gestion_ingreso?: string | null;
+  trabaja?: boolean;
+  lugar_trabajo?: string | null;
+  horario_trabajo?: string | null;
+  plan_pago_id?: number | null;
+  direccion?: string | null;
+  nombre_colegio?: string | null;
+  tipo_colegio?: string | null;
+  ciudad_colegio?: string | null;
+  anio_bachiller?: number | null;
+  anio_diploma?: number | null;
+  es_bth?: boolean;
+  apoderado_nombre?: string | null;
+  apoderado_relacion?: string | null;
+  apoderado_direccion?: string | null;
+  apoderado_ci?: string | null;
+  apoderado_telefono?: string | null;
+  referencia_nombre_completo?: string | null;
+  referencia_parentesco?: string | null;
+  referencia_telefono?: string | null;
+  correo_institucional?: string | null;
+  turno_id?: number | null;
+  periodo_ingreso_id?: number | null;
+  tipo_inscripcion?: string | null;
+  registrado_por_id?: number | null;
+}): Promise<Estudiante> {
+  const { data: res } = await api.post<Estudiante>("/estudiantes", data);
+  return res;
+}
+
+export async function fetchRegistradores(): Promise<{ id: number; nombre_completo: string; rol_nombre?: string; rol_codigo?: string }[]> {
+  const { data } = await api.get<{ id: number; nombre_completo: string; rol_nombre?: string; rol_codigo?: string }[]>("/estudiantes/catalogos/registradores");
+  return data;
+}
+
+export async function downloadFichaInscripcionPdf(estudianteId: number, codigo?: string | null): Promise<void> {
+  const response = await api.get(`/estudiantes/${estudianteId}/ficha-pdf`, {
+    responseType: "blob",
+  });
+  const url = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.setAttribute("download", `Ficha_Inscripcion_${codigo || estudianteId}.pdf`);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+export async function updateEstudiante(id: number, data: {
+  cedula_identidad?: string | null;
+  emision_ci?: string | null;
+  extension_ci?: string | null;
+  codigo_estudiante?: string | null;
+  nombres?: string;
+  apellido_paterno?: string | null;
+  apellido_materno?: string | null;
+  genero_id?: number | null;
+  telefono?: string | null;
+  correo?: string | null;
+  correo_institucional?: string | null;
+  estado_estudiante_id?: number;
+  observacion?: string | null;
+  activo?: boolean;
+  trabaja?: boolean;
+  lugar_trabajo?: string | null;
+  horario_trabajo?: string | null;
+  plan_pago_id?: number | null;
+  carrera_id?: number | null;
+  fecha_nacimiento?: string | null;
+  fecha_inscripcion?: string | null;
+  gestion_ingreso?: string | null;
+  direccion?: string | null;
+  nombre_colegio?: string | null;
+  tipo_colegio?: string | null;
+  ciudad_colegio?: string | null;
+  anio_bachiller?: number | null;
+  anio_diploma?: number | null;
+  es_bth?: boolean;
+  apoderado_nombre?: string | null;
+  apoderado_relacion?: string | null;
+  apoderado_direccion?: string | null;
+  apoderado_ci?: string | null;
+  apoderado_telefono?: string | null;
+  referencia_nombre_completo?: string | null;
+  referencia_parentesco?: string | null;
+  referencia_telefono?: string | null;
+  turno_id?: number | null;
+  periodo_ingreso_id?: number | null;
+  tipo_inscripcion?: string | null;
+  registrado_por_id?: number | null;
+}): Promise<Estudiante> {
+  const { data: res } = await api.put<Estudiante>(`/estudiantes/${id}`, data);
+  return res;
+}
+
+export type ImportacionEstudiantesResult = {
+  ok: boolean;
+  total: number;
+  creados: number;
+  omitidos: number;
+  errores: string[];
+};
+
+export async function descargarFormatoEstudiantes(): Promise<Blob> {
+  const { data } = await api.get<Blob>("/estudiantes/formato-excel", {
+    responseType: "blob",
+  });
+  return data;
+}
+
+export async function exportarEstudiantesExcel(): Promise<Blob> {
+  const { data } = await api.get<Blob>("/estudiantes/exportar-excel", {
+    responseType: "blob",
+  });
+  return data;
+}
+
+export async function importarEstudiantesExcel(file: File): Promise<ImportacionEstudiantesResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const { data } = await api.post<ImportacionEstudiantesResult>("/estudiantes/importar-excel", formData);
+  return data;
+}
+
+export async function fetchBecaActiva(estudianteId: number): Promise<{
+  id: number;
+  tipo_beca_id: number;
+  tipo_beca_nombre: string;
+  porcentaje_real: number;
+  condicion?: string | null;
+  documento_url?: string | null;
+  documento_pendiente?: boolean;
+  carrera_nombre?: string | null;
+} | null> {
+  try {
+    const { data } = await api.get(`/estudiantes/${estudianteId}/beca-activa`);
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function upsertBecaActiva(estudianteId: number, tipoBecaId: number, porcentaje?: number): Promise<void> {
+  await api.put(`/estudiantes/${estudianteId}/beca-activa`, { tipo_beca_id: tipoBecaId, porcentaje_real: porcentaje });
+}
+
+export async function deleteBecaActiva(estudianteId: number): Promise<void> {
+  await api.delete(`/estudiantes/${estudianteId}/beca-activa`);
+}
+
+export async function reinscribirEstudiante(id: number, data: {
+  nombres?: string;
+  apellido_paterno?: string | null;
+  apellido_materno?: string | null;
+  cedula_identidad?: string | null;
+  emision_ci?: string | null;
+  extension_ci?: string | null;
+  fecha_nacimiento?: string | null;
+  telefono?: string | null;
+  correo?: string | null;
+  genero_id?: number | null;
+  direccion?: string | null;
+  trabaja?: boolean;
+  lugar_trabajo?: string | null;
+  horario_trabajo?: string | null;
+  nombre_colegio?: string | null;
+  tipo_colegio?: string | null;
+  ciudad_colegio?: string | null;
+  anio_bachiller?: number | null;
+  anio_diploma?: number | null;
+  es_bth?: boolean;
+  apoderado_nombre?: string | null;
+  apoderado_relacion?: string | null;
+  apoderado_direccion?: string | null;
+  apoderado_ci?: string | null;
+  apoderado_telefono?: string | null;
+  referencia_nombre_completo?: string | null;
+  referencia_parentesco?: string | null;
+  referencia_telefono?: string | null;
+  estado_estudiante_id?: number | null;
+  carrera_id?: number | null;
+  plan_pago_id?: number | null;
+  observacion?: string | null;
+  activo?: boolean;
+  turno_id?: number | null;
+  periodo_ingreso_id?: number | null;
+  tipo_inscripcion?: string | null;
+}): Promise<Estudiante> {
+  const { data: res } = await api.patch<Estudiante>(`/estudiantes/${id}/reinscripcion`, data);
+  return res;
+}
+
+export async function fetchEstudiantesCatalogoTurnos(): Promise<CatalogoItem[]> {
+  const { data } = await api.get<CatalogoItem[]>("/estudiantes/catalogos/turnos");
+  return data;
+}
+
+export async function fetchEstudiantesCatalogoPeriodos(): Promise<CatalogoItem[]> {
+  const { data } = await api.get<CatalogoItem[]>("/estudiantes/catalogos/periodos");
+  return data;
+}
+
+export async function uploadFotoEstudiante(
+  estudianteId: number,
+  tipo: "ci" | "diploma" | "perfil" | "beca",
+  file: File,
+): Promise<{ url: string; tipo: string }> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const { data } = await api.post(`/estudiantes/${estudianteId}/fotos?tipo=${tipo}`, formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data;
+}
+
+export async function fetchFotosEstudiante(
+  estudianteId: number
+): Promise<{ ci: string | null; diploma: string | null; perfil: string | null; beca?: string | null }> {
+  const { data } = await api.get<{ ci: string | null; diploma: string | null; perfil: string | null; beca?: string | null }>(
+    `/estudiantes/${estudianteId}/fotos`
+  );
+  return data;
+}
+
+export interface BecaEstudiante {
+  id: number;
+  estudiante_id: number;
+  condicion: "BECADO" | "BECADO_INSTITUCIONAL" | string;
+  tipo_beca_id?: number | null;
+  tipo_beca_nombre?: string | null;
+  carrera_id?: number | null;
+  carrera_nombre?: string | null;
+  periodo_academico_id?: number | null;
+  periodo_nombre?: string | null;
+  documento_url?: string | null;
+  documento_pendiente: boolean;
+  observacion?: string | null;
+  version?: number;
+  activo?: boolean;
+}
+
+export async function crearBecaEstudiante(
+  estudianteId: number,
+  payload: {
+    condicion: "BECADO" | "BECADO_INSTITUCIONAL";
+    carrera_id?: number | null;
+    periodo_academico_id?: number | null;
+    documento_url?: string | null;
+    documento_pendiente?: boolean;
+    observacion?: string | null;
+  },
+): Promise<BecaEstudiante> {
+  const { data } = await api.post<BecaEstudiante>(`/estudiantes/${estudianteId}/beca`, payload);
+  return data;
+}
+
+export async function actualizarBecaDocumento(
+  estudianteId: number,
+  becaId: number,
+  payload: { documento_url?: string | null; documento_pendiente?: boolean; observacion?: string | null },
+): Promise<BecaEstudiante> {
+  const { data } = await api.patch<BecaEstudiante>(`/estudiantes/${estudianteId}/beca/${becaId}`, payload);
+  return data;
+}
+
+export async function fetchBecaEstudianteCaja(estudianteId: number): Promise<BecaEstudiante | null> {
+  const { data } = await api.get<BecaEstudiante | null>(`/cajera/estudiantes/${estudianteId}/beca`);
+  return data ?? null;
+}
+
+export async function deleteEstudiante(id: number): Promise<void> {
+  await api.delete(`/estudiantes/${id}`);
+}
+
+export async function limpiarTodosDatosEstudiantes(): Promise<{
+  ok: boolean;
+  mensaje: string;
+  eliminados: Record<string, number>;
+}> {
+  const { data } = await api.delete("/estudiantes/limpiar-datos", { params: { confirmar: true } });
+  return data;
+}
+
+// ── tipos locales ────────────────────────────────────────────────────────────
+// BUG E FIX: CatalogoItem ya viene del import de ../types/api — eliminada la
+// redeclaración local que causaba "Duplicate identifier 'CatalogoItem'" en TS.
+export type EstudianteDropdownItem = {
+  id: number;
+  nombre_completo: string;
+  cedula_identidad: string | null;
+  codigo_estudiante?: string | null;
+  foto_perfil_url?: string | null;
+  estado_estudiante?: string | null;
+  carrera_nombre?: string | null;
+};
+export type CarreraActivaItem = {
+  id: number;
+  codigo: string;
+  nombre: string;
+  facultad: string | null;
+  modalidad: string | null;
+  total_materias: number;
+  niveles: { id: number; nombre: string; total_materias: number }[];
+};
+export type InscribirMatriculaPayload = {
+  estudiante_id: number;
+  carrera_id: number;
+  periodo_academico_id: number;
+  asignatura_ids: number[];
+  nivel_academico_id?: number | null;
+  fecha_matricula?: string | null;
+  observacion?: string | null;
+  selecciones?: { asignatura_id: number; horario_ids: number[] }[];
+};
+export type InscribirMatriculaResponse = {
+  ok: boolean;
+  matriculacion_id: number;
+  numero_matricula: string;
+  creadas: number;
+  omitidas: number;
+  estudiante: {
+    id: number;
+    nombre_completo: string;
+    cedula_identidad: string | null;
+    codigo_estudiante: string | null;
+  };
+  carrera: { id: number; nombre: string; codigo: string };
+  periodo: { id: number; nombre: string };
+  materias: {
+    asignatura_id: number;
+    codigo: string;
+    nombre: string;
+    nivel: string | null;
+    horas: number;
+  }[];
+};
+type OfertaDropdownItem = { id: number; label: string };
+type MatriculacionCreatePayload = {
+  estudiante_id: number;
+  oferta_asignatura_id: number;
+  estado_inscripcion_id?: number | null;
+  fecha_inscripcion?: string | null;
+  codigo_estudiante_origen?: string | null;
+  cedula_identidad_origen?: string | null;
+  observacion?: string | null;
+};
+type MatriculacionUpdatePayload = {
+  estado_inscripcion_id?: number | null;
+  fecha_inscripcion?: string | null;
+  codigo_estudiante_origen?: string | null;
+  cedula_identidad_origen?: string | null;
+  observacion?: string | null;
+  activo?: boolean | null;
+};
+type OkResponse = { ok: boolean; error?: string };
+
+// ── Matriculaciones ──────────────────────────────────────────────────────────
+export async function fetchEstadosInscripcion(): Promise<CatalogoItem[]> {
+  const { data } = await api.get<CatalogoItem[]>("/matriculaciones/catalogos/estados");
+  return data;
+}
+
+export async function fetchEstudiantesDropdown(q = ""): Promise<EstudianteDropdownItem[]> {
+  const { data } = await api.get<EstudianteDropdownItem[]>("/matriculaciones/catalogos/estudiantes", { params: { q } });
+  return data;
+}
+
+export async function fetchCarrerasPorEstudiante(estudianteId: number): Promise<CarreraEstudiante[]> {
+  const { data } = await api.get<CarreraEstudiante[]>("/matriculaciones/catalogos/carreras-por-estudiante", {
+    params: { estudiante_id: estudianteId },
+  });
+  return data;
+}
+
+export async function fetchCarrerasActivas(): Promise<CarreraActivaItem[]> {
+  const { data } = await api.get<CarreraActivaItem[]>("/matriculaciones/catalogos/carreras-activas");
+  return data;
+}
+
+export async function inscribirMatricula(
+  payload: InscribirMatriculaPayload,
+): Promise<InscribirMatriculaResponse> {
+  const { data } = await api.post<InscribirMatriculaResponse>("/matriculaciones/inscribir", payload);
+  return data;
+}
+
+export async function downloadKardexPdf(matriculacionId: number, numero?: string | null): Promise<void> {
+  const { data } = await api.get<Blob>(`/matriculaciones/${matriculacionId}/kardex-pdf`, {
+    responseType: "blob",
+  });
+  const href = URL.createObjectURL(new Blob([data as BlobPart], { type: "application/pdf" }));
+  const anchor = document.createElement("a");
+  anchor.href = href;
+  anchor.download = `Programacion_Estudiantil_${numero || matriculacionId}.pdf`;
+  anchor.click();
+  URL.revokeObjectURL(href);
+}
+
+export async function fetchOfertaParaMatricular(
+  estudianteId: number,
+  carreraId: number | null,
+  turnoId?: number | null,
+  grupoId?: number | null,
+): Promise<OfertaParaMatricular[]> {
+  const params: Record<string, unknown> = { estudiante_id: estudianteId };
+  if (carreraId !== null) params.carrera_id = carreraId;
+  if (turnoId != null) params.turno_id = turnoId;
+  if (grupoId != null) params.grupo_id = grupoId;
+  const { data } = await api.get<OfertaParaMatricular[]>("/matriculaciones/oferta-para-matricular", { params });
+  return data;
+}
+
+export async function fetchOfertasDropdown(): Promise<OfertaDropdownItem[]> {
+  const { data } = await api.get<OfertaDropdownItem[]>("/matriculaciones/catalogos/ofertas");
+  return data;
+}
+
+export async function createMatriculacion(payload: MatriculacionCreatePayload): Promise<OkResponse> {
+  const { data } = await api.post<OkResponse>("/matriculaciones", payload);
+  return data;
+}
+
+export async function updateMatriculacion(id: number, payload: MatriculacionUpdatePayload): Promise<OkResponse> {
+  const { data } = await api.put<OkResponse>(`/matriculaciones/${id}`, payload);
+  return data;
+}
+
+export async function deleteMatriculacion(id: number): Promise<OkResponse> {
+  const { data } = await api.delete<OkResponse>(`/matriculaciones/${id}`);
+  return data;
+}
+
+export async function limpiarTodasMatriculaciones(): Promise<{
+  mensaje: string;
+  eliminados: {
+    inscripciones: number;
+    matriculaciones: number;
+    detalle_asistencia: number;
+    estudiante_carreras: number;
+  };
+  estudiantes_actualizados: number;
+}> {
+  const { data } = await api.delete("/matriculaciones/limpiar-todas", {
+    params: { confirmar: true },
+  });
+  return data;
+}
+
+// ── Asistencia manual (Secretaría) ──────────────────────────────────────────
+export async function fetchCarrerasLista(facultad_id?: number | null): Promise<Carrera[]> {
+  const { data } = await api.get<PaginatedResponse<Carrera>>("/carreras", {
+    params: { page: 1, page_size: 100, ...(facultad_id ? { facultad_id } : {}) },
+  });
+  return data.items;
+}
+
+export async function fetchFacultadesLista(): Promise<Facultad[]> {
+  const { data } = await api.get<PaginatedResponse<Facultad>>("/facultades", {
+    params: { page: 1, page_size: 100, solo_activas: true },
+  });
+  return data.items;
+}
+
+export async function fetchModalidadesLista(): Promise<Modalidad[]> {
+  const { data } = await api.get<Modalidad[]>("/periodos-academicos/modalidades");
+  return data;
+}
+
+export async function fetchOfertasPorCarrera(
+  carrera_id: number | null,
+  periodo_id?: number | null,
+): Promise<OfertaAsignaturaResumen[]> {
+  const params: Record<string, unknown> = { page_size: 300 };
+  if (carrera_id === null) {
+    params.cursos_libres = true;
+  } else {
+    params.carrera_id = carrera_id;
+  }
+  if (periodo_id) {
+    params.periodo_academico_id = periodo_id;
+  } else {
+    params.activo = true;
+  }
+  const { data } = await api.get<OfertaAsignaturaResumen[] | PaginatedResponse<OfertaAsignaturaResumen>>("/oferta-asignaturas", {
+    params,
+  });
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray((data as PaginatedResponse<OfertaAsignaturaResumen>).items)) {
+    return (data as PaginatedResponse<OfertaAsignaturaResumen>).items;
+  }
+  return [];
+}
+
+export async function fetchSesionesPorOferta(
+  oferta_asignatura_id: number,
+  sinAsistencia = false,
+): Promise<SesionResumen[]> {
+  const { data } = await api.get<SesionResumen[]>("/sesiones", {
+    params: {
+      oferta_asignatura_id,
+      ...(sinAsistencia ? { sin_asistencia: true } : {}),
+    },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchAlumnosPorSesion(sesion_id: number): Promise<AlumnoParaSesion[]> {
+  const { data } = await api.get<AlumnoParaSesion[]>(`/sesiones/${sesion_id}/alumnos`);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchEstadosAsistencia(): Promise<EstadoAsistencia[]> {
+  const { data } = await api.get<EstadoAsistencia[]>("/asistencias/estados");
+  return data;
+}
+
+export async function registrarAsistencia(payload: {
+  sesion_asistencia_id: number;
+  estudiante_id: number;
+  estado_asistencia_id: number | null;
+  observacion?: string | null;
+}): Promise<OkResponse> {
+  try {
+    const res = await api.post("/asistencias", payload);
+    const data = res.data as { ok?: boolean; error?: string };
+    if (data?.ok === false) {
+      return { ok: false, error: data.error ?? "Error al registrar asistencia." };
+    }
+    return { ok: true };
+  } catch (e: unknown) {
+    const status = (e as { response?: { status?: number } })?.response?.status;
+    if (status === 401) throw e;
+    const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+    return { ok: false, error: msg ?? "Error al registrar asistencia." };
+  }
+}
+
+// ── Docentes ─────────────────────────────────────────────────────────────────
+export async function fetchDocentes(params: { page: number; pageSize: number; search?: string }) {
+  const { data } = await api.get<PaginatedResponse<Docente>>("/docentes", {
+    params: { page: params.page, page_size: params.pageSize, search: params.search?.trim() || undefined },
+  });
+  return data;
+}
+
+export async function createDocente(data: {
+  codigo_docente?: string | null;
+  nombres: string;
+  apellidos: string;
+  cedula_identidad?: string | null;
+  emision_ci?: string | null;
+  phone?: string | null;
+  correo?: string | null;
+  profesion?: string | null;
+  nombre_usuario: string;
+  password: string;
+}): Promise<Docente> {
+  const { data: res } = await api.post<Docente>("/docentes", data);
+  return res;
+}
+
+export async function updateDocente(id: number, data: {
+  codigo_docente?: string | null;
+  nombres?: string;
+  apellidos?: string;
+  cedula_identidad?: string | null;
+  emision_ci?: string | null;
+  phone?: string | null;
+  correo?: string | null;
+  profesion?: string | null;
+  activo?: boolean;
+}): Promise<Docente> {
+  const { data: res } = await api.put<Docente>(`/docentes/${id}`, data);
+  return res;
+}
+
+export type ImportacionDocentesResult = {
+  ok: boolean;
+  total: number;
+  creados: number;
+  omitidos: number;
+  errores: string[];
+};
+
+export async function descargarFormatoDocentes(): Promise<Blob> {
+  const { data } = await api.get<Blob>("/docentes/formato-excel", {
+    responseType: "blob",
+  });
+  return data;
+}
+
+export async function exportarDocentesExcel(): Promise<Blob> {
+  const { data } = await api.get<Blob>("/docentes/exportar-excel", {
+    responseType: "blob",
+  });
+  return data;
+}
+
+export async function importarDocentesExcel(file: File): Promise<ImportacionDocentesResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const { data } = await api.post<ImportacionDocentesResult>("/docentes/importar-excel", formData, {
+    timeout: 180000,
+  });
+  return data;
+}
+
+export async function deleteDocente(id: number): Promise<void> {
+  await api.delete(`/docentes/${id}`);
+}
+
+export async function resetPasswordDocente(id: number, nueva_password: string): Promise<void> {
+  await api.post(`/docentes/${id}/reset-password`, { nueva_password });
+}
+
+export async function cambiarUsuarioDocente(id: number, nuevo_usuario: string): Promise<void> {
+  await api.post(`/docentes/${id}/cambiar-usuario`, { nuevo_usuario });
+}
+
+export async function sincronizarDocentes(): Promise<{ sincronizados: number; mensaje: string }> {
+  const { data } = await api.post<{ sincronizados: number; mensaje: string }>("/docentes/sincronizar");
+  return data;
+}
+
+export async function eliminarTodosLosDocentes(): Promise<{ ok: boolean; eliminados_docentes: number; eliminados_usuarios: number; mensaje: string }> {
+  const { data } = await api.delete<{ ok: boolean; eliminados_docentes: number; eliminados_usuarios: number; mensaje: string }>("/docentes/eliminar-todos");
+  return data;
+}
+
+// ── Períodos Académicos ───────────────────────────────────────────────────────
+export async function fetchModalidades(): Promise<Modalidad[]> {
+  const { data } = await api.get<Modalidad[]>("/periodos-academicos/modalidades");
+  return data;
+}
+
+export async function fetchPeriodos(params: { page: number; pageSize: number; search?: string }) {
+  const { data } = await api.get<PaginatedResponse<PeriodoAcademico>>("/periodos-academicos", {
+    params: { page: params.page, page_size: params.pageSize, search: params.search?.trim() || undefined },
+  });
+  return data;
+}
+
+export async function createPeriodo(data: {
+  codigo: string;
+  nombre: string;
+  modalidad_academica_id?: number | null;
+  fecha_inicio?: string | null;
+  fecha_fin?: string | null;
+  actual?: boolean;
+}): Promise<PeriodoAcademico> {
+  const { data: res } = await api.post<PeriodoAcademico>("/periodos-academicos", data);
+  return res;
+}
+
+export async function updatePeriodo(id: number, data: {
+  codigo?: string;
+  nombre?: string;
+  modalidad_academica_id?: number | null;
+  fecha_inicio?: string | null;
+  fecha_fin?: string | null;
+  actual?: boolean;
+  activo?: boolean;
+}): Promise<{ ok: boolean }> {
+  const { data: res } = await api.put<{ ok: boolean }>(`/periodos-academicos/${id}`, data);
+  return res;
+}
+
+export async function deletePeriodo(id: number): Promise<{ ok: boolean }> {
+  const { data: res } = await api.delete<{ ok: boolean }>(`/periodos-academicos/${id}`);
+  return res;
+}
+
+export async function establecerPeriodoActual(id: number): Promise<PeriodoAcademico> {
+  const { data: res } = await api.post<PeriodoAcademico>(`/periodos-academicos/${id}/establecer-actual`);
+  return res;
+}
+
+export async function limpiarPlanificacionPeriodo(id: number): Promise<{ ok: boolean; mensaje: string }> {
+  const { data: res } = await api.delete<{ ok: boolean; mensaje: string }>(`/periodos-academicos/${id}/planificacion`);
+  return res;
+}
+
+export async function limpiarTodosLosPeriodos(): Promise<{ ok: boolean; eliminados: number; mensaje: string }> {
+  const { data: res } = await api.delete<{ ok: boolean; eliminados: number; mensaje: string }>(`/periodos-academicos/limpiar-todos`);
+  return res;
+}
+
+// ── Ofertas de Asignatura ─────────────────────────────────────────────────────
+export async function fetchNiveles(modalidad_academica_id?: number | null): Promise<CatalogoItem[]> {
+  const { data } = await api.get<CatalogoItem[]>("/oferta-asignaturas/catalogos/niveles", {
+    params: modalidad_academica_id ? { modalidad_academica_id } : undefined,
+  });
+  return data;
+}
+
+export async function fetchTurnos(): Promise<CatalogoItem[]> {
+  const { data } = await api.get<CatalogoItem[]>("/oferta-asignaturas/catalogos/turnos");
+  return data;
+}
+
+export async function fetchGrupos(): Promise<CatalogoItem[]> {
+  const { data } = await api.get<CatalogoItem[]>("/oferta-asignaturas/catalogos/grupos");
+  return data;
+}
+
+export async function fetchOfertas(params: {
+  page: number;
+  pageSize: number;
+  carrera_id?: number | null;
+  periodo_academico_id?: number | null;
+  turno_id?: number | null;
+  nivel_academico_id?: number | null;
+}) {
+  const { data } = await api.get<PaginatedResponse<OfertaAsignatura>>("/oferta-asignaturas", {
+    params: {
+      page: params.page,
+      page_size: params.pageSize,
+      carrera_id: params.carrera_id ?? undefined,
+      periodo_academico_id: params.periodo_academico_id ?? undefined,
+      turno_id: params.turno_id ?? undefined,
+      nivel_academico_id: params.nivel_academico_id ?? undefined,
+    },
+  });
+  return data;
+}
+
+export async function createOferta(data: {
+  asignatura_id: number;
+  carrera_id: number | null;
+  modalidad_academica_id: number | null;
+  periodo_academico_id: number;
+  nivel_academico_id?: number | null;
+  turno_id?: number | null;
+  grupo_id?: number | null;
+  cupo_maximo?: number | null;
+}): Promise<OfertaAsignatura> {
+  const { data: res } = await api.post<OfertaAsignatura>("/oferta-asignaturas", data);
+  return res;
+}
+
+export async function generarOfertasDesdePensum(payload: {
+  carrera_id: number;
+  periodo_academico_id: number;
+  turno_id?: number | null;
+  grupo_id?: number | null;
+}): Promise<{ creadas: number; mensaje: string }> {
+  const { data } = await api.post<{ creadas: number; mensaje: string }>("/oferta-asignaturas/generar-desde-pensum", payload);
+  return data;
+}
+
+export async function updateOferta(id: number, data: {
+  nivel_academico_id?: number | null;
+  turno_id?: number | null;
+  grupo_id?: number | null;
+  activo?: boolean;
+}): Promise<OfertaAsignatura> {
+  const { data: res } = await api.put<OfertaAsignatura>(`/oferta-asignaturas/${id}`, data);
+  return res;
+}
+
+export async function obtenerOCrearGrupo(data: {
+  asignatura_id: number;
+  carrera_id: number | null;
+  modalidad_academica_id: number | null;
+  periodo_academico_id: number;
+  nivel_academico_id?: number | null;
+  turno_id: number;
+  grupo_id: number;
+}): Promise<OfertaAsignatura> {
+  const { data: res } = await api.post<OfertaAsignatura>("/oferta-asignaturas/grupo", data);
+  return res;
+}
+
+export async function deleteOferta(id: number): Promise<void> {
+  await api.delete(`/oferta-asignaturas/${id}`);
+}
+
+export async function fetchInscritosPorOferta(oferta_id: number): Promise<InscritoEnOferta[]> {
+  const { data } = await api.get<InscritoEnOferta[]>(`/oferta-asignaturas/${oferta_id}/inscritos`);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchPeriodosLista(): Promise<PeriodoAcademico[]> {
+  const { data } = await api.get<PaginatedResponse<PeriodoAcademico>>("/periodos-academicos", {
+    params: { page: 1, page_size: 100, solo_activos: false },
+  });
+  return data.items;
+}
+
+export async function fetchAsignaturasLista(carrera_id?: number): Promise<Asignatura[]> {
+  const { data } = await api.get<PaginatedResponse<Asignatura>>("/asignaturas", {
+    params: { page: 1, page_size: 200, ...(carrera_id ? { carrera_id } : {}) },
+  });
+  return data.items;
+}
+
+// ── Usuarios ─────────────────────────────────────────────────────────────────
+export async function fetchRoles(): Promise<Rol[]> {
+  const { data } = await api.get<Rol[]>("/usuarios/catalogos/roles");
+  return data;
+}
+
+export async function fetchUsuarios(params: { page: number; pageSize: number; search?: string }) {
+  const { data } = await api.get<PaginatedResponse<Usuario>>("/usuarios", {
+    params: { page: params.page, page_size: params.pageSize, search: params.search?.trim() || undefined },
+  });
+  return data;
+}
+
+export async function createUsuario(data: {
+  nombre_usuario: string;
+  nombre_completo: string;
+  correo?: string | null;
+  password: string;
+  rol_id: number;
+}): Promise<Usuario> {
+  const { data: res } = await api.post<Usuario>("/usuarios", data);
+  return res;
+}
+
+export async function updateUsuario(id: number, data: {
+  nombre_completo?: string;
+  correo?: string | null;
+  rol_id?: number | null;
+}): Promise<Usuario> {
+  const { data: res } = await api.put<Usuario>(`/usuarios/${id}`, data);
+  return res;
+}
+
+export async function toggleUsuarioActivo(id: number, activo: boolean): Promise<Usuario> {
+  const { data: res } = await api.patch<Usuario>(`/usuarios/${id}/activo`, { activo });
+  return res;
+}
+
+export async function cambiarPasswordUsuario(id: number, password: string): Promise<void> {
+  await api.patch(`/usuarios/${id}/password`, { password });
+}
+
+export async function deleteUsuario(id: number): Promise<void> {
+  await api.delete(`/usuarios/${id}`);
+}
+
+export async function fetchAsignaturasPorCarreraNivel(
+  carrera_id: number,
+  nivel_academico_id?: number | null,
+): Promise<Asignatura[]> {
+  if (!carrera_id) return [];
+  const { data } = await api.get<PaginatedResponse<OfertaAsignatura>>("/oferta-asignaturas", {
+    params: {
+      page: 1,
+      page_size: 100,
+      carrera_id,
+      ...(nivel_academico_id ? { nivel_academico_id } : {}),
+    },
+  });
+  if (data.items.length === 0) {
+    const all = await api.get<PaginatedResponse<Asignatura>>("/asignaturas", {
+      params: { page: 1, page_size: 100 },
+    });
+    return all.data.items;
+  }
+  const seen = new Set<number>();
+  return data.items
+    .filter((o) => { if (seen.has(o.asignatura_id)) return false; seen.add(o.asignatura_id); return true; })
+    .map((o) => ({
+      id: o.asignatura_id,
+      codigo: "",
+      nombre: o.asignatura_nombre,
+      nombre_normalizado: null,
+      activo: true,
+      carreras: [],
+    }));
+}
+
+// ── Niveles Académicos ────────────────────────────────────────────────────────
+export async function fetchNivelesAcademicos(): Promise<import("../types/api").NivelAcademico[]> {
+  const { data } = await api.get<import("../types/api").NivelAcademico[]>("/niveles-academicos");
+  return data;
+}
+
+export async function createNivelAcademico(payload: {
+  codigo: string;
+  nombre: string;
+  descripcion?: string | null;
+}): Promise<import("../types/api").NivelAcademico> {
+  const { data } = await api.post<import("../types/api").NivelAcademico>("/niveles-academicos", payload);
+  return data;
+}
+
+export async function updateNivelAcademico(
+  id: number,
+  payload: { codigo?: string; nombre?: string; descripcion?: string | null; activo?: boolean },
+): Promise<import("../types/api").NivelAcademico> {
+  const { data } = await api.put<import("../types/api").NivelAcademico>(`/niveles-academicos/${id}`, payload);
+  return data;
+}
+
+export async function deleteNivelAcademico(id: number): Promise<void> {
+  await api.delete(`/niveles-academicos/${id}`);
+}
+
+// ── Pensum ────────────────────────────────────────────────────────────────────
+export interface PensumItem {
+  id: number;
+  asignatura_id: number;
+  asignatura_nombre: string;
+  asignatura_codigo: string;
+  carrera_id: number;
+  carrera_nombre: string;
+  nivel_academico_id: number | null;
+  nivel_nombre: string | null;
+  codigo_en_carrera: string | null;
+  resolucion: string | null;
+  prerrequisito: string | null;
+  horas: number | null;
+  orden: number | null;
+}
+
+export async function fetchPensumVersiones(): Promise<number[]> {
+  const { data } = await api.get<number[]>("/pensum/versiones");
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchPensum(
+  params?: { carrera_id?: number; nivel_academico_id?: number; malla_id?: number } | number,
+  malla_id?: number
+): Promise<PensumItem[]> {
+  const queryParams = typeof params === "number" ? { carrera_id: params, malla_id } : (params || {});
+  const { data } = await api.get<PensumItem[]>("/pensum", {
+    params: queryParams,
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function createPensumItem(payload: {
+  carrera_id: number;
+  nivel_academico_id?: number | null;
+  codigo_asignatura?: string;
+  nombre_asignatura?: string;
+  codigo_en_carrera?: string;
+  resolucion?: string;
+  prerrequisito?: string;
+  horas?: number;
+  orden?: number;
+  asignatura_id?: number;
+  malla_id?: number;
+}): Promise<PensumItem> {
+  const { data: res } = await api.post<PensumItem>("/pensum", payload);
+  return res;
+}
+
+export async function deletePensumItem(id: number): Promise<void> {
+  await api.delete(`/pensum/${id}`);
+}
+
+export async function importarMallaExcel(
+  carreraId: number,
+  mallaId: number = 1
+): Promise<{ ok: boolean; carrera: string; asignaturas_importadas: number }> {
+  const { data } = await api.post(`/pensum/importar-excel/${carreraId}`, null, {
+    params: { malla_id: mallaId },
+  });
+  return data;
+}
+
+export async function clonarCarreraPensum(payload: {
+  carrera_id: number;
+  malla_origen_id?: number;
+  malla_destino_id: number;
+}): Promise<{ ok: boolean; materias_clonadas: number; message: string }> {
+  const { data } = await api.post("/pensum/clonar-carrera", {
+    carrera_id: payload.carrera_id,
+    malla_origen_id: payload.malla_origen_id ?? 1,
+    malla_destino_id: payload.malla_destino_id,
+  });
+  return data;
+}
+
+// ── Docente self-assign ───────────────────────────────────────────────────────
+export async function fetchOfertasDisponibles(): Promise<OfertaDisponible[]> {
+  const { data } = await api.get<OfertaDisponible[]>("/docente/ofertas-disponibles");
+  return Array.isArray(data) ? data : [];
+}
+
+export async function asignarseAOferta(oferta_asignatura_id: number): Promise<{ ok: boolean; asignacion_id: number }> {
+  const { data } = await api.post<{ ok: boolean; asignacion_id: number }>("/docente/asignarse", { oferta_asignatura_id });
+  return data;
+}
+
+export async function divorciarseDeOferta(asignacion_id: number): Promise<void> {
+  await api.delete(`/docente/asignaciones/${asignacion_id}`);
+}
+
+export async function eliminarHorarioDocente(asignacion_id: number): Promise<void> {
+  await api.delete(`/docente/asignaciones/${asignacion_id}/horario`);
+}
+
+// ── Grupos (admin) ────────────────────────────────────────────────────────────
+export async function fetchGruposAdmin(): Promise<Grupo[]> {
+  const { data } = await api.get<Grupo[]>("/grupos");
+  return Array.isArray(data) ? data : [];
+}
+
+export async function createGrupo(data: { codigo: string; nombre: string }): Promise<Grupo> {
+  const { data: res } = await api.post<Grupo>("/grupos", data);
+  return res;
+}
+
+export async function updateGrupo(id: number, data: { codigo?: string; nombre?: string; activo?: boolean }): Promise<Grupo> {
+  const { data: res } = await api.put<Grupo>(`/grupos/${id}`, data);
+  return res;
+}
+
+export async function deleteGrupo(id: number): Promise<void> {
+  await api.delete(`/grupos/${id}`);
+}
+
+// ── Admin: asignaciones de un docente ────────────────────────────────────────
+export interface AsignacionRead {
+  id: number;
+  docente_id: number;
+  oferta_asignatura_id: number;
+  activo: boolean;
+  docente_nombre: string | null;
+  asignatura_nombre: string | null;
+  carrera_nombre: string | null;
+  periodo_nombre: string | null;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export async function fetchAsignacionesDocente(docente_id: number): Promise<AsignacionRead[]> {
+  const { data } = await api.get<AsignacionRead[]>(`/docentes/${docente_id}/asignaciones`);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchFacultades(params: { page: number; pageSize: number; soloActivas?: boolean }) {
+  const { data } = await api.get<PaginatedResponse<Facultad>>("/facultades", {
+    params: { page: params.page, page_size: params.pageSize, solo_activas: params.soloActivas ?? false },
+  });
+  return data;
+}
+
+export async function createFacultad(data: { codigo: string; nombre: string; descripcion?: string | null }) {
+  const { data: res } = await api.post<Facultad>("/facultades", data);
+  return res;
+}
+
+export async function updateFacultad(id: number, data: { codigo?: string; nombre?: string; descripcion?: string | null; activo?: boolean }) {
+  const { data: res } = await api.put<Facultad>(`/facultades/${id}`, data);
+  return res;
+}
+
+export async function deleteFacultad(id: number): Promise<void> {
+  await api.delete(`/facultades/${id}`);
+}
+
+export async function fetchGerencialFacultades(): Promise<GerencialFacultad[]> {
+  const { data } = await api.get<GerencialFacultad[]>("/reportes/gerencial/facultades");
+  return data;
+}
+
+export async function fetchGerencialCarreras(params?: { facultad_id?: number; modalidad_id?: number }): Promise<GerencialCarrera[]> {
+  const { data } = await api.get<GerencialCarrera[]>("/reportes/gerencial/carreras", { params });
+  return data;
+}
+
+export async function fetchGerencialModalidades(): Promise<GerencialModalidad[]> {
+  const { data } = await api.get<GerencialModalidad[]>("/reportes/gerencial/modalidades");
+  return data;
+}
+
+export async function fetchReporteFacultad(params?: {
+  periodo_id?: number | null;
+  carrera_id?: number | null;
+}): Promise<unknown> {
+  const q: Record<string, unknown> = {};
+  if (params?.periodo_id) q.periodo_id = params.periodo_id;
+  if (params?.carrera_id) q.carrera_id = params.carrera_id;
+  const { data } = await api.get("/reportes/facultad", { params: q });
+  return data;
+}
+
+export async function downloadReporteMatriculacionesPdf(params: {
+  search?: string;
+  carrera_id?: number | null;
+  periodo_academico_id?: number | null;
+  fecha_desde?: string;
+  fecha_hasta?: string;
+}): Promise<Blob> {
+  const q: Record<string, unknown> = {};
+  if (params.search)               q.search = params.search;
+  if (params.carrera_id)           q.carrera_id = params.carrera_id;
+  if (params.periodo_academico_id) q.periodo_academico_id = params.periodo_academico_id;
+  if (params.fecha_desde)          q.fecha_desde = params.fecha_desde;
+  if (params.fecha_hasta)          q.fecha_hasta = params.fecha_hasta;
+  const { data } = await api.get<Blob>("/reportes/matriculaciones/pdf", { params: q, responseType: "blob" });
+  return data;
+}
+
+export async function downloadReportePadronPdf(params: {
+  search?: string;
+  activo?: boolean | null;
+}): Promise<Blob> {
+  const q: Record<string, unknown> = {};
+  if (params.search)            q.search = params.search;
+  if (params.activo !== null && params.activo !== undefined) q.activo = params.activo;
+  const { data } = await api.get<Blob>("/reportes/estudiantes/padron", { params: q, responseType: "blob" });
+  return data;
+}
+
+export async function downloadReporteMallaPdf(carreraId: number): Promise<Blob> {
+  const { data } = await api.get<Blob>(`/reportes/malla/${carreraId}`, { responseType: "blob" });
+  return data;
+}
+
+export async function downloadHorarioClasesPdf(params: {
+  periodo_id: number;
+  carrera_id: number;
+  nivel_id?: number | null;
+  turno_id?: number | null;
+  grupo_id?: number | null;
+  nombre_archivo?: string;
+}): Promise<void> {
+  const query: Record<string, unknown> = {
+    periodo_id: params.periodo_id,
+    carrera_id: params.carrera_id,
+  };
+  if (params.nivel_id) query.nivel_id = params.nivel_id;
+  if (params.turno_id) query.turno_id = params.turno_id;
+  if (params.grupo_id) query.grupo_id = params.grupo_id;
+
+  const response = await api.get<Blob>("/reportes/horario-clases-pdf", {
+    params: query,
+    responseType: "blob",
+  });
+  const url = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.setAttribute("download", params.nombre_archivo || "Horario_Clases.pdf");
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+export async function updatePensumCodigo(
+  asignatura_id: number,
+  carrera_id: number,
+  codigo_en_carrera: string | null,
+): Promise<void> {
+  await api.patch("/pensum/codigo-en-carrera", { asignatura_id, carrera_id, codigo_en_carrera });
+}
+
+export async function fetchResumenOferta(ofertaId: number, tipoNota = "FINAL"): Promise<ResumenOfertaItem[]> {
+  const { data } = await api.get<ResumenOfertaItem[]>(`/calificaciones/resumen-oferta/${ofertaId}`, { params: { tipo_nota: tipoNota } });
+  return data;
+}
+
+export async function createCalificacion(payload: {
+  inscripcion_id: number;
+  tipo_nota: string;
+  valor: number;
+  observacion?: string | null;
+}): Promise<CalificacionRead> {
+  const { data } = await api.post<CalificacionRead>("/calificaciones", payload);
+  return data;
+}
+
+export async function updateCalificacion(id: number, payload: { valor?: number; observacion?: string | null }): Promise<CalificacionRead> {
+  const { data } = await api.put<CalificacionRead>(`/calificaciones/${id}`, payload);
+  return data;
+}
+
+// ── Horarios de ofertas (asignación) ─────────────────────────────────────────
+export async function fetchHorariosPorPeriodo(params: {
+  periodo_academico_id: number;
+  carrera_id?: number | null;
+  turno_id?: number | null;
+}): Promise<OfertaConHorarios[]> {
+  const { data } = await api.get<OfertaConHorarios[]>("/horario-clases/por-periodo", {
+    params: {
+      periodo_academico_id: params.periodo_academico_id,
+      carrera_id: params.carrera_id ?? undefined,
+      turno_id: params.turno_id ?? undefined,
+    },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchPlanificacion(
+  periodo_academico_id: number,
+  carrera_id: number,
+): Promise<PlanificacionMateria[]> {
+  const { data } = await api.get<PlanificacionMateria[]>("/oferta-asignaturas/planificacion", {
+    params: { periodo_academico_id, carrera_id },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function cargarMallaPlanificacion(payload: {
+  carrera_id: number;
+  periodo_academico_id: number;
+}): Promise<{ ok: boolean; total: number; creadas: number; existentes: number; mensaje: string }> {
+  const { data } = await api.post("/oferta-asignaturas/cargar-malla", payload);
+  return data;
+}
+
+export async function fetchPeriodosClase(turno_id?: number | null): Promise<PeriodoClase[]> {
+  const { data } = await api.get<PeriodoClase[]>("/periodos-clase", {
+    params: { turno_id: turno_id ?? undefined },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function createHorarioClase(payload: {
+  oferta_asignatura_id: number;
+  asignacion_docente_id?: number | null;
+  sin_docente?: boolean;
+  dia_semana: number;
+  hora_inicio: string;
+  hora_fin: string;
+}): Promise<void> {
+  await api.post("/horario-clases", payload);
+}
+
+export async function updateHorarioClase(
+  id: number,
+  payload: {
+    dia_semana?: number;
+    hora_inicio?: string;
+    hora_fin?: string;
+    activo?: boolean;
+    asignacion_docente_id?: number | null;
+  },
+): Promise<void> {
+  await api.put(`/horario-clases/${id}`, payload);
+}
+
+export async function deleteHorarioClase(id: number): Promise<void> {
+  await api.delete(`/horario-clases/${id}`);
+}
+
+export async function fetchDocentesLista(): Promise<Docente[]> {
+  const { data } = await api.get<PaginatedResponse<Docente>>("/docentes", {
+    params: { page: 1, page_size: 100 },
+  });
+  return data.items;
+}
+
+export async function createAsignacionDocente(payload: {
+  docente_id: number;
+  oferta_asignatura_id: number;
+}): Promise<AsignacionRead> {
+  const { data } = await api.post<AsignacionRead>("/docentes/asignaciones", payload);
+  return data;
+}
+
+export async function deleteAsignacionDocente(id: number): Promise<void> {
+  await api.delete(`/docentes/asignaciones/${id}`);
+}
+
+export async function fetchPanelAlumnos(params: {
+  periodo_academico_id: number;
+  carrera_id?: number | null;
+}): Promise<PanelAlumnosResponse> {
+  const { data } = await api.get<PanelAlumnosResponse>("/matriculaciones/panel-alumnos", {
+    params: {
+      periodo_academico_id: params.periodo_academico_id,
+      carrera_id: params.carrera_id ?? undefined,
+    },
+  });
+  return data;
+}
+
+export type HorarioAlumnoItem = {
+  asignatura_nombre: string;
+  carrera_nombre: string;
+  turno_nombre: string;
+  grupo_nombre: string;
+  docente_nombre: string;
+  horarios: { dia_semana: number; hora_inicio: string; hora_fin: string }[];
+};
+
+export async function fetchHorarioEstudiante(
+  estudiante_id: number,
+  periodo_academico_id: number
+): Promise<HorarioAlumnoItem[]> {
+  const { data } = await api.get<HorarioAlumnoItem[]>(
+    `/estudiantes/${estudiante_id}/horario`,
+    { params: { periodo_academico_id } }
+  );
+  return Array.isArray(data) ? data : [];
+}
+
+// ── Admin calificaciones ──────────────────────────────────────────────────────
+export async function buscarEstudiantesAdmin(q: string): Promise<BuscarEstudianteItem[]> {
+  if (q.length < 2) return [];
+  const { data } = await api.get<BuscarEstudianteItem[]>("/calificaciones/admin/buscar-estudiantes", { params: { q } });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchHistorialEstudiante(estudiante_id: number): Promise<HistorialEstudianteResponse> {
+  const { data } = await api.get<HistorialEstudianteResponse>("/calificaciones/admin/historial-estudiante", { params: { estudiante_id } });
+  return data;
+}
+
+export async function fetchAdminPorOferta(oferta_id: number): Promise<AdminPorOfertaResponse> {
+  const { data } = await api.get<AdminPorOfertaResponse>(`/calificaciones/admin/por-oferta/${oferta_id}`);
+  return data;
+}
+
+export async function fetchOfertasParaCalificaciones(params: {
+  carrera_id: number;
+  asignatura_id?: number | null;
+  periodo_academico_id?: number | null;
+}): Promise<OfertaAsignatura[]> {
+  const { data } = await api.get<PaginatedResponse<OfertaAsignatura>>("/oferta-asignaturas", {
+    params: {
+      page: 1,
+      page_size: 100,
+      carrera_id: params.carrera_id,
+      asignatura_id: params.asignatura_id ?? undefined,
+      periodo_academico_id: params.periodo_academico_id ?? undefined,
+    },
+  });
+  return data.items;
+}
+
+// ── Cajera: Estudiantes inscriptos & Cobros ─────────────────────────────────
+export interface MateriaInscripta {
+  inscripcion_id: number;
+  oferta_asignatura_id: number;
+  asignatura_id: number;
+  asignatura_codigo: string;
+  asignatura_nombre: string;
+  nivel_academico_id?: number | null;
+  nivel_nombre: string;
+  turno_nombre: string;
+  grupo_codigo: string;
+  estado_inscripcion: string;
+  fecha_inscripcion?: string | null;
+}
+
+export interface CarreraInscripta {
+  carrera_id: number;
+  carrera_nombre: string;
+  carrera_codigo: string;
+  matriculacion_id?: number | null;
+  total_materias: number;
+  materias: MateriaInscripta[];
+}
+
+export interface EstudianteInscripto {
+  estudiante_id: number;
+  nombre_completo: string;
+  cedula_identidad: string;
+  codigo_estudiante: string;
+  telefono: string;
+  correo: string;
+  estado_estudiante: string;
+  activo: boolean;
+  foto_perfil_url?: string | null;
+  carrera_asignada_id?: number | null;
+  carrera_asignada_nombre?: string | null;
+  total_carreras: number;
+  total_materias: number;
+  carreras: CarreraInscripta[];
+}
+
+export interface RegistrarCobroPayload {
+  estudiante_id: number;
+  carrera_id: number;
+  inscripcion_ids: number[];
+  concepto: string;
+  metodo_pago: string;
+  monto_total: number;
+  observacion?: string;
+}
+
+export interface ComprobanteCobroResponse {
+  ok: boolean;
+  numero_comprobante: string;
+  fecha_emision: string;
+  estudiante_nombre: string;
+  cedula_identidad: string;
+  carrera_nombre: string;
+  concepto: string;
+  metodo_pago: string;
+  monto_total: number;
+  total_materias_cobradas: number;
+  mensaje: string;
+}
+
+export async function fetchEstudiantesInscriptos(params?: { search?: string; carrera_id?: number }): Promise<EstudianteInscripto[]> {
+  const { data } = await api.get<EstudianteInscripto[]>("/cajera/estudiantes-inscriptos", { params });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function registrarCobroCaja(payload: RegistrarCobroPayload): Promise<ComprobanteCobroResponse> {
+  const { data } = await api.post<ComprobanteCobroResponse>("/cajera/registrar-cobro", payload);
+  return data;
+}
+
+export interface EstudiantePorCobrar {
+  estudiante_id: number;
+  nombre_completo: string;
+  cedula_identidad: string;
+  codigo_estudiante: string;
+  estado_estudiante: string;
+  carrera_id?: number | null;
+  carrera_nombre?: string | null;
+  registrado_por_nombre?: string | null;
+  total_pagado: number;
+  ultimo_pago?: string | null;
+  cantidad_pagos: number;
+}
+
+export interface PagoEstudiante {
+  id: number;
+  estudiante_id: number;
+  matriculacion_id?: number | null;
+  concepto: string;
+  descripcion?: string | null;
+  monto: number;
+  metodo_pago: string;
+  numero_recibo: string;
+  fecha_pago: string;
+  estado: string;
+  observacion?: string | null;
+  total_plan?: number | null;
+  registrado_por_nombre?: string | null;
+}
+
+export interface RegistrarPagoPayload {
+  estudiante_id: number;
+  matriculacion_id?: number | null;
+  concepto: "GARANTIA" | "ADMISION" | "MATRICULA" | "PRACTICA" | "GRADUACION" | "CUOTA" | "PAGO_PLAN" | "OTRO";
+  descripcion?: string | null;
+  monto: number;
+  metodo_pago: string;
+  observacion?: string | null;
+  total_plan?: number | null;
+}
+
+export interface RegistrarPagoResponse {
+  ok: boolean;
+  pago: PagoEstudiante;
+  total_pagado: number;
+  saldo?: number | null;
+  estado_pago?: string | null;
+}
+
+export async function fetchEstudiantesPorCobrar(params?: { search?: string }): Promise<EstudiantePorCobrar[]> {
+  const { data } = await api.get<EstudiantePorCobrar[]>("/cajera/estudiantes-por-cobrar", { params });
+  return Array.isArray(data) ? data : [];
+}
+
+export interface DashboardCajeraCarrera {
+  carrera_id: number;
+  carrera_nombre: string;
+  estudiantes_con_plan: number;
+  planes: number;
+  total_plan: number;
+  total_pagado: number;
+  saldo: number;
+}
+
+export interface DashboardCajeraComposicion {
+  regulares: number;
+  becados_social: number;
+  becados_institucional: number;
+  total: number;
+}
+
+export interface DashboardCajeraEstudiante {
+  estudiante_id: number;
+  nombre_completo: string;
+  cedula_identidad: string;
+  codigo_estudiante: string;
+  carrera_id: number | null;
+  carrera_nombre: string;
+  condicion: string;
+  beca_id: number | null;
+  plan_id: number | null;
+  total_plan: number;
+  total_beca: number;
+  total_pagado: number;
+  saldo: number;
+  estado_plan: string | null;
+}
+
+export interface DashboardCajeroResumen {
+  usuario_id: number;
+  nombre_cajero: string;
+  usuario_login: string;
+  rol_codigo: string;
+  rol_nombre: string;
+  total_cobros: number;
+  total_recaudado: number;
+  ultimo_cobro?: string;
+}
+
+export interface DashboardUltimoCobro {
+  id: number;
+  fecha: string;
+  hora: string;
+  descripcion: string;
+  concepto: string;
+  monto: number;
+  metodo_pago: string;
+  numero_recibo: string;
+  grupo_comprobante: string;
+  estudiante_nombre: string;
+  estudiante_ci: string;
+  registrado_por: string;
+  rol_codigo: string;
+  rol_nombre: string;
+}
+
+export interface DashboardCajeraResumen {
+  preinscritos: number;
+  inscritos: number;
+  inscritos_con_plan: number;
+  becados: number;
+  planes: number;
+  total_plan: number;
+  total_pagado: number;
+  saldo: number;
+  composicion: DashboardCajeraComposicion;
+  cajeros_resumen?: DashboardCajeroResumen[];
+  ultimos_cobros?: DashboardUltimoCobro[];
+  estudiantes_detalle: DashboardCajeraEstudiante[];
+  carreras: DashboardCajeraCarrera[];
+}
+
+export async function fetchDashboardCajera(): Promise<DashboardCajeraResumen> {
+  const { data } = await api.get<DashboardCajeraResumen>("/cajera/dashboard");
+  return data;
+}
+
+export async function fetchPagosEstudiante(estudianteId: number): Promise<PagoEstudiante[]> {
+  const { data } = await api.get<PagoEstudiante[]>("/cajera/pagos", {
+    params: { estudiante_id: estudianteId },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function registrarPagoEstudiante(payload: RegistrarPagoPayload): Promise<RegistrarPagoResponse> {
+  const { data } = await api.post<RegistrarPagoResponse>("/cajera/pagos", payload);
+  return data;
+}
+
+export async function eliminarPagosAnticiposEstudiante(
+  estudianteId: number
+): Promise<{ ok: boolean; mensaje: string; eliminados: number }> {
+  const { data } = await api.delete<{ ok: boolean; mensaje: string; eliminados: number }>(
+    `/cajera/estudiantes/${estudianteId}/pagos-anticipos`
+  );
+  return data;
+}
+
+export async function eliminarAnticipoPlan(
+  planId: number
+): Promise<{ ok: boolean; mensaje: string }> {
+  const { data } = await api.delete<{ ok: boolean; mensaje: string }>(
+    `/cajera/planes/${planId}/anticipo`
+  );
+  return data;
+}
+
+export async function eliminarPago(
+  pagoId: number
+): Promise<{ ok: boolean; mensaje: string }> {
+  const { data } = await api.delete<{ ok: boolean; mensaje: string }>(
+    `/cajera/pagos/${pagoId}`
+  );
+  return data;
+}
+
+export async function eliminarPlanPago(
+  planId: number
+): Promise<{ ok: boolean; mensaje: string }> {
+  const { data } = await api.delete<{ ok: boolean; mensaje: string }>(
+    `/cajera/planes/${planId}`
+  );
+  return data;
+}
+
+// ==========================================
+// MODALIDADES DE PAGO (OTRAS CARRERAS Y ARANCELES)
+// ==========================================
+
+export interface ModalidadPago {
+  id: number;
+  carrera: string;
+  regimen: string | null;
+  modalidad_pago: string | null;
+  nro_cuotas: number | null;
+  costo_credito: number | null;
+  pago: number;
+  observacion: string | null;
+  tomar_en_cuenta: string | null;
+  activo: boolean;
+}
+
+export interface ModalidadPagoCreateUpdate {
+  carrera: string;
+  regimen?: string | null;
+  modalidad_pago?: string | null;
+  nro_cuotas?: number | null;
+  costo_credito?: number | null;
+  pago: number;
+  observacion?: string | null;
+  tomar_en_cuenta?: string | null;
+  activo?: boolean;
+}
+
+export async function fetchModalidadesPago(params?: { search?: string; regimen?: string }): Promise<ModalidadPago[]> {
+  const { data } = await api.get<ModalidadPago[]>("/cajera/modalidades-pago", { params });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function crearModalidadPago(payload: ModalidadPagoCreateUpdate): Promise<ModalidadPago> {
+  const { data } = await api.post<ModalidadPago>("/cajera/modalidades-pago", payload);
+  return data;
+}
+
+export async function actualizarModalidadPago(id: number, payload: ModalidadPagoCreateUpdate): Promise<ModalidadPago> {
+  const { data } = await api.put<ModalidadPago>(`/cajera/modalidades-pago/${id}`, payload);
+  return data;
+}
+
+export async function descargarPlanPagoPdf(payload: any): Promise<Blob> {
+  const res = await api.post("/cajera/plan-pago/pdf", payload, {
+    responseType: "blob",
+  });
+  return res.data;
+}
+
+export interface PlanPagoItem {
+  id: number;
+  plan_id?: number;
+  tipo: string;
+  nro_cuota?: number | null;
+  descripcion: string;
+  observacion?: string | null;
+  fecha_vencimiento?: string | null;
+  monto: number;
+  monto_pagado: number;
+  monto_beca: number;
+  beca_id?: number | null;
+  estado: string;
+  orden: number;
+}
+
+export interface PlanPagoGuardado {
+  id: number;
+  estudiante_id: number;
+  matriculacion_id?: number | null;
+  periodo_academico_id?: number | null;
+  carrera_id?: number | null;
+  total_plan: number;
+  total_inicial: number;
+  total_colegiatura: number;
+  anticipo_aplicado: number;
+  total_pagado: number;
+  total_beca: number;
+  saldo: number;
+  estado: string;
+  observacion?: string | null;
+  fecha_generacion?: string | null;
+  nombre_completo?: string | null;
+  cedula_identidad?: string | null;
+  codigo_estudiante?: string | null;
+  telefono?: string | null;
+  correo?: string | null;
+  foto_perfil_url?: string | null;
+  carrera_nombre?: string | null;
+  periodo_nombre?: string | null;
+  items: PlanPagoItem[];
+}
+
+export interface PlanPagoResumen {
+  id: number;
+  estudiante_id: number;
+  matriculacion_id?: number | null;
+  total_plan: number;
+  total_pagado: number;
+  total_beca?: number;
+  saldo: number;
+  estado: string;
+  fecha_generacion?: string | null;
+  nombre_completo: string;
+  cedula_identidad?: string | null;
+  codigo_estudiante?: string | null;
+  carrera_nombre?: string | null;
+  periodo_nombre?: string | null;
+  total_items: number;
+  items_pendientes: number;
+}
+
+export interface GuardarPlanPagoPayload {
+  estudiante_id: number;
+  matriculacion_id?: number | null;
+  periodo_academico_id?: number | null;
+  carrera_id?: number | null;
+  total_plan: number;
+  total_inicial: number;
+  total_colegiatura: number;
+  anticipo_aplicado?: number;
+  observacion?: string | null;
+  beca_id?: number | null;
+  beca_documento_url?: string | null;
+  beca_observacion?: string | null;
+  items: Array<{
+    tipo: string;
+    nro_cuota?: number | null;
+    descripcion: string;
+    observacion?: string | null;
+    fecha_vencimiento?: string | null;
+    monto: number;
+    monto_beca?: number;
+    orden?: number;
+  }>;
+}
+
+export async function guardarPlanPago(payload: GuardarPlanPagoPayload): Promise<PlanPagoGuardado> {
+  const { data } = await api.post<PlanPagoGuardado>("/cajera/planes", payload);
+  return data;
+}
+
+export async function fetchPlanesPagoRegistrados(search?: string): Promise<PlanPagoResumen[]> {
+  const { data } = await api.get<PlanPagoResumen[]>("/cajera/planes", { params: { search } });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchPlanPago(id: number): Promise<PlanPagoGuardado> {
+  const { data } = await api.get<PlanPagoGuardado>(`/cajera/planes/${id}`);
+  return data;
+}
+
+export async function descargarPlanPagoRegistrado(id: number): Promise<Blob> {
+  const { data } = await api.get<Blob>(`/cajera/planes/${id}/pdf`, { responseType: "blob" });
+  return data;
+}
+
+export interface PagoPlanHistorial {
+  id: number;
+  fecha_pago: string;
+  concepto: string;
+  descripcion: string;
+  monto: number;
+  metodo_pago: string;
+  numero_recibo: string;
+  grupo_comprobante: string;
+  observacion?: string | null;
+  creado_en?: string | null;
+  registrado_por_nombre?: string | null;
+}
+
+export async function pagarItemsPlan(
+  planId: number,
+  payload: { items: Array<{ item_id: number; monto: number }>; metodo_pago: string; observacion?: string | null },
+): Promise<{
+  ok: boolean;
+  grupo_comprobante: string;
+  pagos: Array<{ item_id: number; concepto: string; descripcion: string; monto: number; numero_recibo: string }>;
+  total_pagado: number;
+  total_beca: number;
+  saldo: number;
+  estado: string;
+  metodo_pago: string;
+  fecha_pago: string;
+  registrado_por: string;
+  observacion?: string | null;
+  plan: PlanPagoGuardado;
+}> {
+  const { data } = await api.post(`/cajera/planes/${planId}/pagos`, payload);
+  return data;
+}
+
+export async function fetchPagosPlan(planId: number): Promise<PagoPlanHistorial[]> {
+  const { data } = await api.get<PagoPlanHistorial[]>(`/cajera/planes/${planId}/pagos`);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function aplicarBecaPlan(
+  planId: number,
+  payload: {
+    beca_id: number;
+    documento_url?: string | null;
+    observacion?: string | null;
+    items: Array<{ item_id: number; monto_beca: number }>;
+  },
+): Promise<PlanPagoGuardado> {
+  const { data } = await api.post<PlanPagoGuardado>(`/cajera/planes/${planId}/beca`, payload);
+  return data;
+}
+
+export async function descargarComprobantePago(grupoComprobante: string): Promise<Blob> {
+  const { data } = await api.get<Blob>(`/cajera/comprobantes/${encodeURIComponent(grupoComprobante)}/pdf`, {
+    responseType: "blob",
+  });
+  return data;
+}
+
+export async function descargarHistorialPagosPlan(planId: number): Promise<Blob> {
+  const { data } = await api.get<Blob>(`/cajera/planes/${planId}/pagos/pdf`, { responseType: "blob" });
+  return data;
+}
+
+// ── Otros Ingresos / Aranceles Adicionales ──────────────────────────────────
+export interface ConceptoOtroIngreso {
+  id: number;
+  codigo: string;
+  nombre: string;
+  monto_default: number;
+  carreras_aplicables: string;
+  descripcion: string | null;
+  activo: boolean;
+}
+
+export interface AgregarCargoPlanPayload {
+  concepto_id?: number | null;
+  descripcion: string;
+  monto: number;
+  tipo?: string;
+  observacion?: string | null;
+  cobrar_inmediato?: boolean;
+  monto_a_cobrar?: number | null;
+  metodo_pago?: string;
+}
+
+export interface AgregarCargoPlanResponse {
+  ok: boolean;
+  item_id: number;
+  descripcion: string;
+  monto: number;
+  total_plan: number;
+  total_pagado: number;
+  saldo: number;
+  pago?: {
+    pago_id: number;
+    numero_recibo: string;
+    grupo_comprobante: string;
+    monto_pagado: number;
+    saldo_pendiente: number;
+  } | null;
+  mensaje: string;
+}
+
+export async function fetchConceptosOtrosIngresos(): Promise<ConceptoOtroIngreso[]> {
+  const { data } = await api.get<ConceptoOtroIngreso[]>("/cajera/conceptos-otros-ingresos");
+  return Array.isArray(data) ? data : [];
+}
+
+export async function crearConceptoOtroIngreso(payload: {
+  codigo: string;
+  nombre: string;
+  monto_default: number;
+  carreras_aplicables?: string;
+  descripcion?: string;
+}): Promise<{ ok: boolean; id: number; mensaje: string }> {
+  const { data } = await api.post("/cajera/conceptos-otros-ingresos", payload);
+  return data;
+}
+
+export async function agregarCargoAPlan(
+  planId: number,
+  payload: AgregarCargoPlanPayload,
+): Promise<AgregarCargoPlanResponse> {
+  const { data } = await api.post<AgregarCargoPlanResponse>(`/cajera/planes/${planId}/agregar-cargo`, payload);
+  return data;
+}
+
+export async function obtenerOCrearPlanEstudiante(
+  estudianteId: number,
+): Promise<{ plan_id: number; creado: boolean }> {
+  const { data } = await api.post<{ plan_id: number; creado: boolean }>(
+    `/cajera/estudiantes/${estudianteId}/obtener-o-crear-plan`,
+  );
+  return data;
+}
+
+// ── Mallas Curriculares ───────────────────────────────────────────────────────
+export interface MallaItem {
+  id: number;
+  codigo: string;
+  nombre: string;
+  resolucion?: string | null;
+  gestion_inicio?: string | null;
+  gestion_fin?: string | null;
+  descripcion?: string | null;
+  activo: boolean;
+  total_facultades: number;
+  total_carreras: number;
+  total_asignaturas: number;
+}
+
+export async function fetchMallas(): Promise<MallaItem[]> {
+  const { data } = await api.get<MallaItem[]>("/mallas");
+  return data;
+}
+
+export async function createMalla(payload: {
+  codigo: string;
+  nombre: string;
+  resolucion?: string;
+  gestion_inicio?: string;
+  gestion_fin?: string;
+  descripcion?: string;
+  clonar_de_malla_id?: number;
+}): Promise<MallaItem> {
+  const { data } = await api.post<MallaItem>("/mallas", payload);
+  return data;
+}
+
+export async function clonarTodaLaMalla(
+  destinoId: number,
+  origenId: number
+): Promise<{ ok: boolean; total_asignaturas_clonadas: number; message: string }> {
+  const { data } = await api.post(`/mallas/${destinoId}/clonar-desde/${origenId}`);
+  return data;
+}
+
+export async function activarMallaVigente(
+  mallaId: number
+): Promise<{ ok: boolean; malla_id: number; nombre: string; message: string }> {
+  const { data } = await api.post(`/mallas/${mallaId}/activar`);
+  return data;
+}
+
+export async function toggleMallaActivo(
+  mallaId: number
+): Promise<{ ok: boolean; malla_id: number; activo: boolean; message: string }> {
+  const { data } = await api.patch(`/mallas/${mallaId}/toggle`);
+  return data;
+}
+
+export async function updateMalla(
+  mallaId: number,
+  payload: Partial<MallaItem>
+): Promise<MallaItem> {
+  const { data } = await api.patch<MallaItem>(`/mallas/${mallaId}`, payload);
+  return data;
+}
+
+export async function deleteMalla(id: number): Promise<{ ok: boolean }> {
+  const { data } = await api.delete<{ ok: boolean }>(`/mallas/${id}`);
+  return data;
+}
+
+
+// ── Turnos (admin) ─────────────────────────────────────────────────────────────
+
+export async function fetchTurnosAdmin(): Promise<Turno[]> {
+  const { data } = await api.get<Turno[]>("/periodos-clase/turnos");
+  return Array.isArray(data) ? data : [];
+}
+
+
+// ── Bloques Horarios / PeriodosClase (admin CRUD) ──────────────────────────────
+
+export async function fetchPeriodosClaseAdmin(solo_activos = false): Promise<PeriodoClase[]> {
+  const { data } = await api.get<PeriodoClase[]>("/periodos-clase", {
+    params: { solo_activos },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function createPeriodoClase(payload: {
+  codigo: string;
+  nombre: string;
+  turno_id: number;
+  es_modular: boolean;
+  hora_inicio: string;
+  hora_fin: string;
+}): Promise<PeriodoClase> {
+  const { data } = await api.post<PeriodoClase>("/periodos-clase", payload);
+  return data;
+}
+
+export async function updatePeriodoClase(
+  id: number,
+  payload: Partial<{
+    codigo: string;
+    nombre: string;
+    turno_id: number;
+    es_modular: boolean;
+    hora_inicio: string;
+    hora_fin: string;
+    activo: boolean;
+  }>
+): Promise<PeriodoClase> {
+  const { data } = await api.patch<PeriodoClase>(`/periodos-clase/${id}`, payload);
+  return data;
+}
+
+export async function deletePeriodoClase(id: number): Promise<void> {
+  await api.delete(`/periodos-clase/${id}`);
+}

@@ -1,0 +1,695 @@
+/* ============================================================
+   admin.css — Consola administrativa SGETECBA
+   Shell, sidebar, topbar y utilidades de página
+   ============================================================ */
+
+.adm-shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--app-bg);
+}
+
+/* ── Sidebar ─────────────────────────────────────────────── */
+
+.adm-sidebar {
+  width: 252px;
+  flex: 0 0 252px;
+  background: var(--app-sidebar);
+  border-right: 1px solid #1d2939;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 50;
+}
+
+.adm-brand-area {
+  padding: 18px 18px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.adm-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.adm-brand-logo {
+  height: 32px;
+  width: auto;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.adm-brand-copy {
+  min-width: 0;
+}
+
+.adm-brand-title {
+  margin: 0;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.adm-brand-sub {
+  margin: 2px 0 0;
+  color: #98a2b3;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.adm-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 10px 16px;
+}
+
+.adm-nav-group {
+  margin-bottom: 16px;
+}
+
+.adm-nav-group:last-child {
+  margin-bottom: 0;
+}
+
+.adm-nav-label {
+  margin: 0 0 6px;
+  padding: 0 10px;
+  color: #667085;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.adm-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 37px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border-left: 2px solid transparent;
+  color: #b8c0cc;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.adm-nav-link:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+}
+
+.adm-nav-link.active {
+  background: rgba(220, 102, 31, 0.14);
+  border-left-color: var(--app-brand);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.adm-nav-icon {
+  width: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.adm-nav-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-nav-count {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #98a2b3;
+  font-size: 9.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.adm-user-area {
+  padding: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.adm-user-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  border-radius: 8px;
+}
+
+.adm-user-card:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.adm-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  background: #1d2939;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.adm-user-copy {
+  min-width: 0;
+}
+
+.adm-user-name {
+  margin: 0;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-user-role {
+  margin: 1px 0 0;
+  color: #98a2b3;
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.adm-logout {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #98a2b3;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.adm-logout:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+/* ── Main + topbar ───────────────────────────────────────── */
+
+.adm-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.adm-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 58px;
+  flex: 0 0 58px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 24px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.adm-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: #98a2b3;
+  font-size: 12px;
+}
+
+.adm-breadcrumb-group {
+  color: #667085;
+  white-space: nowrap;
+}
+
+.adm-breadcrumb-sep {
+  color: #d0d5dd;
+}
+
+.adm-breadcrumb-current {
+  color: #101828;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-topbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: #ffffff;
+  color: #475467;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.adm-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #12b76a;
+  flex-shrink: 0;
+}
+
+.adm-topbar-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: #f2f4f7;
+  color: #475467;
+  display: grid;
+  place-items: center;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.adm-content {
+  width: 100%;
+  max-width: 1560px;
+  margin: 0 auto;
+  padding: 22px 24px 40px;
+}
+
+.adm-hamburger {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 7px;
+  background: #ffffff;
+  color: #475467;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.adm-hamburger:hover {
+  background: #f9fafb;
+}
+
+.adm-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(16, 24, 40, 0.45);
+}
+
+.adm-overlay.open {
+  display: block;
+}
+
+/* ── Encabezado de página ────────────────────────────────── */
+
+.pg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.pg-eyebrow {
+  margin: 0 0 4px;
+  color: var(--app-brand);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.pg-title {
+  margin: 0;
+  color: #101828;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.pg-desc {
+  margin: 5px 0 0;
+  max-width: 760px;
+  color: #667085;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.pg-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+/* ── Tablas administrativas ──────────────────────────────── */
+
+.app-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.app-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.app-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 9px 12px;
+  background: #f9fafb;
+  border-bottom: 1px solid var(--app-border);
+  color: #475467;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.app-table tbody td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f0f2f5;
+  color: #344054;
+  vertical-align: middle;
+}
+
+.app-table tbody tr:hover {
+  background: #fcfcfd;
+}
+
+.app-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.app-table .num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Normaliza las tablas de las páginas administrativas que usan utilidades
+   de ancho, sin tocar las tablas con estilos propios. */
+.adm-content table.min-w-full > thead > tr > th,
+.adm-content table.w-full > thead > tr > th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--app-border);
+  white-space: nowrap;
+}
+
+.adm-content table.min-w-full > tbody > tr > td,
+.adm-content table.w-full > tbody > tr > td {
+  padding: 10px 12px;
+  vertical-align: middle;
+}
+
+.adm-content table.min-w-full > thead > tr > th:first-child,
+.adm-content table.min-w-full > tbody > tr > td:first-child,
+.adm-content table.w-full > thead > tr > th:first-child,
+.adm-content table.w-full > tbody > tr > td:first-child {
+  padding-left: 0;
+}
+
+/* ── Grids y tarjetas de dashboard ───────────────────────── */
+
+.adm-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.adm-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.adm-split-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.adm-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.adm-quick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: #ffffff;
+  color: #344054;
+  text-decoration: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.adm-quick:hover {
+  border-color: #f0a174;
+  background: #fffaf7;
+}
+
+.adm-quick-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: #f5f6f8;
+  color: #475467;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.adm-quick:hover .adm-quick-icon {
+  background: var(--app-brand-soft);
+  color: var(--app-brand);
+}
+
+.adm-quick-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.adm-quick-sub {
+  margin: 1px 0 0;
+  color: #98a2b3;
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+.adm-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.adm-list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-bottom: 1px solid #f0f2f5;
+}
+
+.adm-list-row:last-child {
+  border-bottom: 0;
+}
+
+.adm-list-label {
+  flex: 1;
+  min-width: 0;
+  color: #344054;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-list-value {
+  color: #101828;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #f2f4f7;
+  overflow: hidden;
+}
+
+.adm-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--app-brand);
+}
+
+.adm-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.adm-meta {
+  padding: 10px 11px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: #fcfcfd;
+}
+
+.adm-meta-label {
+  margin: 0;
+  color: #98a2b3;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.adm-meta-value {
+  margin: 3px 0 0;
+  color: #101828;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+@media (max-width: 1280px) {
+  .adm-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1100px) {
+  .adm-main-grid,
+  .adm-split-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1024px) {
+  .adm-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100vh;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+  }
+
+  .adm-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .adm-hamburger {
+    display: flex;
+  }
+
+  .adm-content {
+    padding: 16px 16px 32px;
+  }
+
+  .adm-topbar {
+    padding: 0 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .adm-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .adm-quick-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pg-head {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pg-actions {
+    width: 100%;
+  }
+
+  .adm-topbar-right .adm-chip {
+    display: none;
+  }
+}
+
+/* Dashboard compacto: mantiene los 4 KPIs en una fila en pantallas de escritorio */
+.adm-kpi-grid--compact {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1100px) {
+  .adm-kpi-grid--compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .adm-kpi-grid--compact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
