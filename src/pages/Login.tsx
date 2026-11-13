@@ -1,5 +1,17 @@
 import { FormEvent, useRef, useState } from "react";
-import { Eye, EyeOff, AlertCircle } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  AlertCircle,
+  User,
+  Lock,
+  ArrowRight,
+  ShieldCheck,
+  GraduationCap,
+  CalendarCheck,
+  FileSpreadsheet,
+  BarChart3,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { login } from "../api/client";
@@ -53,83 +65,115 @@ export function LoginPage() {
   };
 
   return (
-    <div className="login-page login-bg">
-      <div className={`login-card${shaking ? " login-shake" : ""}`}>
+    <div className="login-page">
+      {/* Elementos decorativos y ambientales animados */}
+      <div className="login-bg-grid" />
+      <div className="login-ambient-orb login-ambient-orb-1" />
+      <div className="login-ambient-orb login-ambient-orb-2" />
+      <div className="login-ambient-orb login-ambient-orb-3" />
 
-        {/* Panel izquierdo */}
+      <div className={`login-card${shaking ? " login-shake" : ""}`}>
+        {/* Panel izquierdo (Marca y características) */}
         <section className="login-left">
           <div className="login-left-bar" />
           <div className="login-left-glow-bottom" />
           <div className="login-left-glow-top" />
 
           <div style={{ position: "relative", zIndex: 1 }}>
-            <div style={{ marginBottom: 32 }}>
-              <div className="login-icon-wrap">
-                <img src={logo} alt="TECBa" style={{ height: 56, width: "auto", objectFit: "contain" }} />
-              </div>
+            <div className="login-icon-wrap">
+              <img src={logo} alt="TECBA" className="login-logo-img" />
             </div>
+
             <h1 className="login-headline">
               Sistema <span className="login-headline-accent">TECBA</span>
             </h1>
             <p className="login-desc">
-             sistema
+              Plataforma institucional para la gestión académica, seguimiento estudiantil y control administrativo.
             </p>
           </div>
 
-          <div style={{ position: "relative", zIndex: 1, marginTop: 32 }}>
+          <div className="login-features-wrap">
             <div className="login-divider" />
             <div className="login-features">
               {[
-                { label: "Estudiantes", desc: "Registro y seguimiento" },
-                { label: "Asistencias", desc: "Control por sesión" },
-                { label: "Matriculaciones", desc: "Gestión académica" },
-                { label: "Reportes", desc: "Indicadores institucionales" },
-              ].map((item) => (
-                <div key={item.label} className="login-feature-item">
-                  <div className="login-feature-dot" />
-                  <span className="login-feature-name">{item.label}</span>
-                  <span className="login-feature-sub">{item.desc}</span>
-                </div>
-              ))}
+                { label: "Estudiantes", desc: "Registro y seguimiento", icon: GraduationCap },
+                { label: "Asistencias", desc: "Control por sesión", icon: CalendarCheck },
+                { label: "Matriculaciones", desc: "Gestión académica", icon: FileSpreadsheet },
+                { label: "Reportes", desc: "Indicadores institucionales", icon: BarChart3 },
+              ].map((item) => {
+                const IconComponent = item.icon;
+                return (
+                  <div key={item.label} className="login-feature-item">
+                    <div className="login-feature-icon">
+                      <IconComponent size={15} />
+                    </div>
+                    <span className="login-feature-name">{item.label}</span>
+                    <span className="login-feature-sub">{item.desc}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="login-trust-badge">
+              <span className="login-trust-dot" />
+              <ShieldCheck size={14} />
+              <span>Acceso Seguro Institucional</span>
             </div>
           </div>
         </section>
 
-        {/* Panel derecho */}
+        {/* Panel derecho (Formulario de autenticación) */}
         <section className="login-right">
           <div className="login-form-header">
-            <p className="login-form-eyebrow">Acceso al sistema</p>
+            <div className="login-form-badge">
+              <span className="login-badge-dot" />
+              <span>Acceso al sistema</span>
+            </div>
             <h2 className="login-form-title">Iniciar sesión</h2>
             <p className="login-form-sub">Ingresá tus credenciales para continuar.</p>
           </div>
 
           <form onSubmit={handleSubmit} className="login-form" noValidate>
-            <div>
+            <div className="login-field-group">
               <label htmlFor="username" className="login-label">Usuario</label>
-              <input
-                id="username"
-                value={username}
-                onChange={(e) => { setUsername(e.target.value); clearError(); }}
-                placeholder="Nombre de usuario"
-                autoComplete="username"
-                required
-                className={`login-input${username ? " filled" : ""}${hasError ? " login-input--error" : ""}`}
-              />
+              <div className="login-input-wrapper">
+                <User size={17} className="login-field-icon" />
+                <input
+                  id="username"
+                  value={username}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    clearError();
+                  }}
+                  placeholder="Nombre de usuario"
+                  autoComplete="username"
+                  required
+                  className={`login-input login-input-with-icon${username ? " filled" : ""}${
+                    hasError ? " login-input--error" : ""
+                  }`}
+                />
+              </div>
             </div>
 
-            <div>
+            <div className="login-field-group">
               <label htmlFor="password" className="login-label">Contraseña</label>
-              <div style={{ position: "relative" }}>
+              <div className="login-input-wrapper">
+                <Lock size={17} className="login-field-icon" />
                 <input
                   id="password"
                   ref={passwordRef}
                   type={showPassword ? "text" : "password"}
                   value={password}
-                  onChange={(e) => { setPassword(e.target.value); clearError(); }}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    clearError();
+                  }}
                   placeholder="••••••••"
                   autoComplete="current-password"
                   required
-                  className={`login-input login-input-password${password ? " filled" : ""}${hasError ? " login-input--error" : ""}`}
+                  className={`login-input login-input-with-icon login-input-password${
+                    password ? " filled" : ""
+                  }${hasError ? " login-input--error" : ""}`}
                 />
                 <button
                   type="button"
@@ -145,19 +189,23 @@ export function LoginPage() {
 
             {error && (
               <div className="login-error" role="alert" aria-live="assertive">
-                <AlertCircle size={15} strokeWidth={2.5} />
-                {error}
+                <AlertCircle size={16} strokeWidth={2.2} />
+                <span>{error}</span>
               </div>
             )}
 
             <button type="submit" disabled={loading} className="login-submit">
+              <span className="login-submit-shimmer" />
               {loading ? (
                 <>
                   <span className="login-spinner" />
-                  Verificando...
+                  <span>Verificando...</span>
                 </>
               ) : (
-                "Entrar al sistema →"
+                <>
+                  <span>Entrar al sistema</span>
+                  <ArrowRight size={17} className="login-btn-arrow" />
+                </>
               )}
             </button>
           </form>
