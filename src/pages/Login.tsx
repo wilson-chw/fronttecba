@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { login } from "../api/client";
 import { getDefaultRouteForUser } from "../auth/roles";
 import { useAuth } from "../hooks/AuthProvider";
-import logo from "../img/LOGO.png";
+import logo from "../img/Logo.png";
 import "../assets/css/login.css";
 
 export function LoginPage() {
