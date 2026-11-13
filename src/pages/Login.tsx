@@ -88,7 +88,7 @@ export function LoginPage() {
               Sistema <span className="login-headline-accent">TECBA</span>
             </h1>
             <p className="login-desc">
-              Plataforma institucional para la gestión académica, seguimiento estudiantil y control administrativo.
+              Plataforma institucional para la gestión académica, seguimiento estudiantil y control administrativo del sistemas.
             </p>
           </div>
 
