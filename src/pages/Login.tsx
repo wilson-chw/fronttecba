@@ -69,11 +69,7 @@ export function LoginPage() {
               </div>
             </div>
             <h1 className="login-headline">
-              Sistema de
-              <br />
-              <span className="login-headline-accent">Gestión</span>
-              <br />
-              Educativa
+              Sistema <span className="login-headline-accent">TECBA</span>
             </h1>
             <p className="login-desc">
               Panel administrativo para gestión de estudiantes, carreras, asignaturas, matriculaciones y asistencias.
