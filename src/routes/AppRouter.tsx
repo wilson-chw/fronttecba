@@ -57,6 +57,7 @@ import { CobrosCajeraPage } from "../pages/cajera/CobrosCajeraPage";
 import { PagosPlanCajeraPage } from "../pages/cajera/PagosPlanCajeraPage";
 import { PagoPlanDetalleCajeraPage } from "../pages/cajera/PagoPlanDetalleCajeraPage";
 import { HistorialPagosPlanCajeraPage } from "../pages/cajera/HistorialPagosPlanCajeraPage";
+import { ReporteMorosidadPage } from "../pages/cajera/ReporteMorosidadPage";
 import { ReporteAbandonoPage } from "../pages/ReporteAbandono";
 
 function ProtectedRoute() {
@@ -165,6 +166,7 @@ export function AppRouter() {
             <Route path="/cajera/plan-pago"       element={<PlanPagoCajeraPage />} />
             <Route path="/cajera/estudiantes"     element={<Navigate to="/cajera/dashboard" replace />} />
             <Route path="/cajera/inscripciones"   element={<InscripcionesCajeraPage />} />
+            <Route path="/cajera/morosidad"       element={<ReporteMorosidadPage />} />
             <Route path="/cajera/modalidad-cobro" element={<ModalidadCobroPage />} />
             <Route path="/cajera/reportes"        element={<ReportesCajeraPage />} />
           </Route>

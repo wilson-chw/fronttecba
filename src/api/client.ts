@@ -422,8 +422,104 @@ export async function exportarEstudiantesExcel(): Promise<Blob> {
 export async function importarEstudiantesExcel(file: File): Promise<ImportacionEstudiantesResult> {
   const formData = new FormData();
   formData.append("file", file);
-  const { data } = await api.post<ImportacionEstudiantesResult>("/estudiantes/importar-excel", formData);
+  const { data } = await api.post<ImportacionEstudiantesResult>("/estudiantes/importar-excel", formData, {
+    timeout: 300000,
+  });
   return data;
+}
+
+export interface ProgresoImportacionEstudiante {
+  tipo: "inicio" | "progreso" | "fin" | "error";
+  total?: number;
+  actual?: number;
+  estudiante?: string;
+  ci?: string;
+  exito?: boolean;
+  creados?: number;
+  omitidos?: number;
+  error?: string;
+  resultado?: ImportacionEstudiantesResult;
+}
+
+export async function importarEstudiantesExcelStream(
+  file: File,
+  onProgreso: (p: ProgresoImportacionEstudiante) => void
+): Promise<ImportacionEstudiantesResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const token = localStorage.getItem(TOKEN_KEY);
+  const response = await fetch(`${API_URL}/estudiantes/importar-excel-progreso`, {
+    method: "POST",
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    let errorMsg = "No se pudo iniciar la importación del archivo.";
+    try {
+      const errJson = await response.json();
+      errorMsg = errJson.detail || errorMsg;
+    } catch {
+      // ignore
+    }
+    throw new Error(errorMsg);
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error("El navegador no soporta lectura de flujo en tiempo real.");
+  }
+
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let resultadoFinal: ImportacionEstudiantesResult | null = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        const item = JSON.parse(trimmed) as ProgresoImportacionEstudiante;
+        onProgreso(item);
+        if (item.tipo === "fin" && item.resultado) {
+          resultadoFinal = item.resultado;
+        } else if (item.tipo === "error" && item.error) {
+          throw new Error(item.error);
+        }
+      } catch (err: any) {
+        if (err.message && err.message.startsWith("Error general")) {
+          throw err;
+        }
+      }
+    }
+  }
+
+  if (buffer.trim()) {
+    try {
+      const item = JSON.parse(buffer.trim()) as ProgresoImportacionEstudiante;
+      onProgreso(item);
+      if (item.tipo === "fin" && item.resultado) {
+        resultadoFinal = item.resultado;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (!resultadoFinal) {
+    throw new Error("No se recibió la confirmación final de la importación.");
+  }
+
+  return resultadoFinal;
 }
 
 export async function fetchBecaActiva(estudianteId: number): Promise<{
@@ -998,7 +1094,13 @@ export async function fetchNiveles(modalidad_academica_id?: number | null): Prom
 }
 
 export async function fetchTurnos(): Promise<CatalogoItem[]> {
-  const { data } = await api.get<CatalogoItem[]>("/oferta-asignaturas/catalogos/turnos");
+  try {
+    const { data } = await api.get<CatalogoItem[]>("/oferta-asignaturas/catalogos/turnos");
+    if (Array.isArray(data) && data.length > 0) return data;
+  } catch {
+    // Fallback al catálogo de estudiantes
+  }
+  const { data } = await api.get<CatalogoItem[]>("/estudiantes/catalogos/turnos");
   return data;
 }
 
@@ -1477,6 +1579,135 @@ export async function updateCalificacion(id: number, payload: { valor?: number; 
 }
 
 // ── Horarios de ofertas (asignación) ─────────────────────────────────────────
+export interface ImportacionHorariosResult {
+  ok: boolean;
+  total: number;
+  creados: number;
+  actualizados: number;
+  omitidos: number;
+  errores: string[];
+}
+
+export interface ProgresoImportacionHorario {
+  tipo: "inicio" | "progreso" | "fin" | "error";
+  total?: number;
+  actual?: number;
+  materia?: string;
+  horario?: string;
+  exito?: boolean;
+  creados?: number;
+  actualizados?: number;
+  omitidos?: number;
+  error?: string;
+  resultado?: ImportacionHorariosResult;
+}
+
+export async function exportarHorariosExcel(
+  periodo_academico_id: number,
+  carrera_id?: number | null,
+  turno_id?: number | null,
+): Promise<Blob> {
+  const { data } = await api.get<Blob>("/horario-clases/exportar-excel", {
+    params: {
+      periodo_academico_id,
+      carrera_id: carrera_id ?? undefined,
+      turno_id: turno_id ?? undefined,
+    },
+    responseType: "blob",
+    timeout: 180000,
+  });
+  return data;
+}
+
+export async function importarHorariosExcelStream(
+  periodo_academico_id: number,
+  file: File,
+  carrera_id?: number | null,
+  onProgreso?: (p: ProgresoImportacionHorario) => void,
+): Promise<ImportacionHorariosResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const token = localStorage.getItem(TOKEN_KEY);
+  const url = new URL(`${API_URL}/horario-clases/importar-excel-progreso`);
+  url.searchParams.set("periodo_academico_id", String(periodo_academico_id));
+  if (carrera_id) {
+    url.searchParams.set("carrera_id", String(carrera_id));
+  }
+
+  const response = await fetch(url.toString(), {
+    method: "POST",
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    let errorMsg = "No se pudo iniciar la importación de horarios.";
+    try {
+      const errJson = await response.json();
+      errorMsg = errJson.detail || errorMsg;
+    } catch {
+      // ignore
+    }
+    throw new Error(errorMsg);
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error("El navegador no soporta lectura de flujo en tiempo real.");
+  }
+
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let resultadoFinal: ImportacionHorariosResult | null = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        const item = JSON.parse(trimmed) as ProgresoImportacionHorario;
+        if (onProgreso) onProgreso(item);
+        if (item.tipo === "fin" && item.resultado) {
+          resultadoFinal = item.resultado;
+        } else if (item.tipo === "error" && item.error) {
+          throw new Error(item.error);
+        }
+      } catch (err: any) {
+        if (err.message && err.message.startsWith("Error general")) {
+          throw err;
+        }
+      }
+    }
+  }
+
+  if (buffer.trim()) {
+    try {
+      const item = JSON.parse(buffer.trim()) as ProgresoImportacionHorario;
+      if (onProgreso) onProgreso(item);
+      if (item.tipo === "fin" && item.resultado) {
+        resultadoFinal = item.resultado;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (!resultadoFinal) {
+    throw new Error("No se recibió la confirmación final de la importación de horarios.");
+  }
+
+  return resultadoFinal;
+}
+
 export async function fetchHorariosPorPeriodo(params: {
   periodo_academico_id: number;
   carrera_id?: number | null;
@@ -1840,6 +2071,69 @@ export interface DashboardCajeraResumen {
 
 export async function fetchDashboardCajera(): Promise<DashboardCajeraResumen> {
   const { data } = await api.get<DashboardCajeraResumen>("/cajera/dashboard");
+  return data;
+}
+
+export interface CuotaMoraItem {
+  item_id: number;
+  descripcion: string;
+  nro_cuota: number;
+  fecha_vencimiento?: string;
+  monto: number;
+  saldo_item: number;
+  estado: string;
+}
+
+export interface EstudianteMoraItem {
+  estudiante_id: number;
+  nombre_completo: string;
+  cedula_identidad: string;
+  telefono: string;
+  carrera_id: number;
+  carrera_nombre: string;
+  turno_id: number;
+  turno_nombre: string;
+  plan_id: number;
+  total_plan: number;
+  total_pagado: number;
+  saldo_plan: number;
+  cuotas_vencidas: number;
+  monto_mora: number;
+  nivel_atraso: "LEVE" | "MEDIA" | "SEVERA";
+  nivel_atraso_label: string;
+  cuotas_detalle: CuotaMoraItem[];
+}
+
+export interface ReporteMorosidadResponse {
+  total_estudiantes_mora: number;
+  total_monto_mora: number;
+  distribucion_niveles: {
+    LEVE: number;
+    MEDIA: number;
+    SEVERA: number;
+  };
+  por_carrera: Array<{ carrera: string; monto: number }>;
+  por_turno: Array<{ turno: string; monto: number }>;
+  estudiantes: EstudianteMoraItem[];
+}
+
+export async function fetchReporteMorosidad(params?: {
+  carrera_id?: number | "";
+  turno_id?: number | "";
+  mes?: number | "";
+  anio?: number | "";
+  nivel_atraso?: string;
+}): Promise<ReporteMorosidadResponse> {
+  const cleanParams: Record<string, any> = {};
+  if (params?.carrera_id) cleanParams.carrera_id = params.carrera_id;
+  if (params?.turno_id) cleanParams.turno_id = params.turno_id;
+  if (params?.mes) cleanParams.mes = params.mes;
+  if (params?.anio) cleanParams.anio = params.anio;
+  if (params?.nivel_atraso) cleanParams.nivel_atraso = params.nivel_atraso;
+
+  const { data } = await api.get<ReporteMorosidadResponse>("/cajera/reporte-morosidad", {
+    params: cleanParams,
+  });
   return data;
 }
 

@@ -27,6 +27,7 @@ import {
   downloadFichaInscripcionPdf,
   exportarEstudiantesExcel,
   importarEstudiantesExcel,
+  importarEstudiantesExcelStream,
   limpiarTodosDatosEstudiantes,
   type ImportacionEstudiantesResult,
   fetchBecaActiva,
@@ -211,6 +212,12 @@ export function EstudiantesPage() {
   const [importando, setImportando] = useState(false);
   const [importResult, setImportResult] = useState<ImportacionEstudiantesResult | null>(null);
   const [importError, setImportError] = useState("");
+  const [progresoActual, setProgresoActual] = useState(0);
+  const [progresoTotal, setProgresoTotal] = useState(0);
+  const [progresoEstudiante, setProgresoEstudiante] = useState("");
+  const [progresoCi, setProgresoCi] = useState("");
+  const [progresoCreados, setProgresoCreados] = useState(0);
+  const [progresoOmitidos, setProgresoOmitidos] = useState(0);
 
   // Drawer matrículas
   const [matriculasEst,     setMatriculasEst]     = useState<Estudiante | null>(null);
@@ -377,8 +384,26 @@ export function EstudiantesPage() {
     setImportando(true);
     setImportError("");
     setImportResult(null);
+    setProgresoActual(0);
+    setProgresoTotal(0);
+    setProgresoEstudiante("");
+    setProgresoCi("");
+    setProgresoCreados(0);
+    setProgresoOmitidos(0);
+
     try {
-      const result = await importarEstudiantesExcel(importFile);
+      const result = await importarEstudiantesExcelStream(importFile, (prog) => {
+        if (prog.tipo === "inicio" && prog.total !== undefined) {
+          setProgresoTotal(prog.total);
+        } else if (prog.tipo === "progreso") {
+          if (prog.actual !== undefined) setProgresoActual(prog.actual);
+          if (prog.total !== undefined) setProgresoTotal(prog.total);
+          if (prog.estudiante) setProgresoEstudiante(prog.estudiante);
+          if (prog.ci) setProgresoCi(prog.ci);
+          if (prog.creados !== undefined) setProgresoCreados(prog.creados);
+          if (prog.omitidos !== undefined) setProgresoOmitidos(prog.omitidos);
+        }
+      });
       setImportResult(result);
       void load(1);
       setPage(1);
@@ -399,6 +424,12 @@ export function EstudiantesPage() {
     setImportFile(null);
     setImportResult(null);
     setImportError("");
+    setProgresoActual(0);
+    setProgresoTotal(0);
+    setProgresoEstudiante("");
+    setProgresoCi("");
+    setProgresoCreados(0);
+    setProgresoOmitidos(0);
   };
 
   const abrirMatriculas = async (est: Estudiante) => {
@@ -1678,6 +1709,57 @@ export function EstudiantesPage() {
                   informarán al final. Los valores de género, estado, carrera, turno, período y plan deben
                   coincidir con los catálogos del formato.
                 </div>
+
+                {importando && (
+                  <div className="space-y-3 rounded-2xl border border-orange-200 bg-orange-50/70 p-4">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="flex items-center gap-1.5 font-bold text-orange-950">
+                        <Loader2 size={14} className="animate-spin text-[#dc661f]" />
+                        Registrando estudiantes en el sistema...
+                      </span>
+                      <span className="text-sm font-black text-[#dc661f]">
+                        {progresoTotal > 0
+                          ? `${Math.round((progresoActual / progresoTotal) * 100)}%`
+                          : "Iniciando..."}
+                      </span>
+                    </div>
+
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-orange-200/70">
+                      <div
+                        className="h-full rounded-full bg-[#dc661f] transition-all duration-150"
+                        style={{
+                          width:
+                            progresoTotal > 0
+                              ? `${Math.min(100, Math.round((progresoActual / progresoTotal) * 100))}%`
+                              : "5%",
+                        }}
+                      />
+                    </div>
+
+                    {progresoEstudiante && (
+                      <div className="rounded-xl border border-orange-100 bg-white p-2.5 text-xs shadow-sm">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Procesando {progresoActual} de {progresoTotal}:
+                        </p>
+                        <p className="mt-0.5 truncate font-bold text-slate-800">
+                          👤 {progresoEstudiante}
+                        </p>
+                        {progresoCi && (
+                          <p className="font-mono text-[11px] text-slate-500">
+                            C.I. {progresoCi}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between pt-0.5 text-[11px] font-semibold">
+                      <span className="text-emerald-700">✓ {progresoCreados} registrados</span>
+                      {progresoOmitidos > 0 && (
+                        <span className="text-amber-700">⚠ {progresoOmitidos} con observación</span>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {importError && (
                   <p className="rounded-lg bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700">

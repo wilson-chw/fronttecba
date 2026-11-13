@@ -1178,9 +1178,19 @@ export function InscripcionMKTPage() {
                         onChange={set("turno_id")}
                       >
                         <option value="">Seleccionar turno...</option>
-                        {turnosOpts.map(t => (
-                          <option key={t.value} value={t.value}>{t.label}</option>
-                        ))}
+                        {turnosOpts.length > 0 ? (
+                          turnosOpts.map(t => (
+                            <option key={t.value} value={t.value}>{t.label}</option>
+                          ))
+                        ) : (
+                          <>
+                            <option value="1">Mañana</option>
+                            <option value="2">Tarde</option>
+                            <option value="3">Noche</option>
+                            <option value="4">Sábado</option>
+                            <option value="5">Domingo</option>
+                          </>
+                        )}
                       </select>
                     </Field>
 

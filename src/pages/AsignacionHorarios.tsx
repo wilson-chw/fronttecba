@@ -22,6 +22,10 @@ import {
   Printer,
   FileText,
   RotateCcw,
+  FileSpreadsheet,
+  Download,
+  Upload,
+  Loader2,
 } from "lucide-react";
 import {
   createAsignacionDocente,
@@ -32,6 +36,9 @@ import {
   deleteHorarioClase,
   deletePeriodo,
   deleteOferta,
+  exportarHorariosExcel,
+  importarHorariosExcelStream,
+  type ImportacionHorariosResult,
   fetchAsignaturasLista,
   fetchCarrerasActivas,
   fetchCarrerasLista,
@@ -197,6 +204,20 @@ export function AsignacionHorariosPage() {
   const [busquedaDocenteModal, setBusquedaDocenteModal] = useState("");
   const [guardandoDocente, setGuardandoDocente] = useState(false);
   const [errModalDocente, setErrModalDocente] = useState<string | null>(null);
+
+  // ── Importar / Exportar Horarios Excel ──────────────────────────────
+  const [modalImportarExcel, setModalImportarExcel] = useState(false);
+  const [archivoExcel, setArchivoExcel] = useState<File | null>(null);
+  const [importandoExcel, setImportandoExcel] = useState(false);
+  const [progresoExcelActual, setProgresoExcelActual] = useState(0);
+  const [progresoExcelTotal, setProgresoExcelTotal] = useState(0);
+  const [progresoExcelMateria, setProgresoExcelMateria] = useState("");
+  const [progresoExcelHorario, setProgresoExcelHorario] = useState("");
+  const [progresoExcelCreados, setProgresoExcelCreados] = useState(0);
+  const [progresoExcelOmitidos, setProgresoExcelOmitidos] = useState(0);
+  const [resultadoImportacionExcel, setResultadoImportacionExcel] = useState<ImportacionHorariosResult | null>(null);
+  const [errorImportacionExcel, setErrorImportacionExcel] = useState("");
+  const [descargandoExcelPlantilla, setDescargandoExcelPlantilla] = useState(false);
 
   // Carga inicial de catálogos
   useEffect(() => {
@@ -511,6 +532,84 @@ export function AsignacionHorariosPage() {
       alert(errorMsg);
     } finally {
       setDescargandoPdfFinal(false);
+    }
+  };
+
+  const handleDescargarPlantillaExcel = async () => {
+    if (!periodoSeleccionado) {
+      alert("Por favor selecciona un período académico primero.");
+      return;
+    }
+    setDescargandoExcelPlantilla(true);
+    try {
+      const blob = await exportarHorariosExcel(
+        periodoSeleccionado.id,
+        carreraSeleccionada ? carreraSeleccionada.id : null,
+        turnoId !== "" ? Number(turnoId) : null,
+      );
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const nomCarrera = carreraSeleccionada ? carreraSeleccionada.codigo || carreraSeleccionada.nombre.replace(/\s+/g, "_") : "General";
+      a.download = `Horarios_${nomCarrera}_${periodoSeleccionado.codigo}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "No se pudo generar la plantilla Excel de horarios.");
+    } finally {
+      setDescargandoExcelPlantilla(false);
+    }
+  };
+
+  const handleAbrirImportarExcel = () => {
+    if (!periodoSeleccionado) {
+      alert("Por favor selecciona un período académico primero.");
+      return;
+    }
+    setArchivoExcel(null);
+    setResultadoImportacionExcel(null);
+    setErrorImportacionExcel("");
+    setModalImportarExcel(true);
+  };
+
+  const handleEjecutarImportacionExcel = async () => {
+    if (!archivoExcel || !periodoSeleccionado) return;
+    setImportandoExcel(true);
+    setErrorImportacionExcel("");
+    setResultadoImportacionExcel(null);
+    setProgresoExcelActual(0);
+    setProgresoExcelTotal(0);
+    setProgresoExcelMateria("");
+    setProgresoExcelHorario("");
+    setProgresoExcelCreados(0);
+    setProgresoExcelOmitidos(0);
+
+    try {
+      const res = await importarHorariosExcelStream(
+        periodoSeleccionado.id,
+        archivoExcel,
+        carreraSeleccionada ? carreraSeleccionada.id : null,
+        (p) => {
+          if (p.tipo === "inicio" && p.total !== undefined) {
+            setProgresoExcelTotal(p.total);
+          } else if (p.tipo === "progreso") {
+            if (p.actual !== undefined) setProgresoExcelActual(p.actual);
+            if (p.total !== undefined) setProgresoExcelTotal(p.total);
+            if (p.materia) setProgresoExcelMateria(p.materia);
+            if (p.horario) setProgresoExcelHorario(p.horario);
+            if (p.creados !== undefined) setProgresoExcelCreados(p.creados);
+            if (p.omitidos !== undefined) setProgresoExcelOmitidos(p.omitidos);
+          }
+        }
+      );
+      setResultadoImportacionExcel(res);
+      cargarOfertas();
+    } catch (err: any) {
+      setErrorImportacionExcel(err.message || "Error al importar el archivo.");
+    } finally {
+      setImportandoExcel(false);
     }
   };
 
@@ -1433,6 +1532,28 @@ export function AsignacionHorariosPage() {
                   {cargandoPensum ? "Cargando materias..." : "Cargar Materias de la Malla"}
                 </button>
               )}
+
+              {/* Botones de Excel */}
+              <button
+                type="button"
+                onClick={() => void handleDescargarPlantillaExcel()}
+                disabled={descargandoExcelPlantilla}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 transition-colors shadow-xs disabled:opacity-50"
+                title="Descargar formato Excel con las materias del pensum y horarios existentes"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                {descargandoExcelPlantilla ? "Exportando..." : "Exportar Excel"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleAbrirImportarExcel}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3.5 py-2 text-xs font-bold text-[#dc661f] hover:bg-orange-100 transition-colors shadow-xs"
+                title="Subir archivo Excel completado con horarios de semestres"
+              >
+                <Upload className="h-4 w-4 text-[#dc661f]" />
+                Importar Horarios Excel
+              </button>
 
               <button
                 type="button"
@@ -2478,6 +2599,201 @@ export function AsignacionHorariosPage() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* ── Modal: Importar Horarios desde Excel ────────────────────────────── */}
+      {modalImportarExcel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-lg rounded-3xl bg-white p-7 shadow-2xl border border-slate-100">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-100 text-[#dc661f] font-bold">
+                  <FileSpreadsheet className="h-6 w-6" />
+                </span>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">
+                    Importar Horarios desde Excel
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Período: <strong>{periodoSeleccionado?.nombre}</strong>
+                    {carreraSeleccionada ? ` • Carrera: ${carreraSeleccionada.nombre}` : ""}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalImportarExcel(false)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {resultadoImportacionExcel ? (
+              <div className="space-y-4">
+                <div className={`flex items-start gap-2.5 rounded-2xl border p-4 ${
+                  resultadoImportacionExcel.errores.length === 0
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                    : "border-amber-200 bg-amber-50 text-amber-900"
+                }`}>
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs font-bold">
+                      ¡Importación finalizada con éxito!
+                    </p>
+                    <p className="text-[11px] mt-0.5 opacity-90">
+                      Se procesaron {resultadoImportacionExcel.total} filas del archivo.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                    <p className="text-lg font-black text-slate-800">{resultadoImportacionExcel.total}</p>
+                    <p className="text-[10px] font-bold uppercase text-slate-400">Total Filas</p>
+                  </div>
+                  <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3">
+                    <p className="text-lg font-black text-emerald-700">{resultadoImportacionExcel.creados + resultadoImportacionExcel.actualizados}</p>
+                    <p className="text-[10px] font-bold uppercase text-emerald-600">Registrados</p>
+                  </div>
+                  <div className="rounded-xl border border-amber-100 bg-amber-50 p-3">
+                    <p className="text-lg font-black text-amber-700">{resultadoImportacionExcel.omitidos}</p>
+                    <p className="text-[10px] font-bold uppercase text-amber-600">Sin Horario</p>
+                  </div>
+                </div>
+
+                {resultadoImportacionExcel.errores.length > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 max-h-36 overflow-y-auto text-xs text-amber-800">
+                    <p className="font-bold mb-1">Observaciones ({resultadoImportacionExcel.errores.length}):</p>
+                    {resultadoImportacionExcel.errores.map((err, idx) => (
+                      <p key={idx} className="text-[11px] leading-relaxed">{err}</p>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalImportarExcel(false);
+                    cargarOfertas();
+                  }}
+                  className="w-full rounded-xl bg-[#dc661f] py-2.5 text-xs font-bold text-white hover:bg-[#c2570f] transition shadow-md"
+                >
+                  Cerrar y Ver Horarios en Pantalla
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center hover:border-orange-300 transition-colors">
+                  <input
+                    type="file"
+                    accept=".xlsx, .xlsm"
+                    id="input-file-horarios-excel"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) setArchivoExcel(file);
+                    }}
+                  />
+                  <label htmlFor="input-file-horarios-excel" className="cursor-pointer block">
+                    <Upload className="mx-auto h-8 w-8 text-slate-400 mb-2" />
+                    <p className="text-xs font-bold text-slate-700">
+                      {archivoExcel ? archivoExcel.name : "Haz clic para seleccionar el archivo Excel (.xlsx)"}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      {archivoExcel ? `${(archivoExcel.size / 1024).toFixed(1)} KB` : "Usa el formato generado desde 'Exportar Excel'"}
+                    </p>
+                  </label>
+                </div>
+
+                {importandoExcel && (
+                  <div className="space-y-3 rounded-2xl border border-orange-200 bg-orange-50/70 p-4">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="flex items-center gap-1.5 font-bold text-orange-950">
+                        <Loader2 className="h-4 w-4 animate-spin text-[#dc661f]" />
+                        Procesando horarios y materias...
+                      </span>
+                      <span className="text-sm font-black text-[#dc661f]">
+                        {progresoExcelTotal > 0
+                          ? `${Math.round((progresoExcelActual / progresoExcelTotal) * 100)}%`
+                          : "Iniciando..."}
+                      </span>
+                    </div>
+
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-orange-200/70">
+                      <div
+                        className="h-full rounded-full bg-[#dc661f] transition-all duration-150"
+                        style={{
+                          width:
+                            progresoExcelTotal > 0
+                              ? `${Math.min(100, Math.round((progresoExcelActual / progresoExcelTotal) * 100))}%`
+                              : "5%",
+                        }}
+                      />
+                    </div>
+
+                    {progresoExcelMateria && (
+                      <div className="rounded-xl border border-orange-100 bg-white p-2.5 text-xs shadow-sm">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Procesando {progresoExcelActual} de {progresoExcelTotal}:
+                        </p>
+                        <p className="mt-0.5 truncate font-bold text-slate-800">
+                          📖 {progresoExcelMateria}
+                        </p>
+                        {progresoExcelHorario && (
+                          <p className="text-[11px] text-slate-500 font-medium">
+                            🕒 {progresoExcelHorario}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between pt-0.5 text-[11px] font-semibold">
+                      <span className="text-emerald-700">✓ {progresoExcelCreados} registrados</span>
+                      {progresoExcelOmitidos > 0 && (
+                        <span className="text-amber-700">⚠ {progresoExcelOmitidos} omitidos</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {errorImportacionExcel && (
+                  <p className="rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-700 border border-red-200">
+                    {errorImportacionExcel}
+                  </p>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalImportarExcel(false)}
+                    disabled={importandoExcel}
+                    className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleEjecutarImportacionExcel()}
+                    disabled={importandoExcel || !archivoExcel}
+                    className="inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-bold text-white shadow-md bg-[#dc661f] hover:bg-[#c2570f] transition disabled:opacity-50"
+                  >
+                    {importandoExcel ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Cargando horarios...
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="h-4 w-4" />
+                        Subir e Importar Horarios
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

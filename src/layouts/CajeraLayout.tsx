@@ -8,6 +8,7 @@ import {
   Receipt,
   FilePlus2,
   Search,
+  AlertTriangle,
 } from "lucide-react";
 import { useAuth } from "../hooks/AuthProvider";
 import { getUserRoleCode, ROLE_CAJAS } from "../auth/roles";
@@ -20,6 +21,7 @@ const navItems = [
   { label: "Generar plan de pago", path: "/cajera/inscripciones",  icon: FilePlus2       },
   { label: "Cobros y anticipos",  path: "/cajera/cobros",          icon: Receipt         },
   { label: "Búsqueda de plan",    path: "/cajera/pagos-plan",      icon: Search          },
+  { label: "Reporte Morosidad",   path: "/cajera/morosidad",       icon: AlertTriangle   },
   { label: "Modalidad de cobro",  path: "/cajera/modalidad-cobro", icon: CreditCard      },
   { label: "Reportes",            path: "/cajera/reportes",        icon: FileBarChart    },
 ];
