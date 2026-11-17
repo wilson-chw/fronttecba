@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarDays, CalendarRange } from "lucide-react";
 
 import {
@@ -7,6 +7,8 @@ import {
   fetchModalidades,
   fetchPeriodos,
   fetchPensumVersiones,
+  fetchMallas,
+  type MallaItem,
   updatePeriodo,
 } from "../api/client";
 import { PageHeader } from "../components/PageHeader";
@@ -24,6 +26,7 @@ const emptyForm = {
   fecha_inicio: "",
   fecha_fin: "",
   anio_pensum: "" as string | number,
+  malla_id: "" as string | number,
 };
 
 export function PeriodosPage() {
@@ -31,6 +34,7 @@ export function PeriodosPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState("");
   const [modalidades, setModalidades] = useState<Modalidad[]>([]);
+  const [mallas, setMallas]           = useState<MallaItem[]>([]);
 
   const [pensumVersiones, setPensumVersiones] = useState<number[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -61,6 +65,7 @@ export function PeriodosPage() {
   useEffect(() => {
     void fetchModalidades().then(setModalidades);
     void fetchPensumVersiones().then(setPensumVersiones);
+    void fetchMallas().then(setMallas);
   }, []);
   useEffect(() => { void load(); }, []);
   useRealtimeRefresh({ modules: ["periodos"], onRefresh: () => void load() });
@@ -79,13 +84,18 @@ export function PeriodosPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm(emptyForm);
+    const activa = mallas.find((m) => m.activo);
+    setForm({
+      ...emptyForm,
+      malla_id: activa ? activa.id : (mallas[0]?.id ?? ""),
+    });
     setFormError("");
     setModalOpen(true);
   };
 
   const openEdit = (item: PeriodoAcademico) => {
     setEditing(item);
+    const activa = mallas.find((m) => m.activo);
     setForm({
       codigo: item.codigo,
       nombre: item.nombre,
@@ -93,6 +103,7 @@ export function PeriodosPage() {
       fecha_inicio: item.fecha_inicio ?? "",
       fecha_fin: item.fecha_fin ?? "",
       anio_pensum: item.anio_pensum ?? "",
+      malla_id: item.malla_id ?? (activa ? activa.id : ""),
     });
     setFormError("");
     setModalOpen(true);
@@ -124,6 +135,7 @@ export function PeriodosPage() {
         fecha_inicio: form.fecha_inicio || null,
         fecha_fin: form.fecha_fin || null,
         anio_pensum: form.anio_pensum !== "" ? Number(form.anio_pensum) : null,
+        malla_id: form.malla_id !== "" ? Number(form.malla_id) : null,
       };
       if (editing) {
         await updatePeriodo(editing.id, payload);
@@ -291,18 +303,31 @@ export function PeriodosPage() {
                             </p>
                             <p className="mt-0.5 text-sm font-bold text-slate-900">{item.nombre}</p>
                           </div>
-                          {item.anio_pensum && (
-                            <span className="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold"
-                              style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" }}>
-                              P{item.anio_pensum}
-                            </span>
-                          )}
-                          {item.actual && (
-                            <span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-600">
-                              En curso
-                            </span>
-                          )}
+                          <div className="flex flex-col items-end gap-1">
+                            {item.anio_pensum && (
+                              <span className="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold"
+                                style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" }}>
+                                P{item.anio_pensum}
+                              </span>
+                            )}
+                            {item.actual && (
+                              <span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-600">
+                                En curso
+                              </span>
+                            )}
+                          </div>
                         </div>
+
+                        {item.malla_nombre && (
+                          <div className="mb-3">
+                            <span
+                              className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 border border-emerald-200"
+                              title={`Malla Curricular asignada: ${item.malla_nombre}`}
+                            >
+                              📚 {item.malla_codigo || item.malla_nombre}
+                            </span>
+                          </div>
+                        )}
 
                         <div className="mb-4 flex items-center gap-4 text-xs text-slate-500">
                           <span className="flex items-center gap-1">
@@ -422,6 +447,25 @@ export function PeriodosPage() {
                     onChange={(e) => setForm((f) => ({ ...f, fecha_fin: e.target.value }))}
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className={labelCls}>Malla Curricular</label>
+                <select
+                  className={inputCls}
+                  value={form.malla_id}
+                  onChange={(e) => setForm((f) => ({ ...f, malla_id: e.target.value }))}
+                >
+                  <option value="">-- Seleccionar Malla --</option>
+                  {mallas.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nombre} ({m.resolucion || m.codigo}){m.activo ? " ⭐ [ACTIVA / VIGENTE]" : ""}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-slate-500">
+                  Malla oficial que regirá las asignaturas y pensums que se planificarán para este período.
+                </p>
               </div>
 
               <div>

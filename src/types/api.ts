@@ -489,6 +489,9 @@ export interface PeriodoAcademico {
   activo: boolean;
   creado_en: string;
   anio_pensum: number | null;
+  malla_id?: number | null;
+  malla_nombre?: string | null;
+  malla_codigo?: string | null;
 }
 
 export interface CatalogoItem {

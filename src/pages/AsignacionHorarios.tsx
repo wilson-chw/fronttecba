@@ -49,6 +49,8 @@ import {
   fetchPeriodosClase,
   fetchPeriodosLista,
   fetchTurnos,
+  fetchMallas,
+  type MallaItem,
   generarOfertasDesdePensum,
   updatePeriodo,
   establecerPeriodoActual,
@@ -74,9 +76,15 @@ import type {
 const PRIMARY = "#dc661f";
 
 function modalidadMalla(item: CarreraActivaItem): string {
-  const niveles = item.niveles.map((nivel) => nivel.nombre.toLowerCase());
+  if (item.modalidad) {
+    const mod = item.modalidad.toLowerCase().trim();
+    if (mod.includes("semestr")) return "Semestral";
+    if (mod.includes("anual") || mod.includes("año") || mod.includes("ano")) return "Anual";
+    if (mod.includes("modul")) return "Modular";
+  }
+  const niveles = (item.niveles || []).map((nivel) => (nivel.nombre || "").toLowerCase());
   if (niveles.some((nombre) => nombre.includes("semestre"))) return "Semestral";
-  if (niveles.some((nombre) => nombre.includes("año"))) return "Anual";
+  if (niveles.some((nombre) => nombre.includes("año") || nombre.includes("ano"))) return "Anual";
   if (niveles.some((nombre) => nombre.includes("módulo") || nombre.includes("modulo"))) return "Modular";
   return item.modalidad ?? "Según malla";
 }
@@ -167,10 +175,12 @@ export function AsignacionHorariosPage() {
   // Modal para crear / editar período
   const [modalNuevoPeriodo, setModalNuevoPeriodo] = useState(false);
   const [editingPeriodo, setEditingPeriodo] = useState<PeriodoAcademico | null>(null);
+  const [mallas, setMallas] = useState<MallaItem[]>([]);
   const [formPeriodo, setFormPeriodo] = useState({
     codigo: "",
     nombre: "",
     modalidad_academica_id: "" as number | "",
+    malla_id: "" as number | "",
     anio_pensum: "" as number | "",
     fecha_inicio: "",
     fecha_fin: "",
@@ -222,14 +232,18 @@ export function AsignacionHorariosPage() {
   const [versionPlanificacion, setVersionPlanificacion] = useState(0);
 
   const modalidadPeriodoActual = useMemo(() => {
-    const mod = periodoSeleccionado?.modalidad_nombre;
+    let mod = periodoSeleccionado?.modalidad_nombre;
+    if (!mod && periodoSeleccionado?.modalidad_academica_id) {
+      const encontrada = modalidades.find((m) => m.id === periodoSeleccionado.modalidad_academica_id);
+      if (encontrada) mod = encontrada.nombre;
+    }
     if (!mod) return "";
     const m = mod.toLowerCase().trim();
     if (m.includes("semestr")) return "Semestral";
     if (m.includes("anual") || m.includes("año") || m.includes("ano")) return "Anual";
     if (m.includes("modul")) return "Modular";
     return "";
-  }, [periodoSeleccionado]);
+  }, [periodoSeleccionado, modalidades]);
 
   const carrerasMallaFiltradas = useMemo(() => {
     if (mostrarTodasCarreras || !modalidadPeriodoActual) {
@@ -256,7 +270,7 @@ export function AsignacionHorariosPage() {
 
   const cargarCatalogos = async () => {
     try {
-      const [p, m, c, cm, t, g, pc, d] = await Promise.all([
+      const [p, m, c, cm, t, g, pc, d, mal] = await Promise.all([
         fetchPeriodosLista().catch(() => []),
         fetchModalidades().catch(() => []),
         fetchCarrerasLista().catch(() => []),
@@ -265,6 +279,7 @@ export function AsignacionHorariosPage() {
         fetchGrupos().catch(() => []),
         fetchPeriodosClase().catch(() => []),
         fetchDocentesLista().catch(() => []),
+        fetchMallas().catch(() => []),
       ]);
       setPeriodos(p);
       setModalidades(m);
@@ -274,6 +289,7 @@ export function AsignacionHorariosPage() {
       setGrupos(g);
       setPeriodosClase(pc);
       setDocentes(d);
+      setMallas(mal);
     } catch {
       setError("Error al cargar la información académica.");
     }
@@ -416,10 +432,12 @@ export function AsignacionHorariosPage() {
   // Abrir modal de creación de período
   const openCrearPeriodo = () => {
     setEditingPeriodo(null);
+    const activa = mallas.find((m) => m.activo);
     setFormPeriodo({
       codigo: "",
       nombre: "",
       modalidad_academica_id: modalidades.length > 0 ? modalidades[0].id : "",
+      malla_id: activa ? activa.id : (mallas[0]?.id ?? ""),
       anio_pensum: "",
       fecha_inicio: "",
       fecha_fin: "",
@@ -433,10 +451,12 @@ export function AsignacionHorariosPage() {
   const openEditarPeriodo = (p: PeriodoAcademico, e: React.MouseEvent) => {
     e.stopPropagation();
     setEditingPeriodo(p);
+    const activa = mallas.find((m) => m.activo);
     setFormPeriodo({
       codigo: p.codigo,
       nombre: p.nombre,
       modalidad_academica_id: p.modalidad_academica_id ?? (modalidades.length > 0 ? modalidades[0].id : ""),
+      malla_id: p.malla_id ?? (activa ? activa.id : (mallas[0]?.id ?? "")),
       anio_pensum: p.anio_pensum ?? "",
       fecha_inicio: p.fecha_inicio ?? "",
       fecha_fin: p.fecha_fin ?? "",
@@ -565,15 +585,16 @@ export function AsignacionHorariosPage() {
     }
   };
 
-  const handleDescargarPlantillaExcel = async () => {
-    if (!periodoSeleccionado) {
+  const handleDescargarPlantillaExcel = async (p?: PeriodoAcademico) => {
+    const targetPeriodo = p || periodoSeleccionado;
+    if (!targetPeriodo) {
       alert("Por favor selecciona un período académico primero.");
       return;
     }
     setDescargandoExcelPlantilla(true);
     try {
       const blob = await exportarHorariosExcel(
-        periodoSeleccionado.id,
+        targetPeriodo.id,
         carreraSeleccionada ? carreraSeleccionada.id : null,
         turnoId !== "" ? Number(turnoId) : null,
       );
@@ -581,7 +602,7 @@ export function AsignacionHorariosPage() {
       const a = document.createElement("a");
       a.href = url;
       const nomCarrera = carreraSeleccionada ? carreraSeleccionada.codigo || carreraSeleccionada.nombre.replace(/\s+/g, "_") : "General";
-      a.download = `Horarios_${nomCarrera}_${periodoSeleccionado.codigo}.xlsx`;
+      a.download = `Horarios_${nomCarrera}_${targetPeriodo.codigo}.xlsx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -593,10 +614,12 @@ export function AsignacionHorariosPage() {
     }
   };
 
-  const handleAbrirImportarExcel = () => {
-    if (!periodoSeleccionado) {
-      alert("Por favor selecciona un período académico primero.");
-      return;
+  const handleAbrirImportarExcel = (p?: PeriodoAcademico) => {
+    if (p) {
+      setPeriodoSeleccionado(p);
+    } else if (!periodoSeleccionado && periodos.length > 0) {
+      const actual = periodos.find((per) => per.actual) || periodos[0];
+      setPeriodoSeleccionado(actual);
     }
     setArchivoExcel(null);
     setResultadoImportacionExcel(null);
@@ -657,6 +680,7 @@ export function AsignacionHorariosPage() {
         codigo: formPeriodo.codigo.trim().toUpperCase(),
         nombre: formPeriodo.nombre.trim(),
         modalidad_academica_id: formPeriodo.modalidad_academica_id !== "" ? Number(formPeriodo.modalidad_academica_id) : null,
+        malla_id: formPeriodo.malla_id !== "" ? Number(formPeriodo.malla_id) : null,
         anio_pensum: formPeriodo.anio_pensum !== "" ? Number(formPeriodo.anio_pensum) : null,
         fecha_inicio: formPeriodo.fecha_inicio || null,
         fecha_fin: formPeriodo.fecha_fin || null,
@@ -675,7 +699,8 @@ export function AsignacionHorariosPage() {
         const nuevo = await createPeriodo(payload);
         const actualizados = await fetchPeriodosLista();
         setPeriodos(actualizados);
-        setPeriodoSeleccionado(nuevo);
+        const nuevoCompleto = actualizados.find((p) => p.id === nuevo.id) || nuevo;
+        setPeriodoSeleccionado(nuevoCompleto);
         setVista("planificacion");
         setPaso(2);
       }
@@ -892,6 +917,16 @@ export function AsignacionHorariosPage() {
                   Actualizar
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => handleAbrirImportarExcel()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3 py-1.5 text-xs font-bold text-[#dc661f] hover:bg-orange-100 transition shadow-xs"
+                  title="Importar horarios desde archivo Excel para cualquier período"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[#dc661f]" />
+                  Importar Horarios Excel
+                </button>
+
                 {periodos.length > 0 && (
                   <button
                     type="button"
@@ -1029,12 +1064,22 @@ export function AsignacionHorariosPage() {
                             </span>
                           </td>
                           <td className="py-3 px-3">
-                            <span className="font-bold text-slate-900 text-sm">{p.nombre}</span>
-                            {p.anio_pensum && (
-                              <span className="block text-[11px] text-slate-400">
-                                Pensum: {p.anio_pensum}
-                              </span>
-                            )}
+                            <span className="font-bold text-slate-900 text-sm block">{p.nombre}</span>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                              {p.anio_pensum && (
+                                <span className="text-[11px] text-slate-400">
+                                  Pensum: {p.anio_pensum}
+                                </span>
+                              )}
+                              {p.malla_nombre && (
+                                <span
+                                  className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-bold text-emerald-800 border border-emerald-200"
+                                  title={`Malla Curricular: ${p.malla_nombre}`}
+                                >
+                                  📚 {p.malla_codigo || p.malla_nombre}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="py-3 px-3">
                             {p.modalidad_nombre ? (
@@ -1125,6 +1170,35 @@ export function AsignacionHorariosPage() {
                           </td>
                           <td className="py-3 px-3 text-right">
                             <div className="flex items-center justify-end gap-1.5">
+                              {/* Botón rápido exportar Excel */}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleDescargarPlantillaExcel(p);
+                                }}
+                                disabled={descargandoExcelPlantilla}
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 transition shadow-2xs"
+                                title="Descargar plantilla Excel para este período"
+                              >
+                                <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
+                                Excel
+                              </button>
+
+                              {/* Botón rápido importar Excel */}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleAbrirImportarExcel(p);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-orange-300 bg-orange-50 px-2 py-1 text-[11px] font-bold text-[#dc661f] hover:bg-orange-100 transition shadow-2xs"
+                                title="Subir horarios en Excel para este período"
+                              >
+                                <Upload className="h-3 w-3 text-[#dc661f]" />
+                                Importar
+                              </button>
+
                               {/* Botón principal para ingresar a planificar horarios */}
                               <button
                                 type="button"
@@ -1385,11 +1459,19 @@ export function AsignacionHorariosPage() {
               </div>
               <div>
                 <p className="text-[11px] uppercase font-black tracking-wider text-orange-800">Período Seleccionado</p>
-                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                <h3 className="text-base font-black text-slate-900 flex flex-wrap items-center gap-2">
                   {periodoSeleccionado.nombre}
                   {periodoSeleccionado.modalidad_nombre ? (
                     <span className="rounded-md bg-orange-200/80 px-2.5 py-0.5 text-xs font-bold text-orange-900 border border-orange-300">
                       {periodoSeleccionado.modalidad_nombre}
+                    </span>
+                  ) : null}
+                  {periodoSeleccionado.malla_nombre ? (
+                    <span
+                      className="rounded-md bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800 border border-emerald-300"
+                      title={`Malla Curricular: ${periodoSeleccionado.malla_nombre}`}
+                    >
+                      📚 {periodoSeleccionado.malla_codigo || periodoSeleccionado.malla_nombre}
                     </span>
                   ) : null}
                 </h3>
@@ -2186,6 +2268,29 @@ export function AsignacionHorariosPage() {
                   onChange={(e) => setFormPeriodo({ ...formPeriodo, nombre: e.target.value })}
                   className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-200"
                 />
+              </div>
+
+              {/* Malla Curricular Oficial */}
+              <div>
+                <label className="block text-xs font-black uppercase text-slate-500 mb-1 flex items-center justify-between">
+                  <span>Malla Curricular</span>
+                  <span className="text-[10px] font-normal text-slate-400">Materias y pensums</span>
+                </label>
+                <select
+                  value={formPeriodo.malla_id}
+                  onChange={(e) => setFormPeriodo({ ...formPeriodo, malla_id: e.target.value ? Number(e.target.value) : "" })}
+                  className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-200"
+                >
+                  <option value="">— Selecciona la Malla Curricular —</option>
+                  {mallas.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nombre} ({m.resolucion || m.codigo}){m.activo ? " ⭐ [ACTIVA / VIGENTE]" : ""}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[10.5px] text-slate-400 leading-tight">
+                  Malla académica oficial que regirá las asignaturas y pensums que se planificarán para este período.
+                </p>
               </div>
 
               {/* Año Pensum */}
