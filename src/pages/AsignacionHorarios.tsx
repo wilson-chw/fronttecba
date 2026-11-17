@@ -1490,7 +1490,7 @@ export function AsignacionHorariosPage() {
               </button>
               <button
                 type="button"
-                onClick={handleAbrirImportarExcel}
+                onClick={() => handleAbrirImportarExcel()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-white px-3 py-1.5 text-xs font-bold text-[#dc661f] hover:bg-orange-50 transition shadow-xs"
                 title="Subir archivo Excel completado con horarios de semestres/años"
               >
@@ -1668,8 +1668,8 @@ export function AsignacionHorariosPage() {
           carrera={carreraSeleccionada}
           onBack={() => setPaso(2)}
           onFinalize={() => void finalizarPlanificacionMalla()}
-          onExportExcel={handleDescargarPlantillaExcel}
-          onImportExcel={handleAbrirImportarExcel}
+          onExportExcel={() => void handleDescargarPlantillaExcel()}
+          onImportExcel={() => handleAbrirImportarExcel()}
           descargandoExcel={descargandoExcelPlantilla}
         />
       )}
@@ -1744,7 +1744,7 @@ export function AsignacionHorariosPage() {
 
               <button
                 type="button"
-                onClick={handleAbrirImportarExcel}
+                onClick={() => handleAbrirImportarExcel()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3.5 py-2 text-xs font-bold text-[#dc661f] hover:bg-orange-100 transition-colors shadow-xs"
                 title="Subir archivo Excel completado con horarios de semestres"
               >
