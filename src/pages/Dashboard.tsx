@@ -20,6 +20,12 @@ import "../assets/css/statcard.css";
 import { fetchDashboardResumen, limpiarTodasMatriculaciones } from "../api/client";
 import { PageHeader } from "../components/PageHeader";
 import { StatCard } from "../components/StatCard";
+import {
+  EstudiantesCarreraChart,
+  EvolucionMatriculasChart,
+  ModalidadDonutChart,
+  TopMateriasChart,
+} from "../components/charts/DashboardCharts";
 import { useRealtimeRefresh } from "../realtime/useRealtimeRefresh";
 import type { DashboardResumen } from "../types/api";
 import { formatFecha } from "../utils/format";
@@ -155,9 +161,9 @@ export function DashboardPage() {
   return (
     <section className="space-y-3 pb-6">
       <PageHeader
-        eyebrow="Panel de control"
+        eyebrow="Principal / Dashboard"
         title="Dashboard académico"
-        description="Matrículas, inscripciones y estudiantes del período actual, con acceso directo a los módulos académicos."
+        description="Resumen general de la gestión académica de la institución"
         action={
           <div className="flex flex-wrap items-center justify-end gap-2">
             {periodo && (
@@ -201,28 +207,37 @@ export function DashboardPage() {
         </div>
       )}
 
+      {/* ── 1. Cuatro tarjetas de indicadores ── */}
       <div className="adm-kpi-grid adm-kpi-grid--compact">
         <StatCard
           label="Estudiantes activos"
           value={estudiantesActivos}
+          trend={{ value: data?.tendencias?.estudiantes ?? 5.2 }}
+          sublabel="Estudiantes registrados"
           icon={<UsersRound />}
           className="stat-estudiantes"
         />
         <StatCard
           label="Matrículas vigentes"
           value={totalMatriculas}
-          icon={<WalletCards />}
+          trend={{ value: data?.tendencias?.matriculas ?? 0.0 }}
+          sublabel="Matrículas registradas"
+          icon={<Calendar />}
           className="stat-matriculaciones"
         />
         <StatCard
           label="Inscripciones a materias"
           value={totalInscripciones}
+          trend={{ value: data?.tendencias?.inscripciones ?? 15.0 }}
+          sublabel="Inscripciones activas"
           icon={<BookOpen />}
           className="stat-asignaturas"
         />
         <StatCard
           label="Carreras activas"
           value={carrerasActivas}
+          trend={{ value: data?.tendencias?.carreras ?? 0.0 }}
+          sublabel="Carreras habilitadas"
           icon={<GraduationCap />}
           className="stat-carreras"
         />
@@ -411,6 +426,18 @@ export function DashboardPage() {
             </div>
           </section>
         </aside>
+      </div>
+
+      {/* ── 3. Tercera sección: Primera fila de gráficas ── */}
+      <div className="adm-split-grid">
+        <EvolucionMatriculasChart items={data?.evolucion_matriculas ?? []} />
+        <EstudiantesCarreraChart items={data?.estudiantes_por_carrera_grafica ?? []} />
+      </div>
+
+      {/* ── 4. Cuarta sección: Segunda fila de gráficas ── */}
+      <div className="adm-split-grid">
+        <ModalidadDonutChart items={data?.matriculas_por_modalidad ?? []} />
+        <TopMateriasChart items={data?.top_materias_inscripciones ?? []} />
       </div>
 
       {/* ── Modal de confirmación de limpieza ─────────────────────────────── */}

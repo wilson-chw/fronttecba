@@ -88,6 +88,35 @@ export interface PeriodoActualInfo {
   fecha_fin?: string | null;
 }
 
+export interface EvolucionPeriodoItem {
+  periodo_id: number;
+  codigo: string;
+  nombre: string;
+  total_matriculas: number;
+  total_estudiantes: number;
+}
+
+export interface ModalidadDistribucionItem {
+  modalidad: string;
+  total_estudiantes: number;
+  total_matriculas: number;
+  porcentaje: number;
+}
+
+export interface TopMateriaInscripcionItem {
+  asignatura_id: number;
+  codigo: string;
+  nombre: string;
+  total_inscripciones: number;
+}
+
+export interface EstudianteCarreraGraficaItem {
+  carrera_id: number;
+  codigo: string;
+  nombre: string;
+  total_estudiantes: number;
+}
+
 export interface DashboardResumen {
   total_estudiantes: number;
   total_estudiantes_activos?: number;
@@ -106,6 +135,11 @@ export interface DashboardResumen {
   estudiantes_por_carrera: DistributionItem[];
   matriculaciones_por_carrera?: CarreraMatriculaItem[];
   asistencias_por_estado: DistributionItem[];
+  evolucion_matriculas?: EvolucionPeriodoItem[];
+  matriculas_por_modalidad?: ModalidadDistribucionItem[];
+  top_materias_inscripciones?: TopMateriaInscripcionItem[];
+  estudiantes_por_carrera_grafica?: EstudianteCarreraGraficaItem[];
+  tendencias?: Record<string, number>;
 }
 
 export interface DashboardDocenteResumen {
