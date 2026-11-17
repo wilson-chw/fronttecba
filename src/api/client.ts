@@ -1631,6 +1631,7 @@ export async function importarHorariosExcelStream(
   const token = localStorage.getItem(TOKEN_KEY);
   const url = new URL(`${API_URL}/horario-clases/importar-excel-progreso`);
   url.searchParams.set("periodo_academico_id", String(periodo_academico_id));
+  url.searchParams.set("limpiar_anteriores", "true");
   if (carrera_id) {
     url.searchParams.set("carrera_id", String(carrera_id));
   }
