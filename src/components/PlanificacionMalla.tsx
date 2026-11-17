@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
+  FileSpreadsheet,
   FileText,
   Filter,
   GraduationCap,
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  Upload,
   User,
   UserPlus,
   Users,
@@ -54,6 +56,9 @@ interface Props {
   carrera: Carrera;
   onBack: () => void;
   onFinalize: () => void;
+  onExportExcel?: () => void;
+  onImportExcel?: () => void;
+  descargandoExcel?: boolean;
 }
 
 function modalidadMalla(data: PlanificacionMateria[], fallback?: string | null): string {
@@ -108,7 +113,15 @@ function materiaTieneDocente(materia: PlanificacionMateria): boolean {
   return materia.grupos.some((grupo) => grupo.docentes.length > 0);
 }
 
-export function PlanificacionMalla({ periodo, carrera, onBack, onFinalize }: Props) {
+export function PlanificacionMalla({
+  periodo,
+  carrera,
+  onBack,
+  onFinalize,
+  onExportExcel,
+  onImportExcel,
+  descargandoExcel,
+}: Props) {
   const [data, setData] = useState<PlanificacionMateria[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -671,6 +684,29 @@ export function PlanificacionMalla({ periodo, carrera, onBack, onFinalize }: Pro
               <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
               Recargar
             </button>
+            {onExportExcel && (
+              <button
+                type="button"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 shadow-xs hover:bg-emerald-100 transition disabled:opacity-50"
+                onClick={onExportExcel}
+                disabled={descargandoExcel}
+                title="Descargar formato Excel con las materias del pensum y horarios existentes"
+              >
+                <FileSpreadsheet size={13} className="text-emerald-600" />
+                {descargandoExcel ? "Exportando..." : "Exportar Excel"}
+              </button>
+            )}
+            {onImportExcel && (
+              <button
+                type="button"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2 text-xs font-semibold text-[#dc661f] shadow-xs hover:bg-orange-100 transition"
+                onClick={onImportExcel}
+                title="Subir archivo Excel completado con horarios de semestres/años"
+              >
+                <Upload size={13} className="text-[#dc661f]" />
+                Importar Horarios Excel
+              </button>
+            )}
             <button
               type="button"
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800 shadow-xs hover:bg-sky-100 transition disabled:opacity-50"

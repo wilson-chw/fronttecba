@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   Clock,
@@ -218,6 +218,36 @@ export function AsignacionHorariosPage() {
   const [resultadoImportacionExcel, setResultadoImportacionExcel] = useState<ImportacionHorariosResult | null>(null);
   const [errorImportacionExcel, setErrorImportacionExcel] = useState("");
   const [descargandoExcelPlantilla, setDescargandoExcelPlantilla] = useState(false);
+  const [mostrarTodasCarreras, setMostrarTodasCarreras] = useState(false);
+  const [versionPlanificacion, setVersionPlanificacion] = useState(0);
+
+  const modalidadPeriodoActual = useMemo(() => {
+    const mod = periodoSeleccionado?.modalidad_nombre;
+    if (!mod) return "";
+    const m = mod.toLowerCase().trim();
+    if (m.includes("semestr")) return "Semestral";
+    if (m.includes("anual") || m.includes("año") || m.includes("ano")) return "Anual";
+    if (m.includes("modul")) return "Modular";
+    return "";
+  }, [periodoSeleccionado]);
+
+  const carrerasMallaFiltradas = useMemo(() => {
+    if (mostrarTodasCarreras || !modalidadPeriodoActual) {
+      return carrerasMalla;
+    }
+    return carrerasMalla.filter((c) => {
+      const modCarrera = modalidadMalla(c);
+      const m = modCarrera.toLowerCase().trim();
+      if (modalidadPeriodoActual === "Semestral") return m.includes("semestr");
+      if (modalidadPeriodoActual === "Anual") return m.includes("anual") || m.includes("año") || m.includes("ano");
+      if (modalidadPeriodoActual === "Modular") return m.includes("modul");
+      return true;
+    });
+  }, [carrerasMalla, modalidadPeriodoActual, mostrarTodasCarreras]);
+
+  useEffect(() => {
+    setMostrarTodasCarreras(false);
+  }, [periodoSeleccionado?.id]);
 
   // Carga inicial de catálogos
   useEffect(() => {
@@ -1347,41 +1377,121 @@ export function AsignacionHorariosPage() {
       {/* ──────────────────────────────────────────────────────────────────────── */}
       {paso === 2 && periodoSeleccionado && (
         <div className="space-y-6">
-          {/* Banner de Período seleccionado */}
-          <div className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50 px-5 py-3.5">
+          {/* Banner de Período seleccionado con acciones rápidas */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-orange-200 bg-orange-50 px-5 py-3.5">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-500 text-white font-bold">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-500 text-white font-bold text-lg">
                 📅
               </div>
               <div>
-                <p className="text-xs uppercase font-black tracking-wider text-orange-800">Período Seleccionado</p>
-                <h3 className="text-base font-black text-slate-900">
+                <p className="text-[11px] uppercase font-black tracking-wider text-orange-800">Período Seleccionado</p>
+                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
                   {periodoSeleccionado.nombre}
-                  {periodoSeleccionado.modalidad_nombre ? ` (${periodoSeleccionado.modalidad_nombre})` : ""}
+                  {periodoSeleccionado.modalidad_nombre ? (
+                    <span className="rounded-md bg-orange-200/80 px-2.5 py-0.5 text-xs font-bold text-orange-900 border border-orange-300">
+                      {periodoSeleccionado.modalidad_nombre}
+                    </span>
+                  ) : null}
                 </h3>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setPaso(1)}
-              className="text-xs font-bold text-orange-600 hover:text-orange-800 underline"
-            >
-              Cambiar período
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleDescargarPlantillaExcel()}
+                disabled={descargandoExcelPlantilla}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 transition shadow-xs disabled:opacity-50"
+                title="Descargar formato Excel con las materias del pensum"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                {descargandoExcelPlantilla ? "Exportando..." : "Exportar Excel"}
+              </button>
+              <button
+                type="button"
+                onClick={handleAbrirImportarExcel}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-white px-3 py-1.5 text-xs font-bold text-[#dc661f] hover:bg-orange-50 transition shadow-xs"
+                title="Subir archivo Excel completado con horarios de semestres/años"
+              >
+                <Upload className="h-3.5 w-3.5 text-[#dc661f]" />
+                Importar Horarios Excel
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaso(1)}
+                className="text-xs font-bold text-orange-600 hover:text-orange-800 underline ml-2"
+              >
+                Cambiar período
+              </button>
+            </div>
           </div>
 
-          {/* Selección de Carrera */}
+          {/* Selección de Carrera con filtro inteligente por modalidad del período */}
           <div>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                Selecciona la Carrera a Planificar ({carrerasMalla.length})
-              </h3>
-              <span className="text-[11px] text-slate-400 font-medium">
-                Haz clic en una carrera para ver y asignar sus materias
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+              <div>
+                <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  Selecciona la Carrera a Planificar
+                  {modalidadPeriodoActual && !mostrarTodasCarreras && (
+                    <span className="rounded-full bg-orange-100 text-orange-800 px-2.5 py-0.5 text-[10px] font-bold border border-orange-200">
+                      Modalidad {modalidadPeriodoActual} ({carrerasMallaFiltradas.length})
+                    </span>
+                  )}
+                </h3>
+                <span className="text-[11px] text-slate-400 font-medium">
+                  {modalidadPeriodoActual && !mostrarTodasCarreras
+                    ? `Mostrando únicamente carreras con régimen ${modalidadPeriodoActual.toLowerCase()} para este período.`
+                    : `Mostrando todas las carreras registradas (${carrerasMalla.length}).`}
+                </span>
+              </div>
+
+              {modalidadPeriodoActual && (
+                <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setMostrarTodasCarreras(false)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
+                      !mostrarTodasCarreras
+                        ? "bg-white text-orange-600 shadow-xs"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    Solo {modalidadPeriodoActual} ({carrerasMallaFiltradas.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMostrarTodasCarreras(true)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
+                      mostrarTodasCarreras
+                        ? "bg-white text-orange-600 shadow-xs"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    Ver todas ({carrerasMalla.length})
+                  </button>
+                </div>
+              )}
             </div>
+
+            {carrerasMallaFiltradas.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center">
+                <p className="text-sm font-bold text-slate-700">
+                  No se encontraron carreras con régimen "{modalidadPeriodoActual}"
+                </p>
+                <p className="text-xs text-slate-400 mt-1 mb-4">
+                  Puedes pulsar abajo para ver todas las carreras disponibles.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setMostrarTodasCarreras(true)}
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-white shadow"
+                  style={{ background: PRIMARY }}
+                >
+                  Ver todas las carreras ({carrerasMalla.length})
+                </button>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-              {carrerasMalla.map((c) => {
+              {carrerasMallaFiltradas.map((c: CarreraActivaItem) => {
                 const seleccionada = carreraSeleccionada?.id === c.id;
                 const modalidad = modalidadMalla(c);
 
@@ -1463,6 +1573,7 @@ export function AsignacionHorariosPage() {
                 );
               })}
             </div>
+            )}
           </div>
         </div>
       )}
@@ -1470,10 +1581,14 @@ export function AsignacionHorariosPage() {
       {/* PASO 3: PLANIFICACIÓN JERÁRQUICA (MATERIA → GRUPOS → DOCENTES → HORARIOS) */}
       {paso === 3 && periodoSeleccionado && carreraSeleccionada && (
         <PlanificacionMalla
+          key={`${periodoSeleccionado.id}-${carreraSeleccionada.id}-${versionPlanificacion}`}
           periodo={periodoSeleccionado}
           carrera={carreraSeleccionada}
           onBack={() => setPaso(2)}
           onFinalize={() => void finalizarPlanificacionMalla()}
+          onExportExcel={handleDescargarPlantillaExcel}
+          onImportExcel={handleAbrirImportarExcel}
+          descargandoExcel={descargandoExcelPlantilla}
         />
       )}
 
