@@ -182,16 +182,69 @@ export interface DashboardMKTResumen {
   estudiantes: DashboardMKTSeguimientoItem[];
 }
 
+export interface HorarioSimpleDocente {
+  id: number;
+  dia_semana: number;
+  hora_inicio: string;
+  hora_fin: string;
+  aula?: string | null;
+}
+
 export interface AsignaturaDocente {
   asignacion_id: number;
   oferta_id: number;
   asignatura_id: number;
+  asignatura_codigo?: string | null;
   asignatura_nombre: string;
+  carrera_id?: number | null;
+  carrera_codigo?: string | null;
   carrera_nombre: string;
+  facultad_nombre?: string | null;
   periodo_nombre: string;
   fecha_inicio: string | null;
   fecha_fin: string | null;
+  nivel_academico_id?: number | null;
+  nivel_nombre?: string | null;
+  turno_id?: number | null;
   turno_nombre: string | null;
+  grupo_id?: number | null;
+  grupo_nombre?: string | null;
+  aula?: string | null;
+  total_estudiantes?: number;
+  horarios?: HorarioSimpleDocente[];
+}
+
+export interface EstudianteOfertaDocente {
+  estudiante_id: number;
+  cedula_identidad?: string | null;
+  codigo_estudiante?: string | null;
+  nombre_completo: string;
+  nombres?: string | null;
+  apellido_paterno?: string | null;
+  apellido_materno?: string | null;
+  correo?: string | null;
+  telefono?: string | null;
+  estado_estudiante?: string | null;
+  estado_inscripcion?: string | null;
+  fecha_inscripcion?: string | null;
+}
+
+export interface DetalleOfertaDocente {
+  oferta_id: number;
+  asignatura_id: number;
+  asignatura_codigo?: string | null;
+  asignatura_nombre: string;
+  carrera_id?: number | null;
+  carrera_codigo?: string | null;
+  carrera_nombre: string;
+  facultad_nombre?: string | null;
+  periodo_nombre?: string | null;
+  nivel_nombre?: string | null;
+  turno_nombre?: string | null;
+  grupo_nombre?: string | null;
+  horarios: HorarioSimpleDocente[];
+  total_estudiantes: number;
+  estudiantes: EstudianteOfertaDocente[];
 }
 
 export interface OfertaDisponible {

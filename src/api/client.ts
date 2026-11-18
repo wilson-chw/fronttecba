@@ -16,6 +16,7 @@ import type {
   DashboardResumen,
   DashboardDocenteResumen,
   DashboardMKTResumen,
+  DetalleOfertaDocente,
   AsignaturaDocente,
   Docente,
   EstadoAsistencia,
@@ -124,6 +125,23 @@ export async function fetchDashboardMKTResumen(): Promise<DashboardMKTResumen> {
 export async function fetchMisAsignaturas(): Promise<AsignaturaDocente[]> {
   const { data } = await api.get<AsignaturaDocente[]>("/docente/mis-asignaturas");
   return data;
+}
+
+export async function fetchEstudiantesOfertaDocente(ofertaId: number): Promise<DetalleOfertaDocente> {
+  const { data } = await api.get<DetalleOfertaDocente>(`/docente/asignaturas/${ofertaId}/estudiantes`);
+  return data;
+}
+
+export async function downloadPlanillaAsistenciaOfertaPdf(ofertaId: number, codigoAsignatura?: string): Promise<void> {
+  const { data } = await api.get<Blob>(`/docente/asignaturas/${ofertaId}/planilla-pdf`, {
+    responseType: "blob",
+  });
+  const href = URL.createObjectURL(new Blob([data as BlobPart], { type: "application/pdf" }));
+  const anchor = document.createElement("a");
+  anchor.href = href;
+  anchor.download = `Planilla_Asistencia_${codigoAsignatura || ofertaId}.pdf`;
+  anchor.click();
+  URL.revokeObjectURL(href);
 }
 
 export async function fetchMiHorario(): Promise<HorarioOfertaOut[]> {

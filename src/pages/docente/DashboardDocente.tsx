@@ -1,5 +1,6 @@
-﻿import { BookOpen, CalendarDays, NotebookPen } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, NotebookPen, Users } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { fetchDashboardDocenteResumen } from "../../api/client";
 import { PageHeader } from "../../components/PageHeader";
@@ -49,6 +50,29 @@ export function DashboardDocentePage() {
           ⚠ {error}
         </div>
       )}
+
+      {/* Acceso rápido a asignaturas y estudiantes matriculados */}
+      <div className="mb-6 flex flex-col sm:flex-row items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-slate-900 to-slate-800 text-white shadow-sm">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#dc661f]/20 text-[#dc661f] border border-[#dc661f]/30">
+            <Users className="h-6 w-6" />
+          </div>
+          <div>
+            <h4 className="font-extrabold text-sm tracking-wide">Mis Carreras, Asignaturas y Estudiantes</h4>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Consulta tu nómina de estudiantes matriculados navegando por tu carrera y semestre asignado.
+            </p>
+          </div>
+        </div>
+        <Link
+          to="/docente/materias"
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-white shadow-md hover:brightness-110 transition-all shrink-0"
+          style={{ background: "#dc661f" }}
+        >
+          <span>Ver mis estudiantes</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Asignaturas" value={data?.total_asignaturas ?? 0} icon={<BookOpen className="h-5 w-5" />} />

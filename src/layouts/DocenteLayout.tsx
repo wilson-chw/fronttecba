@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import { useAuth } from "../hooks/AuthProvider";
-import { Award, LayoutDashboard, CalendarDays, LogOut } from "lucide-react";
+import { Award, BookOpen, LayoutDashboard, CalendarDays, LogOut } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { getUserRoleCode } from "../auth/roles";
 import logo from "../img/Logo.png";
@@ -21,6 +21,7 @@ function getInitials(name: string) {
 
 const navItems = [
   { label: "Dashboard",       path: "/docente/dashboard",      icon: LayoutDashboard },
+  { label: "Mis Materias",    path: "/docente/materias",       icon: BookOpen        },
   { label: "Mi Horario",      path: "/docente/horario",        icon: CalendarDays    },
   { label: "Notas Finales",   path: "/docente/calificaciones", icon: Award           },
 ];

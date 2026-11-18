@@ -37,6 +37,7 @@ import { FacultadesPage } from "../pages/Facultades";
 import { ReportesPage } from "../pages/Reportes";
 import { UsuariosPage } from "../pages/Usuarios";
 import { DashboardDocentePage } from "../pages/docente/DashboardDocente";
+import { MisMateriasDocentePage } from "../pages/docente/MisMateriasDocente";
 import { HorarioDocentePage } from "../pages/docente/HorarioDocente";
 import { AsistenciasSecretariaPage } from "../pages/secretaria/AsistenciasSecretaria";
 import { DashboardSecretariaPage } from "../pages/secretaria/DashboardSecretaria";
@@ -125,6 +126,7 @@ export function AppRouter() {
         <Route element={<DocenteLayout />}>
           <Route element={<RolGuard allowed={[ROLE_DOCENTE, ROLE_ADMIN]} />}>
             <Route path="/docente/dashboard"      element={<DashboardDocentePage />} />
+            <Route path="/docente/materias"       element={<MisMateriasDocentePage />} />
             <Route path="/docente/horario"        element={<HorarioDocentePage />} />
             <Route path="/docente/calificaciones" element={<CalificacionesPage />} />
           </Route>

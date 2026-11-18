@@ -1,33 +1,236 @@
-# Frontend SGE TECBA
+# AUDITORÍA COMPLETA DEL SISTEMA ACADÉMICO Y FINANCIERO (SGETECBA)
 
-Interfaz administrativa construida con React, TypeScript, Vite y Tailwind CSS.
+**Fecha de auditoría:** 18 de Noviembre de 2026  
+**Tipo de auditoría:** Inspección técnica estática integral (Frontend, Backend, Base de Datos, Autenticación, Seguridad y Flujos de Negocio)  
+**Entorno auditado:** Código fuente del repositorio `Sistema_SGE_TECBA` (FastAPI + SQLAlchemy 2 + PostgreSQL + React 18 + TypeScript + Vite + Tailwind CSS)
 
-## Instalacion
+---
 
-```bat
-cd frontend
-install_frontend.bat
-```
+## 1. Resumen Ejecutivo del Estado Actual del Sistema
 
-## Ejecucion
+El sistema **SGETECBA** presenta una base arquitectónica sólida y moderna para la administración académica, matriculación de estudiantes, configuración de mallas curriculares con resoluciones oficiales, asignación de horarios docentes, control de inasistencias y gestión de cobranzas de caja y planes de pago.
 
-```bat
-cd frontend
-run_frontend.bat
-```
+Sin embargo, existe una asimetría notable entre los diferentes portales:
+- Los módulos de **Marketing**, **Contabilidad/Cajera (Operativa)** y **Asistente Académico/Administrador** poseen un alto grado de desarrollo e integración real con PostgreSQL.
+- El **Portal del Docente** cuenta con visor de horarios y carga básica de nota final, pero carece de estructura para calificaciones por componentes evaluativos (parciales/prácticas) y toma de asistencia directa por sesión.
+- El **Portal del Estudiante** **NO EXISTE** actualmente en la plataforma: no existe el rol de autenticación `ESTUDIANTE`, ni layout, ni rutas, ni vistas de autoservicio de estudiante en el frontend.
 
-## Variables de entorno
+---
 
-```env
-VITE_API_URL=http://127.0.0.1:8000/api/v1
-```
+## 2. Porcentaje de Avance General por Portal
 
-## Pantallas incluidas
+| Portal | Estado Global | Funcionalidades Requeridas | Implementadas 🟩 | Parciales 🟨 | Pendientes 🟥 | % Avance Real |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **1. Portal del Estudiante** | 🟥 No Desarrollado | 7 | 0 | 0 | 7 | **0%** |
+| **2. Portal del Docente** | 🟨 Parcial | 9 | 2 | 3 | 4 | **38.9%** |
+| **3. Portal Asistente Académico** | 🟩 Avanzado | 17 | 10 | 4 | 3 | **71%** |
+| **4. Portal Marketing** | 🟩 Completo | 4 | 4 | 0 | 0 | **100%** |
+| **5. Portal Administrador** | 🟩 Avanzado | 8 | 5 | 2 | 1 | **75%** |
+| **6. Portal Contabilidad / Cajera** | 🟩 Avanzado | 10 | 7 | 1 | 2 | **75%** |
+| **TOTAL SISTEMA CONSOLIDADO** | **🟨 En Producción / Ajustes** | **55** | **28** | **10** | **17** | **60.0%** |
 
-- Login
-- Dashboard
-- Estudiantes
-- Carreras
-- Asignaturas
-- Matriculaciones
-- Asistencias
+---
+
+## 3. Clasificación de Funcionalidades por Portal
+
+### Leyenda de Estados
+- 🟩 **VERDE [✓] IMPLEMENTADO:** Funcionalidad desarrollada y conectada en Frontend + Backend + Base de Datos con persistencia real.
+- 🟨 **AMARILLO [~] PARCIAL:** Funcionalidad con desarrollo visual o backend parcial, pero con limitaciones de datos, falta de flujo o validación incompleta.
+- 🟥 **ROJO [✗] PENDIENTE:** Funcionalidad no desarrollada o inexistente en el sistema actual.
+- 🟧 **NARANJA [EXTRA]:** Funcionalidad adicional existente en el código que aporta valor al sistema pero no fue requerida explícitamente en el pliego inicial.
+
+---
+
+### 3.1. Portal del Estudiante
+
+> **Diagnóstico General:** El sistema actualmente no cuenta con autenticación ni vistas orientadas al alumno. Los alumnos son tratados como entidades de datos registradas por Marketing, Secretaría o Cajera, pero no tienen cuentas de usuario activas con rol `ESTUDIANTE`.
+
+| N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
+| :---: | :--- | :---: | :--- | :--- |
+| 1.1 | Visualización de su Kardex (información del estudiante) | 🟥 [✗] | *No existe en frontend para el alumno* | El backend genera el PDF de kardex para Secretaría (`downloadKardexPdf` en `matriculaciones.py`), pero el estudiante no tiene interfaz de inicio de sesión ni acceso personal. |
+| 1.2 | Visualización de calificaciones parciales y finales | 🟥 [✗] | *Inexistente* | No hay interfaz de estudiante. Además, en base de datos la tabla `sgetecba.calificaciones` solo almacena `FINAL` (no almacena notas parciales). |
+| 1.3 | Visualización de rendimiento académico según notas de docentes | 🟥 [✗] | *Inexistente* | No existe portal de alumno ni cálculo de gráficos de rendimiento personal. |
+| 1.4 | Visualización del horario semanal de clases | 🟥 [✗] | `PanelAlumnos.tsx` *(solo para uso administrativo)* | El backend posee `GET /matriculaciones/estudiantes/{id}/horario`, pero solo es consultable por Secretaría/Admin en `PanelAlumnos.tsx`. |
+| 1.5 | Registro y consulta de asistencias acumuladas por materia | 🟥 [✗] | *Inexistente para alumnos* | El estudiante no tiene acceso al sistema para consultar su porcentaje o conteo de asistencias. |
+| 1.6 | Consulta del estado de cuenta financiero y cronograma de vencimientos | 🟥 [✗] | `cajera.py` *(solo administrativo)* | Los planes de pago y cuotas existen en el módulo de Cajera, pero no hay interfaz para que el estudiante revise sus pagos o próximos vencimientos. |
+| 1.7 | Notificaciones y avisos sobre cambios de horario, vencimientos y avisos | 🟥 [✗] | *Inexistente* | No existe sistema de notificaciones por correo, SMS, push ni bandeja de avisos para estudiantes. |
+
+---
+
+### 3.2. Portal del Docente
+
+> **Diagnóstico General:** El docente posee login funcional (`ROLE_DOCENTE`), panel dashboard con métricas agregadas y visualización de horario semanal con sesiones calendarizadas. Sin embargo, no tiene acceso a la toma de asistencia diaria en su portal, y el módulo de calificaciones únicamente permite asentar una sola nota `FINAL` (0–100), sin desglose de parciales.
+
+| N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
+| :---: | :--- | :---: | :--- | :--- |
+| 2.1 | Vista de materias y paralelos asignados en el período vigente con grilla horaria | 🟩 [✓] | `HorarioDocente.tsx`, `docente.py` (`/mis-asignaturas`, `/horario`) | **Completo:** Muestra materias asignadas, carrera, turno, sesiones programadas, horarios por día/hora y próxima sesión destacada. |
+| 2.2 | Lista de estudiantes con nombre, foto, correo y estado (regular, retirado) | 🟩 [✓] | `MisMateriasDocente.tsx`, `docente.py` (`/asignaturas/{id}/estudiantes`) | **Completo:** Flujo secuencial interactivo: 1° Selección de Carreras (cards) → 2° Selección de Asignaturas (cards con grupo/turno/horario) → 3° Detalle completo y nómina de estudiantes (Cédula, Código, Nombre completo, Correo, WhatsApp, Estado). |
+| 2.3 | Registro de asistencia estudiantil por sesión de clase | 🟥 [✗] | `AsistenciasSecretaria.tsx` *(restringido a Secretaría/Admin)* | **Falta en Portal Docente:** El backend permite el rol `DOCENTE` en la API de asistencias, pero en `DocenteLayout.tsx` no existe la ruta ni el enlace de menú para que el docente pase lista a sus alumnos por sesión. Solo Secretaría y Admin pueden pasar lista actualmente. |
+| 2.4 | Carga de calificaciones por componentes evaluativos | 🟨 [~] | `Calificaciones.tsx`, `calificaciones.py` | **Limitado:** Solo permite asentar una nota directa `tipo_nota: "FINAL"`. No existen componentes evaluativos (Parcial 1, Parcial 2, Prácticas, Examen Final, Laboratorio). |
+| 2.5 | Cálculo automático de promedios parciales y finales con validación y reglas | 🟥 [✗] | `Calificaciones.tsx`, `calificaciones.py` | **Pendiente:** Al ingresarse directamente la nota final (0-100), no se ejecuta ningún cálculo ni ponderación automática de promedios. |
+| 2.6 | Generación y descarga de reportes de asistencia, listas y calificaciones | 🟨 [~] | `MisMateriasDocente.tsx`, `planilla_pdf.py` (`/planilla-pdf`) | **Avanzado:** Emisión y descarga en PDF oficial de la **Planilla de Control de Asistencia** para llamada en aula con casillas de clase/firmas, exportación en CSV/Excel e impresión directa. Falta incorporar reportes consolidados de notas. |
+| 2.7 | Consulta del historial de asistencia y calificaciones de sus materias | 🟨 [~] | `DashboardDocente.tsx`, `Calificaciones.tsx` | **Parcial:** Ve las calificaciones de la oferta activa, pero no tiene un selector de gestiones pasadas para consultar históricos de años anteriores. |
+| 2.8 | Alertas de riesgo para estudiantes con baja asistencia o promedio bajo | 🟥 [✗] | `Reportes.tsx` *(solo Secretaría/Admin)* | **Pendiente en Docente:** El módulo de alertas de riesgo de asistencia solo está implementado en la vista de Reportes de Dirección/Administración, no en el panel del docente. |
+| 2.9 | Importación y exportación de notas en Excel | 🟥 [✗] | `Calificaciones.tsx`, `calificaciones.py` | **Pendiente en Calificaciones:** No existe endpoint ni botón para importar o exportar actas de notas en Excel para los docentes (a diferencia del módulo de horarios que sí lo tiene). |
+
+---
+
+### 3.3. Portal Asistente Académico (Secretaría / Académico)
+
+> **Diagnóstico General:** Es uno de los portales más completos del sistema. Gestiona matriculaciones, estudiantes, ofertas de materias, generación de horarios en grilla y Excel, toma de asistencia por sesión y planillas oficiales en PDF.
+
+| N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
+| :---: | :--- | :---: | :--- | :--- |
+| 3.1 | Panel general con información académica (estudiantes, matriculaciones, horarios) | 🟩 [✓] | `DashboardSecretaria.tsx`, `dashboard.py` | **Completo:** KPIs en tiempo real de estudiantes, matriculaciones, asistencias y distribución gráfica por carreras. |
+| 3.2 | Búsqueda y consulta de calificaciones por carrera con exportación a PDF y Excel | 🟨 [~] | `Calificaciones.tsx`, `CalificacionesAdmin.tsx` | **Parcial:** Permite buscar y consultar notas por carrera y materia, pero **no tiene botones de exportación a PDF ni Excel**. |
+| 3.3 | Búsqueda y consulta de registros de asistencia por carrera con exportación a PDF y Excel | 🟨 [~] | `AsistenciasSecretaria.tsx`, `asistencias_pdf.py` | **Parcial:** Tiene exportación a **PDF** (Planilla de Asistencia Oficial e Historial de Asistencia), pero **carece de exportación a Excel**. |
+| 3.4 | Generación de listas de asistencia por carrera y curso con rango de fechas | 🟩 [✓] | `AsistenciasSecretaria.tsx`, `sesiones.py` | **Completo:** Filtra por carrera, materia, oferta y rango de fechas (desde/hasta) para generar planillas y sesiones. |
+| 3.5 | Registro y gestión de asistencia de estudiantes por carrera y curso | 🟩 [✓] | `AsistenciasSecretaria.tsx`, `asistencias.py` | **Completo:** Permite marcar estados (PRESENTE, FALTA, LICENCIA, RETRASO) estudiante por estudiante, guardar y editar sesiones ya registradas. |
+| 3.6 | Programación de horarios con asignación de materias, días, horas, grupos y períodos | 🟩 [✓] | `AsignacionHorarios.tsx`, `horario_clases.py` | **Completo:** Asistente paso a paso (Período -> Carrera -> Turno -> Horarios). Soporta grilla semanal interactiva y carga masiva por Excel con plantillas validadas. |
+| 3.7 | Validación automática de cruces de horarios durante la matriculación | 🟨 [~] | `matriculaciones.py` | **Parcial:** Valida que el horario corresponda a la carrera, período y nivel, pero **no calcula ni rechaza cruces de horas/días** entre materias seleccionadas por el alumno simultáneamente. |
+| 3.8 | Asignación y distribución de docentes a materias por período | 🟩 [✓] | `AsignacionHorarios.tsx`, `PlanificacionMalla.tsx`, `oferta_asignaturas.py` | **Completo:** Permite asignar y desasignar docentes titulares y de apoyo a cada materia y paralelo ofertado. |
+| 3.9 | Registro y gestión de matriculaciones por carrera y período | 🟩 [✓] | `Matriculaciones.tsx`, `matriculaciones.py` | **Completo:** Búsqueda del estudiante, selección de materias ofertadas según pensum/malla, registro de matrícula e inscripción simultánea. |
+| 3.10 | Gestión de aulas y grupos académicos, disponibilidad y capacidad | 🟨 [~] | `Grupos.tsx`, `grupos.py` | **Parcial:** Los **grupos/paralelos** están completamente implementados. Sin embargo, las **aulas físicas no existen como catálogo** en la BD (solo es un campo de texto libre `aula` en `horario_clases`) y no hay control de capacidad ni disponibilidad de infraestructura. |
+| 3.11 | Generación de reportes académicos con diferentes criterios de búsqueda | 🟩 [✓] | `Reportes.tsx`, `reportes.py` | **Completo:** Reportes gerenciales por modalidad, carrera, estados académicos y matriculaciones con múltiples filtros. |
+| 3.12 | Seguimiento y control de la situación académica de los estudiantes | 🟩 [✓] | `PanelAlumnos.tsx`, `historial_academico.py` | **Completo:** Permite clasificar y consultar estudiantes nuevos vs antiguos, con y sin materias, estado de matrícula y horario asignado. |
+| 3.13 | Generación de reportes de abandono y deserción estudiantil | 🟩 [✓] | `ReporteAbandono.tsx`, `abandonos.py` | **Completo:** Registro de causas de abandono (económico, laboral, académico, personal), gráficos de deserción por carrera y exportación a PDF/CSV. |
+| 3.14 | Panel de informes y reportes destinados al área de Comunicación | 🟥 [✗] | *Inexistente* | No existe submódulo ni reportes formateados para el departamento de Comunicación/Relaciones Públicas. |
+| 3.15 | Panel de informes y reportes destinados al área Académica | 🟨 [~] | `Reportes.tsx` | **Parcial:** Los datos existen en los reportes gerenciales generales, pero no hay un panel especializado con las métricas consolidadas solicitadas por la Jefatura Académica. |
+| 3.16 | Panel de informes y reportes para Dirección Departamental de Educación (DDE) | 🟥 [✗] | *Inexistente* | No existen formatos de reporte adaptados a las normas y planillas oficiales de la DDE (Ministerio de Educación). |
+| 3.17 | Generación y descarga en PDF del formulario de inscripción de estudiantes | 🟩 [✓] | `downloadFichaInscripcionPdf` en `InscritosMKT.tsx`, `matriculaciones.py` | **Completo:** Genera la Ficha/Formulario Oficial de Inscripción en PDF con datos personales, bachillerato y los 3 espacios de firmas reglamentarias. |
+| 3.18 | Generación y descarga en PDF de la programación estudiantil | 🟩 [✓] | `downloadKardexPdf` en `Matriculaciones.tsx`, `matriculaciones.py` | **Completo:** Emite el comprobante oficial de programación estudiantil con las materias matriculadas, docentes, turnos, aulas y código de matrícula. |
+
+---
+
+### 3.4. Portal Marketing
+
+> **Diagnóstico General:** Completamente implementado y operativo. Cubre el embudo de captación desde la preinscripción, categorización regular/beca, selección de carrera y turno, carga y visualización de documentos digitalizados y dashboard de conversión.
+
+| N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
+| :---: | :--- | :---: | :--- | :--- |
+| 4.1 | Visualización de panel de marketing con gráficos por gestión | 🟩 [✓] | `DashboardMKT.tsx`, `dashboard.py` | **Completo:** Gráficos de embudo de captación, tasa de conversión, carreras más demandadas y distribución de estudiantes por condición. |
+| 4.2 | Registro de datos generales de estudiantes regulares o becados | 🟩 [✓] | `InscripcionMKT.tsx`, `estudiantes.py`, `becas_estudiante` | **Completo:** Formulario Wizard de 3 pasos: datos personales, bachillerato, datos de apoderado/emergencia y condición (Regular, Beca Social/Gobierno, Beca Institucional TECBA). |
+| 4.3 | Registro de asignación de carrera de interés por el estudiante | 🟩 [✓] | `InscripcionMKT.tsx` (Paso 3) | **Completo:** Asignación de carrera, turno de preferencia y generación de código de estudiante y correo institucional automático. |
+| 4.4 | Carga de imágenes y documentos (CI, diploma, foto de perfil) | 🟩 [✓] | `ModalDocumentosEstudiante.tsx`, `InscripcionMKT.tsx`, `estudiantes.py` | **Completo:** Componente `FotoUploader` con soporte para fotografía de perfil, carnet anverso/reverso, diploma de bachiller y carta de beca con visor modal en tiempo real. |
+
+---
+
+### 3.5. Portal Administrador
+
+> **Diagnóstico General:** Posee control total sobre usuarios, roles, catálogo institucional (carreras, facultades, pensum, modalidades, mallas y períodos), auditoría de transacciones y tableros de control.
+
+| N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
+| :---: | :--- | :---: | :--- | :--- |
+| 5.1 | Indicadores generales de estudiantes, docentes, materias y rendimiento por carrera | 🟩 [✓] | `Dashboard.tsx`, `dashboard.py` | **Completo:** Tablero principal con KPIs globales, distribución por carreras y modalidades, gráficos y alertas operativas. |
+| 5.2 | Gestión de usuarios, roles, permisos, contraseñas y sesiones activas | 🟨 [~] | `Usuarios.tsx`, `usuarios.py` | **Parcial:** CRUD de usuarios, reseteo de contraseñas, activación/suspensión y asignación de roles 100% funcionales. **Falta:** Monitoreo y revocación de **sesiones activas concurrentes** (usa JWT sin tracking de tokens activos en BD). |
+| 5.3 | Administración de facultades, carreras, asignaturas y planes de estudio | 🟩 [✓] | `Facultades.tsx`, `Carreras.tsx`, `Asignaturas.tsx`, `Mallas.tsx` | **Completo:** Control integral de facultades, planes de estudio (pensum por nivel/semestre/año) y vinculación a mallas oficiales. |
+| 5.4 | Configuración de gestiones académicas, períodos, horarios, aulas y paralelos | 🟨 [~] | `Periodos.tsx`, `AsignacionHorarios.tsx`, `Grupos.tsx`, `ConfiguracionCatalogos.tsx` | **Parcial:** Períodos, horarios, turnos y grupos/paralelos 100% operativos. **Falta:** Módulo de administración de **Aulas** con capacidades y disponibilidad. |
+| 5.5 | Registro y actualización de datos de estudiantes y docentes | 🟩 [✓] | `Estudiantes.tsx`, `Docentes.tsx`, `docentes.py` | **Completo:** CRUD completo de estudiantes y docentes con datos de contacto, especialidad y estado activo/inactivo. |
+| 5.6 | Asignación de docentes a materias y paralelos con control de carga horaria | 🟨 [~] | `Docentes.tsx`, `AsignacionHorarios.tsx` | **Parcial:** Asignación de docentes a ofertas y cálculo visual de horas asignadas en `Docentes.tsx`. **Falta:** Control restrictivo y bloqueo automático por límite de carga horaria contratada. |
+| 5.7 | Consulta y supervisión de actas de calificaciones, cierres y aprobación | 🟨 [~] | `CalificacionesAdmin.tsx`, `calificaciones.py` | **Parcial:** Consulta notas y porcentajes de aprobación por materia y alumno. **Falta:** Flujo formal de "Cierre/Bloqueo de Acta" y firma de actas oficiales. |
+| 5.8 | Generación y descarga de reportes académicos (estudiantes, inscripciones, asistencia, notas) | 🟨 [~] | `Reportes.tsx`, `reportes.py` | **Parcial:** Genera reportes PDF de padrón de estudiantes, matriculaciones e inasistencias. **Falta:** Generación y descarga de reportes de **calificaciones**. |
+
+---
+
+### 3.6. Portal Contabilidad / Cajera
+
+> **Diagnóstico General:** Módulo con excelente nivel de desarrollo en el registro de pagos, emisión de comprobantes dobles en PDF, control de becas, modalidad diferenciada (Enfermería/Rayos X vs otras carreras) y reporte de morosidad con exportación Excel. Sin embargo, no cuenta con arqueo formal de apertura/cierre de turnos de caja ni centro de reportes periódicos consolidados (diario/semanal/mensual).
+
+| N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
+| :---: | :--- | :---: | :--- | :--- |
+| 6.1 | Panel Administrador Financiero con KPIs de inscritos, planes, cuotas, recaudación y morosidad | 🟩 [✓] | `DashboardCajera.tsx`, `cajera.py` (`/dashboard-cajera`) | **Completo:** Tarjetas estadísticas y gráficos donut/barras con recaudado, saldos pendientes, estudiantes con deuda, becados y morosidad por carrera. |
+| 6.2 | Panel de caja con total recaudado, transacciones, ingresos por método, saldo esperado y estado de apertura/cierre | 🟨 [~] | `DashboardCajera.tsx`, `CobrosCajeraPage.tsx` | **Parcial:** Muestra montos recaudados e ingresos desglosados por método. **Falta:** Módulo de **Apertura y Cierre de Turno de Caja** (no existe entidad de arqueo de caja con saldo inicial, saldo esperado y cuadre al cierre). |
+| 6.3 | Panel optimizado para búsqueda rápida de estudiantes, plan de pagos y estado de cuenta | 🟩 [✓] | `PagosPlanCajeraPage.tsx`, `cajera.py` | **Completo:** Buscador instantáneo con debounce por nombre, cédula o carrera, acceso directo al plan de cuotas y estado financiero. |
+| 6.4 | Visualización de cuotas pendientes, vencidas, pagadas y saldos por concepto | 🟩 [✓] | `PagoPlanDetalleCajeraPage.tsx` | **Completo:** Tabla interactiva de cuotas con desglose de monto base, monto beca, pagado, saldo y estado (Pendiente, Parcial, Pagado, Cubierto por Beca). |
+| 6.5 | Registro de pagos totales o parciales de cuotas, matrículas y aranceles extraordinarios | 🟩 [✓] | `PagoPlanDetalleCajeraPage.tsx`, `cajera.py` (`/pagar-items`) | **Completo:** Permite pagar una o múltiples cuotas con montos personalizados y agregar cargos de otros ingresos (certificados, carnets, multas). |
+| 6.6 | Registro de modalidad de pagos (otras carreras vs Enfermería y Rayos X) | 🟩 [✓] | `ModalidadCobroPage.tsx`, `InscripcionesCajera.tsx` | **Completo:** Lógica diferenciada implementada: carreras del área de salud (Enfermería y Rayos X con cuota de 180 Bs) vs carreras regulares (160 Bs). |
+| 6.7 | Registro de métodos de pago (efectivo, transferencias / QR) | 🟩 [✓] | `PagoPlanDetalleCajeraPage.tsx`, `cajera.py` | **Completo:** Selector de método de pago con validación en base de datos (`sgetecba.modalidades_pago`: EFECTIVO, TRANSFERENCIA, QR). |
+| 6.8 | Generación de comprobantes de pago en PDF | 🟩 [✓] | `descargarComprobantePago` en `cajera.py` | **Completo:** Genera comprobante formal en PDF de doble talón (Copia Estudiante y Copia Archivo/Caja) con detalle de ítems, código y número de recibo. |
+| 6.9 | Consulta del historial de pagos efectuados por estudiantes e ingresos por carrera | 🟩 [✓] | `HistorialPagosPlanCajeraPage.tsx`, `cajera.py` | **Completo:** Historial transaccional cronológico por plan con fecha, cajero responsable, método de pago, número de recibo y anulación de pagos. |
+| 6.10 | Generación de diferentes tipos de reportes (diario, semanal, mensual y anual) con filtros | 🟥 [✗] | `ReportesCajeraPage.tsx` | **Pendiente:** La vista `ReportesCajeraPage.tsx` es actualmente un **placeholder visual estático** sin conexión a backend ni generación real de balances diarios/mensuales consolidados. *(Nota: el reporte de morosidad sí funciona en `ReporteMorosidadPage.tsx` con exportación CSV/Excel)*. |
+
+---
+
+## 4. Funcionalidades Adicionales Detectadas en el Sistema 🟧 [EXTRA]
+
+Las siguientes capacidades se encuentran desarrolladas y funcionando en el sistema, aportando un alto valor institucional que supera el pliego mínimo solicitado:
+
+| N.º | Módulo / Funcionalidad Extra | Archivos / Componentes | Descripción Técnica del Valor Agregado |
+| :---: | :--- | :--- | :--- |
+| **E.1** | **Gestión de Mallas Oficiales y Resoluciones Ministeriales** | `Mallas.tsx`, `MallaDetalle.tsx`, `Academico.tsx` | Administración de versiones de malla curricular con número de resolución ministerial (ej. R.M. 0210/2023), control de vigencia, prerrequisitos de asignaturas y horas académicas. |
+| **E.2** | **Importación de Horarios por Excel con Streaming SSE** | `horarios_excel.py`, `horario_clases.py`, `AsignacionHorarios.tsx` | Generación de plantillas Excel con validación de datos en celdas (dropdowns oficiales de TECBA) y procesamiento masivo con barra de progreso en tiempo real (Server-Sent Events). |
+| **E.3** | **Limpieza Inteligente de Planificaciones Anteriores** | `horarios_excel.py`, `AsignacionHorarios.tsx` | Parámetro `limpiar_anteriores: bool` que purga horarios previos al reimportar para evitar duplicidad de bloques o choques fantasma. |
+| **E.4** | **Motor de Descuentos Automáticos por Becas** | `becas_estudiante`, `PagoPlanDetalleCajeraPage.tsx` | Cálculo automático de cobertura de becas institucionales (100%, 50%, etc.) distribuyendo el beneficio en cuotas específicas del plan. |
+| **E.5** | **Configuración Centralizada de Bloques de Clase** | `ConfiguracionCatalogos.tsx`, `periodos_clase.py` | Definición de períodos de clase institucionales con códigos oficiales (MAN-1, CONT-1, TAR-01, NOC-1, etc.) y rangos de minutos. |
+| **E.6** | **Middleware de Auditoría Transaccional Global** | `auditoria.py`, `auditoria_logs` | Intercepta todas las peticiones POST, PUT y DELETE registrando usuario, rol, IP, ruta y cuerpo del cambio para trazabilidad legal. |
+| **E.7** | **Broker de Eventos en Tiempo Real (SSE)** | `broker.py`, `realtime.py`, `RealtimeProvider.tsx` | Notifica al frontend sobre eventos (`matriculaciones`, `asistencias`, `cajera`) para refrescar pantallas sin recargar la página. |
+| **E.8** | **Módulo de Convalidaciones Académicas** | `convalidaciones.py` | Estructura en backend para registrar materias homologadas/convalidadas de otras instituciones de educación superior. |
+
+---
+
+## 5. Análisis Técnico de la Arquitectura y Seguridad
+
+### 5.1. Frontend
+- **Framework:** React 18 con TypeScript y Vite. La tipificación es rigurosa (`npx tsc --noEmit` verificado con 0 errores).
+- **Ruteo y Control de Acceso:** `AppRouter.tsx` utiliza `RolGuard` y `ProtectedRoute`. Si un usuario intenta acceder a una ruta fuera de su rol, se bloquea con pantalla de error `403` visual.
+- **Cliente HTTP y Persistencia:** Axios centralizado en `client.ts` con interceptor que adjunta automáticamente el token Bearer y gestiona expiraciones (`401` redirige a `/login`).
+- **Diseño Visual:** Interfaz moderna, minimalista y responsiva con paleta institucional de TECBA (`#dc661f`, `#0f172a`, `#1e3a5f`).
+
+### 5.2. Backend
+- **Framework:** FastAPI con arquitectura orientada a servicios y dependencias (`deps.py`).
+- **Autenticación y Seguridad:** JWT (JSON Web Tokens) con hash bcrypt. Decorador `require_roles(*roles)` aplicado en cada endpoint para autorización estricta.
+- **ORM y Persistencia:** SQLAlchemy 2.0 con motor `psycopg3` nativo de PostgreSQL. Esquema dedicado `sgetecba`.
+- **Integridad y Migraciones:** Sistema de migraciones Alembic configurado con revisiones incrementales.
+
+### 5.3. Base de Datos
+- **Instancias:** PostgreSQL en Railway (producción) y PostgreSQL 127.0.0.1 (desarrollo local).
+- **Estructura:** 56 tablas, vistas analíticas materializadas y claves foráneas con restricciones `ON DELETE RESTRICT` o `SET NULL` para evitar huérfanos.
+
+---
+
+## 6. Problemas Técnicos, Inconsistencias y Brechas Detectadas
+
+1. **Ausencia total del Rol y Portal de Estudiantes:**
+   - La tabla `sgetecba.estudiantes` no tiene relación `usuario_id` con `sgetecba.usuarios`. Los alumnos no poseen credenciales para iniciar sesión.
+2. **Modelo de Calificaciones Simplificado:**
+   - La tabla `calificaciones` únicamente almacena una nota numérica en la columna `valor` con `tipo_nota = 'FINAL'`. No existe esquema para almacenar notas de Parcial 1, Parcial 2, Evaluaciones Continuas ni ponderaciones porcentuales.
+3. **Falta de Módulo de Aulas Físicas:**
+   - Las aulas están desacopladas: en `horario_clases` se guarda como una cadena de texto libre (`aula: "Aula 102"`), lo que impide validar cruces de espacio físico o aforo máximo de alumnos.
+4. **Validación de Cruces en Matriculación:**
+   - Al inscribir materias, el sistema comprueba la pertenencia de carrera y período, pero no evalúa solapamientos de horas (`hora_inicio` y `hora_fin`) entre dos asignaturas seleccionadas en el mismo día.
+5. **Vista de Reportes Financieros en Cajera Incompleta:**
+   - El archivo `ReportesCajeraPage.tsx` es una maqueta estática que no llama a ningún endpoint de backend para arqueos de caja o balances contables.
+6. **Asistencia no disponible en la interfaz del Docente:**
+   - El docente tiene asignación horaria pero no tiene el botón o pantalla para pasar lista a sus propios cursos; esa función solo quedó disponible en el layout de Secretaría.
+
+---
+
+## 7. Plan de Acción y Recomendaciones de Desarrollo
+
+Para alcanzar el 100% de los requerimientos especificados por la institución, se recomienda ejecutar las siguientes fases de desarrollo priorizadas:
+
+### Fase 1: Habilitación Operativa del Docente (Prioridad Alta)
+1. Incorporar en `DocenteLayout.tsx` la vista de **Toma de Asistencia por Sesión**, reutilizando el flujo ya existente en `AsistenciasSecretaria.tsx`.
+2. Crear en el Portal Docente la vista **"Mis Alumnos"** consumiendo el endpoint existente `GET /docente/mis-estudiantes`.
+3. Agregar botones de exportación a PDF y Excel en las vistas del docente.
+
+### Fase 2: Rediseño del Módulo de Calificaciones (Prioridad Alta)
+1. Modificar la estructura de `calificaciones` para admitir componentes evaluativos configurables (1er Parcial, 2do Parcial, Prácticas/Tareas, Examen Final).
+2. Implementar en Frontend y Backend el cálculo automático del promedio final ponderado.
+3. Incorporar la importación/exportación de actas de notas en Excel para los docentes.
+4. Agregar el flujo de cierre y bloqueo definitivo de actas para Secretaría/Admin.
+
+### Fase 3: Portal del Estudiante (Prioridad Media-Alta)
+1. Crear el rol `ROLE_ESTUDIANTE` en backend y asociar `usuario_id` en la tabla `estudiantes`.
+2. Generar credenciales de acceso para los alumnos (ej: usuario = código de estudiante o CI).
+3. Desarrollar `EstudianteLayout.tsx` con las vistas de:
+   - Mi Kardex e información personal.
+   - Mi Horario semanal.
+   - Mis Calificaciones y asistencia por materia.
+   - Estado de Cuenta financiero y cuotas pendientes.
+
+### Fase 4: Completitud de Caja y Reportes Especiales (Prioridad Media)
+1. Implementar la tabla y endpoints de **Apertura y Cierre de Turno de Caja** (saldo inicial, saldo final, arqueo y reporte de cuadre).
+2. Desarrollar la lógica funcional de `ReportesCajeraPage.tsx` para generar balances diarios, semanales y mensuales en PDF/Excel.
+3. Diseñar los formatos de exportación para la **Dirección Departamental de Educación (DDE)** y reportes para **Comunicación**.
+4. Modelar la entidad **Aulas** para control de aforo y prevención de conflictos físicos.

@@ -1,5 +1,6 @@
-import { BookOpen, ChevronDown } from "lucide-react";
+import { BookOpen, ChevronDown, Users } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 import {
   fetchMisAsignaturas,
@@ -142,8 +143,17 @@ export function HorarioDocentePage() {
                       </div>
                     </div>
 
-                    {tieneHorario && (
-                      <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        to="/docente/materias"
+                        className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black uppercase tracking-wider transition-all"
+                        style={{ background: "rgba(220,102,31,0.08)", color: PRIMARY, border: `1px solid rgba(220,102,31,0.2)` }}
+                      >
+                        <Users size={13} />
+                        Estudiantes ({asig.total_estudiantes ?? 0})
+                      </Link>
+
+                      {tieneHorario && (
                         <button
                           type="button"
                           onClick={() => setExpandido(estaAbierto ? null : asig.asignacion_id)}
@@ -153,8 +163,8 @@ export function HorarioDocentePage() {
                           <ChevronDown size={13} style={{ transform: estaAbierto ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} />
                           Sesiones
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
 
                   {tieneHorario && (

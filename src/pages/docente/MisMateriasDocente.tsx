@@ -1,0 +1,834 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  BookOpen,
+  Building2,
+  Calendar,
+  ChevronRight,
+  Clock,
+  Download,
+  FileText,
+  GraduationCap,
+  Layers,
+  Mail,
+  Phone,
+  Printer,
+  Search,
+  Users,
+} from "lucide-react";
+import {
+  fetchMisAsignaturas,
+  fetchEstudiantesOfertaDocente,
+  downloadPlanillaAsistenciaOfertaPdf,
+} from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
+import type { AsignaturaDocente, DetalleOfertaDocente, EstudianteOfertaDocente } from "../../types/api";
+
+const PRIMARY = "#dc661f";
+
+const DIA_LABEL: Record<number, string> = {
+  1: "Lunes",
+  2: "Martes",
+  3: "Miércoles",
+  4: "Jueves",
+  5: "Viernes",
+  6: "Sábado",
+  7: "Domingo",
+};
+
+function fmtHora(t: string) {
+  if (!t) return "";
+  const parts = t.split(":");
+  const h = parseInt(parts[0], 10);
+  const min = parts[1] || "00";
+  return `${h > 12 ? h - 12 : h}:${min} ${h >= 12 ? "PM" : "AM"}`;
+}
+
+export function MisMateriasDocentePage() {
+  const [asignaturas, setAsignaturas] = useState<AsignaturaDocente[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Navegación por pasos (1: Carreras, 2: Asignaturas, 3: Detalle y Estudiantes)
+  const [carreraSeleccionadaId, setCarreraSeleccionadaId] = useState<number | string | null>(null);
+  const [semestreFiltro, setSemestreFiltro] = useState<string>("TODOS");
+  const [ofertaSeleccionadaId, setOfertaSeleccionadaId] = useState<number | null>(null);
+
+  // Detalle de estudiantes
+  const [detalleOferta, setDetalleOferta] = useState<DetalleOfertaDocente | null>(null);
+  const [loadingEstudiantes, setLoadingEstudiantes] = useState(false);
+  const [errorEstudiantes, setErrorEstudiantes] = useState("");
+  const [busquedaEstudiante, setBusquedaEstudiante] = useState("");
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
+
+  const cargarAsignaturas = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await fetchMisAsignaturas();
+      setAsignaturas(data);
+    } catch {
+      setError("No se pudieron cargar las asignaturas asignadas.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void cargarAsignaturas();
+  }, []);
+
+  // Agrupación de carreras únicas del docente
+  const carreras = useMemo(() => {
+    const map = new Map<
+      number | string,
+      { id: number | string; nombre: string; facultad?: string; totalMaterias: number; totalEstudiantes: number }
+    >();
+    asignaturas.forEach((a) => {
+      const key = a.carrera_id ?? a.carrera_nombre;
+      if (!map.has(key)) {
+        map.set(key, {
+          id: key,
+          nombre: a.carrera_nombre || "Carrera sin nombre",
+          facultad: a.facultad_nombre || undefined,
+          totalMaterias: 0,
+          totalEstudiantes: 0,
+        });
+      }
+      const entry = map.get(key)!;
+      entry.totalMaterias += 1;
+      entry.totalEstudiantes += a.total_estudiantes || 0;
+    });
+    return Array.from(map.values());
+  }, [asignaturas]);
+
+  // Carrera activa
+  const carreraActiva = useMemo(() => {
+    if (!carreraSeleccionadaId) return null;
+    return carreras.find((c) => c.id === carreraSeleccionadaId) || null;
+  }, [carreras, carreraSeleccionadaId]);
+
+  // Asignaturas de la carrera seleccionada
+  const asignaturasDeCarrera = useMemo(() => {
+    if (!carreraSeleccionadaId) return [];
+    return asignaturas.filter((a) => (a.carrera_id ?? a.carrera_nombre) === carreraSeleccionadaId);
+  }, [asignaturas, carreraSeleccionadaId]);
+
+  // Semestres únicos dentro de la carrera
+  const semestresDisponibles = useMemo(() => {
+    const set = new Set<string>();
+    asignaturasDeCarrera.forEach((a) => {
+      if (a.nivel_nombre) set.add(a.nivel_nombre);
+    });
+    return Array.from(set);
+  }, [asignaturasDeCarrera]);
+
+  // Asignaturas filtradas por semestre en vista 2
+  const asignaturasFiltradas = useMemo(() => {
+    if (semestreFiltro === "TODOS") return asignaturasDeCarrera;
+    return asignaturasDeCarrera.filter((a) => (a.nivel_nombre || "General") === semestreFiltro);
+  }, [asignaturasDeCarrera, semestreFiltro]);
+
+  // Asignatura activa seleccionada
+  const asignaturaActiva = useMemo(() => {
+    if (!ofertaSeleccionadaId) return null;
+    return asignaturas.find((a) => a.oferta_id === ofertaSeleccionadaId) || null;
+  }, [asignaturas, ofertaSeleccionadaId]);
+
+  // Cargar estudiantes al seleccionar una oferta
+  useEffect(() => {
+    if (!ofertaSeleccionadaId) {
+      setDetalleOferta(null);
+      return;
+    }
+    let isMounted = true;
+    const cargarEstudiantes = async () => {
+      setLoadingEstudiantes(true);
+      setErrorEstudiantes("");
+      try {
+        const det = await fetchEstudiantesOfertaDocente(ofertaSeleccionadaId);
+        if (isMounted) {
+          setDetalleOferta(det);
+        }
+      } catch {
+        if (isMounted) {
+          setErrorEstudiantes("No se pudo cargar la lista de estudiantes matriculados.");
+        }
+      } finally {
+        if (isMounted) {
+          setLoadingEstudiantes(false);
+        }
+      }
+    };
+    void cargarEstudiantes();
+    return () => {
+      isMounted = false;
+    };
+  }, [ofertaSeleccionadaId]);
+
+  // Estudiantes filtrados por búsqueda
+  const estudiantesFiltrados = useMemo(() => {
+    if (!detalleOferta) return [];
+    const query = busquedaEstudiante.trim().toLowerCase();
+    if (!query) return detalleOferta.estudiantes;
+
+    return detalleOferta.estudiantes.filter((est: EstudianteOfertaDocente) => {
+      const matchNombre = est.nombre_completo.toLowerCase().includes(query);
+      const matchCi = est.cedula_identidad?.toLowerCase().includes(query);
+      const matchCod = est.codigo_estudiante?.toLowerCase().includes(query);
+      const matchCorreo = est.correo?.toLowerCase().includes(query);
+      return matchNombre || matchCi || matchCod || matchCorreo;
+    });
+  }, [detalleOferta, busquedaEstudiante]);
+
+  // Manejadores de navegación
+  const handleSeleccionarCarrera = (carreraId: number | string) => {
+    setCarreraSeleccionadaId(carreraId);
+    setSemestreFiltro("TODOS");
+    setOfertaSeleccionadaId(null);
+  };
+
+  const handleVolverACarreras = () => {
+    setCarreraSeleccionadaId(null);
+    setOfertaSeleccionadaId(null);
+    setDetalleOferta(null);
+    setBusquedaEstudiante("");
+  };
+
+  const handleSeleccionarAsignatura = (ofertaId: number) => {
+    setOfertaSeleccionadaId(ofertaId);
+    setBusquedaEstudiante("");
+  };
+
+  const handleVolverAAsignaturas = () => {
+    setOfertaSeleccionadaId(null);
+    setDetalleOferta(null);
+    setBusquedaEstudiante("");
+  };
+
+  const handleDescargarPlanillaPdf = async () => {
+    if (!ofertaSeleccionadaId) return;
+    setDescargandoPdf(true);
+    try {
+      await downloadPlanillaAsistenciaOfertaPdf(
+        ofertaSeleccionadaId,
+        asignaturaActiva?.asignatura_codigo || "ASIG"
+      );
+    } catch {
+      alert("Hubo un problema al generar la planilla en PDF. Intenta nuevamente.");
+    } finally {
+      setDescargandoPdf(false);
+    }
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleExportCSV = () => {
+    if (!detalleOferta || !detalleOferta.estudiantes.length) return;
+    const headers = ["Nro", "Cédula", "Código", "Nombres", "Apellidos", "Correo", "Teléfono", "Estado"];
+    const rows = detalleOferta.estudiantes.map((e, idx) => [
+      idx + 1,
+      `"${e.cedula_identidad || ""}"`,
+      `"${e.codigo_estudiante || ""}"`,
+      `"${e.nombres || ""}"`,
+      `"${[e.apellido_paterno, e.apellido_materno].filter(Boolean).join(" ")}"`,
+      `"${e.correo || ""}"`,
+      `"${e.telefono || ""}"`,
+      `"${e.estado_estudiante || e.estado_inscripcion || "Matriculado"}"`,
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute(
+      "download",
+      `estudiantes_${detalleOferta.asignatura_codigo || "asig"}_${detalleOferta.grupo_nombre || "grupo"}.csv`
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  return (
+    <section className="space-y-6">
+      {/* Encabezado Principal */}
+      <PageHeader
+        eyebrow="Portal del Docente"
+        title="Mis Materias y Estudiantes"
+        description="Explora tus asignaciones por carrera y consulta la nómina de estudiantes matriculados junto con su horario oficial."
+      />
+
+      {error && (
+        <div
+          className="rounded-xl px-4 py-3 text-sm font-semibold text-rose-800 bg-rose-50 border border-rose-200"
+          role="alert"
+        >
+          {error}
+        </div>
+      )}
+
+      {loading && (
+        <div className="rounded-2xl bg-white p-12 text-center text-slate-400 border border-slate-200 shadow-sm">
+          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent text-[#dc661f]" />
+          <p className="mt-4 text-sm font-semibold">Cargando tus carreras y asignaturas...</p>
+        </div>
+      )}
+
+      {!loading && asignaturas.length === 0 && (
+        <div className="rounded-2xl bg-white p-12 text-center border border-dashed border-slate-300 shadow-sm">
+          <BookOpen size={48} className="mx-auto mb-3 text-slate-300" />
+          <h3 className="text-base font-bold text-slate-700">No tienes asignaturas asignadas en el período vigente</h3>
+          <p className="mt-1 text-sm text-slate-400 max-w-md mx-auto">
+            El Asistente Académico o Dirección aún no te ha asignado materias. Cuando te asignen una materia, aparecerá aquí automáticamente.
+          </p>
+        </div>
+      )}
+
+      {!loading && asignaturas.length > 0 && (
+        <>
+          {/* ========================================================================= */}
+          {/* NIVEL 1: VISTA DE CARRERAS (SELECCIONAR CARRERA)                         */}
+          {/* ========================================================================= */}
+          {!carreraSeleccionadaId && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                    <GraduationCap className="text-[#dc661f]" size={20} />
+                    <span>Selecciona una Carrera</span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Tienes asignaciones activas en las siguientes carreras. Haz clic para ver sus materias.
+                  </p>
+                </div>
+                <span className="rounded-full bg-slate-100 text-slate-600 px-3 py-1 text-xs font-black">
+                  {carreras.length} {carreras.length === 1 ? "carrera" : "carreras"}
+                </span>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {carreras.map((c) => (
+                  <button
+                    key={String(c.id)}
+                    type="button"
+                    onClick={() => handleSeleccionarCarrera(c.id)}
+                    className="group relative flex flex-col justify-between p-6 rounded-2xl bg-white border border-slate-200 hover:border-[#dc661f] hover:shadow-lg transition-all duration-200 text-left overflow-hidden cursor-pointer"
+                  >
+                    <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#dc661f] to-amber-500 opacity-80 group-hover:opacity-100 transition-opacity" />
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-[#dc661f] border border-orange-100 group-hover:scale-105 transition-transform">
+                          <GraduationCap size={22} />
+                        </div>
+                        <span className="rounded-full px-2.5 py-1 text-xs font-black bg-orange-100/70 text-[#dc661f]">
+                          {c.totalMaterias} {c.totalMaterias === 1 ? "materia" : "materias"}
+                        </span>
+                      </div>
+
+                      <h4 className="font-black text-slate-800 text-base group-hover:text-[#dc661f] transition-colors leading-tight">
+                        {c.nombre}
+                      </h4>
+
+                      {c.facultad && (
+                        <p className="text-xs font-semibold text-slate-400 mt-2 flex items-center gap-1.5">
+                          <Building2 size={13} className="text-slate-400 shrink-0" />
+                          <span className="truncate">{c.facultad}</span>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-black text-slate-500 group-hover:text-[#dc661f]">
+                      <span className="flex items-center gap-1">
+                        <Users size={13} className="text-slate-400 group-hover:text-[#dc661f]" />
+                        <span>{c.totalEstudiantes} estudiantes</span>
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span>Ver materias</span>
+                        <ChevronRight size={15} className="group-hover:translate-x-1 transition-transform" />
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* NIVEL 2: VISTA DE ASIGNATURAS DE LA CARRERA SELECCIONADA                  */}
+          {/* ========================================================================= */}
+          {carreraSeleccionadaId && !ofertaSeleccionadaId && carreraActiva && (
+            <div className="space-y-4">
+              {/* Barra de regreso y migas de pan */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-slate-200 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleVolverACarreras}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors border border-slate-200 cursor-pointer"
+                  >
+                    <ArrowLeft size={14} />
+                    <span>Volver a Carreras</span>
+                  </button>
+
+                  <div className="h-5 w-px bg-slate-200" />
+
+                  <div className="text-xs font-bold text-slate-500 flex items-center gap-1.5 truncate">
+                    <span
+                      onClick={handleVolverACarreras}
+                      className="cursor-pointer hover:text-[#dc661f] transition-colors"
+                    >
+                      Carreras
+                    </span>
+                    <ChevronRight size={12} className="text-slate-400" />
+                    <span className="font-extrabold text-slate-800 truncate">{carreraActiva.nombre}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+                  {carreraActiva.facultad && (
+                    <span className="flex items-center gap-1 text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
+                      <Building2 size={13} className="text-[#dc661f]" />
+                      <span>{carreraActiva.facultad}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Filtro por semestre si la carrera tiene múltiples */}
+              {semestresDisponibles.length > 1 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mr-1 flex items-center gap-1">
+                    <Layers size={13} />
+                    <span>Semestre:</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSemestreFiltro("TODOS")}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                      semestreFiltro === "TODOS"
+                        ? "bg-[#dc661f] text-white shadow-xs"
+                        : "bg-white text-slate-600 border border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    Todos ({asignaturasDeCarrera.length})
+                  </button>
+                  {semestresDisponibles.map((sem) => {
+                    const cant = asignaturasDeCarrera.filter((a) => (a.nivel_nombre || "General") === sem).length;
+                    return (
+                      <button
+                        key={sem}
+                        type="button"
+                        onClick={() => setSemestreFiltro(sem)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                          semestreFiltro === sem
+                            ? "bg-[#dc661f] text-white shadow-xs"
+                            : "bg-white text-slate-600 border border-slate-200 hover:border-slate-300"
+                        }`}
+                      >
+                        {sem} ({cant})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Grid de Asignaturas */}
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {asignaturasFiltradas.map((asig) => (
+                  <button
+                    key={asig.oferta_id}
+                    type="button"
+                    onClick={() => handleSeleccionarAsignatura(asig.oferta_id)}
+                    className="group relative flex flex-col justify-between p-5 rounded-2xl bg-white border border-slate-200 hover:border-[#dc661f] hover:shadow-lg transition-all duration-200 text-left cursor-pointer overflow-hidden"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <span className="rounded-lg px-2.5 py-1 text-xs font-black uppercase tracking-wider bg-orange-100/70 text-[#dc661f]">
+                          {asig.asignatura_codigo || "ASIG"}
+                        </span>
+                        <span className="flex items-center gap-1 text-xs font-black text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
+                          <Users size={12} className="text-[#dc661f]" />
+                          {asig.total_estudiantes} inscriptos
+                        </span>
+                      </div>
+
+                      <h4 className="font-extrabold text-slate-900 text-base group-hover:text-[#dc661f] transition-colors line-clamp-2 mt-1">
+                        {asig.asignatura_nombre}
+                      </h4>
+
+                      <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-bold">
+                        {asig.nivel_nombre && (
+                          <span className="rounded-md px-2 py-0.5 bg-slate-100 text-slate-700">
+                            {asig.nivel_nombre}
+                          </span>
+                        )}
+                        {asig.grupo_nombre && (
+                          <span className="rounded-md px-2 py-0.5 bg-slate-100 text-slate-700">
+                            {asig.grupo_nombre}
+                          </span>
+                        )}
+                        {asig.turno_nombre && (
+                          <span className="rounded-md px-2 py-0.5 bg-slate-100 text-slate-700">
+                            Turno {asig.turno_nombre}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Horario Resumido */}
+                      {asig.horarios && asig.horarios.length > 0 && (
+                        <div className="mt-3 space-y-1 text-xs text-slate-500 font-semibold">
+                          {asig.horarios.map((h) => (
+                            <div key={h.id} className="flex items-center gap-1.5">
+                              <Clock size={11} className="text-[#dc661f] shrink-0" />
+                              <span>{DIA_LABEL[h.dia_semana]}:</span>
+                              <span className="font-bold text-slate-700">
+                                {fmtHora(h.hora_inicio)} - {fmtHora(h.hora_fin)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-black text-[#dc661f]">
+                      <span>Ver estudiantes y asistencia</span>
+                      <ChevronRight size={15} className="group-hover:translate-x-1 transition-transform" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* NIVEL 3: DETALLE DE ASIGNATURA Y NÓMINA DE ESTUDIANTES                    */}
+          {/* ========================================================================= */}
+          {carreraSeleccionadaId && ofertaSeleccionadaId && asignaturaActiva && (
+            <div className="space-y-4">
+              {/* Barra de regreso y migas de pan */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-slate-200 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleVolverAAsignaturas}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors border border-slate-200 cursor-pointer"
+                  >
+                    <ArrowLeft size={14} />
+                    <span>Volver a Materias</span>
+                  </button>
+
+                  <div className="h-5 w-px bg-slate-200" />
+
+                  <div className="text-xs font-bold text-slate-500 flex items-center gap-1.5 truncate">
+                    <span
+                      onClick={handleVolverACarreras}
+                      className="cursor-pointer hover:text-[#dc661f] transition-colors"
+                    >
+                      Carreras
+                    </span>
+                    <ChevronRight size={12} className="text-slate-400" />
+                    <span
+                      onClick={handleVolverAAsignaturas}
+                      className="cursor-pointer hover:text-[#dc661f] transition-colors truncate"
+                    >
+                      {asignaturaActiva.carrera_nombre}
+                    </span>
+                    <ChevronRight size={12} className="text-slate-400" />
+                    <span className="font-extrabold text-slate-800 truncate">
+                      {asignaturaActiva.asignatura_codigo || "ASIG"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Tarjeta de Información Detallada con Botones de Exportación */}
+              <div
+                className="rounded-2xl bg-white p-6 border shadow-sm"
+                style={{ borderColor: "rgba(220,102,31,0.3)" }}
+              >
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                  <div>
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <span
+                        className="rounded-lg px-2.5 py-1 text-xs font-black tracking-wider uppercase text-white shadow-xs"
+                        style={{ background: PRIMARY }}
+                      >
+                        {asignaturaActiva.asignatura_codigo || "ASIG"}
+                      </span>
+                      <span className="text-xs font-extrabold text-slate-400 uppercase tracking-widest">
+                        Información de la Asignatura
+                      </span>
+                    </div>
+                    <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+                      {asignaturaActiva.asignatura_nombre}
+                    </h2>
+                  </div>
+
+                  {/* Botones de acción principales */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* Botón Principal: Descargar Planilla de Asistencia PDF */}
+                    <button
+                      type="button"
+                      onClick={handleDescargarPlanillaPdf}
+                      disabled={descargandoPdf}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-white shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                      style={{ background: PRIMARY }}
+                    >
+                      {descargandoPdf ? (
+                        <>
+                          <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                          <span>Generando PDF...</span>
+                        </>
+                      ) : (
+                        <>
+                          <FileText size={15} />
+                          <span>Planilla de Asistencia (PDF)</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleExportCSV}
+                      disabled={!detalleOferta?.estudiantes.length}
+                      className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors border border-slate-200 cursor-pointer disabled:opacity-50"
+                    >
+                      <Download size={14} />
+                      <span>Descargar CSV</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handlePrint}
+                      className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors border border-slate-200 cursor-pointer"
+                    >
+                      <Printer size={14} />
+                      <span>Imprimir</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Grid con metadata institucional */}
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 pt-5 text-xs">
+                  <div className="space-y-1">
+                    <span className="font-bold text-slate-400 uppercase tracking-wider block">Facultad</span>
+                    <p className="font-extrabold text-slate-800 text-sm flex items-center gap-1">
+                      <Building2 size={14} className="text-[#dc661f] shrink-0" />
+                      <span className="truncate">{asignaturaActiva.facultad_nombre || "TECBA"}</span>
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="font-bold text-slate-400 uppercase tracking-wider block">Carrera</span>
+                    <p className="font-extrabold text-slate-800 text-sm flex items-center gap-1">
+                      <GraduationCap size={14} className="text-[#dc661f] shrink-0" />
+                      <span className="truncate">{asignaturaActiva.carrera_nombre}</span>
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="font-bold text-slate-400 uppercase tracking-wider block">Semestre / Nivel</span>
+                    <p className="font-extrabold text-slate-800 text-sm flex items-center gap-1">
+                      <Layers size={14} className="text-[#dc661f] shrink-0" />
+                      <span>{asignaturaActiva.nivel_nombre || "General"}</span>
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="font-bold text-slate-400 uppercase tracking-wider block">Grupo / Paralelo</span>
+                    <p className="font-extrabold text-slate-800 text-sm">
+                      {asignaturaActiva.grupo_nombre || "Sin grupo"}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="font-bold text-slate-400 uppercase tracking-wider block">Turno</span>
+                    <p className="font-extrabold text-slate-800 text-sm">
+                      {asignaturaActiva.turno_nombre || "No especificado"}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="font-bold text-slate-400 uppercase tracking-wider block">Total Matriculados</span>
+                    <p className="font-extrabold text-[#dc661f] text-sm flex items-center gap-1">
+                      <Users size={14} />
+                      <span>{detalleOferta?.total_estudiantes ?? asignaturaActiva.total_estudiantes} alumnos</span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Horario asignado */}
+                <div className="mt-5 pt-4 border-t border-slate-100">
+                  <div className="flex items-center gap-2 mb-2 text-xs font-black uppercase tracking-wider text-slate-500">
+                    <Clock size={13} className="text-[#dc661f]" />
+                    <span>Horario de Clases Semanal</span>
+                  </div>
+                  {asignaturaActiva.horarios && asignaturaActiva.horarios.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {asignaturaActiva.horarios.map((h) => (
+                        <div
+                          key={h.id}
+                          className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold border"
+                          style={{
+                            background: "rgba(220,102,31,0.06)",
+                            color: "#853609",
+                            borderColor: "rgba(220,102,31,0.2)",
+                          }}
+                        >
+                          <Calendar size={12} className="text-[#dc661f]" />
+                          <span>{DIA_LABEL[h.dia_semana] || `Día ${h.dia_semana}`}</span>
+                          <span className="font-black text-[#dc661f]">
+                            {fmtHora(h.hora_inicio)} - {fmtHora(h.hora_fin)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 italic">
+                      No se han configurado bloques de horarios para esta materia aún.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Lista de Estudiantes Matriculados */}
+              <div className="rounded-2xl bg-white p-6 border border-slate-200 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                      <span>Nómina de Estudiantes</span>
+                      <span className="rounded-full bg-slate-100 text-slate-700 px-2.5 py-0.5 text-xs font-bold">
+                        {estudiantesFiltrados.length} de {detalleOferta?.total_estudiantes ?? 0}
+                      </span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Estudiantes registrados en este grupo para el período vigente.
+                    </p>
+                  </div>
+
+                  {/* Buscador en vivo */}
+                  <div className="relative w-full sm:w-72">
+                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={busquedaEstudiante}
+                      onChange={(e) => setBusquedaEstudiante(e.target.value)}
+                      placeholder="Buscar por nombre, CI, código..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs font-semibold text-slate-700 placeholder-slate-400 outline-none focus:border-[#dc661f] focus:bg-white transition-all"
+                    />
+                  </div>
+                </div>
+
+                {errorEstudiantes && (
+                  <div className="rounded-xl px-4 py-3 text-xs font-semibold text-rose-800 bg-rose-50 border border-rose-200">
+                    {errorEstudiantes}
+                  </div>
+                )}
+
+                {loadingEstudiantes && (
+                  <div className="py-12 text-center text-slate-400">
+                    <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-solid border-current border-r-transparent text-[#dc661f]" />
+                    <p className="mt-2 text-xs font-semibold">Cargando nómina de estudiantes...</p>
+                  </div>
+                )}
+
+                {!loadingEstudiantes && detalleOferta && detalleOferta.estudiantes.length === 0 && (
+                  <div className="rounded-xl bg-slate-50 p-8 text-center border border-dashed border-slate-200">
+                    <Users size={32} className="mx-auto mb-2 text-slate-300" />
+                    <p className="text-sm font-bold text-slate-600">
+                      No hay estudiantes matriculados en esta materia y grupo todavía.
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      A medida que los estudiantes se matriculen en Secretaría o Asistente Académico, aparecerán aquí automáticamente.
+                    </p>
+                  </div>
+                )}
+
+                {!loadingEstudiantes && detalleOferta && detalleOferta.estudiantes.length > 0 && estudiantesFiltrados.length === 0 && (
+                  <div className="rounded-xl bg-slate-50 p-6 text-center border border-slate-200">
+                    <p className="text-xs font-semibold text-slate-500">
+                      No se encontraron estudiantes que coincidan con &ldquo;{busquedaEstudiante}&rdquo;.
+                    </p>
+                  </div>
+                )}
+
+                {!loadingEstudiantes && estudiantesFiltrados.length > 0 && (
+                  <div className="overflow-x-auto rounded-xl border border-slate-100">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider font-extrabold text-[11px]">
+                          <th className="py-3 px-3 text-center w-12">#</th>
+                          <th className="py-3 px-3">Cédula Identidad</th>
+                          <th className="py-3 px-3">Código Est.</th>
+                          <th className="py-3 px-4">Estudiante (Nombre Completo)</th>
+                          <th className="py-3 px-3">Correo Institucional / Personal</th>
+                          <th className="py-3 px-3">Contacto</th>
+                          <th className="py-3 px-3 text-center">Estado</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                        {estudiantesFiltrados.map((est, idx) => {
+                          const telLimpio = est.telefono ? est.telefono.replace(/[^0-9]/g, "") : null;
+                          return (
+                            <tr key={est.estudiante_id} className="hover:bg-slate-50/80 transition-colors">
+                              <td className="py-3 px-3 text-center font-bold text-slate-400">{idx + 1}</td>
+                              <td className="py-3 px-3 font-mono font-bold text-slate-800">
+                                {est.cedula_identidad || "—"}
+                              </td>
+                              <td className="py-3 px-3 font-mono text-slate-600">
+                                {est.codigo_estudiante || "—"}
+                              </td>
+                              <td className="py-3 px-4 font-bold text-slate-900">
+                                {est.nombre_completo}
+                              </td>
+                              <td className="py-3 px-3 text-slate-600">
+                                {est.correo ? (
+                                  <a
+                                    href={`mailto:${est.correo}`}
+                                    className="flex items-center gap-1 hover:text-[#dc661f] transition-colors"
+                                  >
+                                    <Mail size={12} className="text-slate-400" />
+                                    <span>{est.correo}</span>
+                                  </a>
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3">
+                                {telLimpio ? (
+                                  <a
+                                    href={`https://wa.me/591${telLimpio}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded-md font-bold transition-colors"
+                                  >
+                                    <Phone size={11} />
+                                    <span>{est.telefono}</span>
+                                  </a>
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-center">
+                                <span className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-black bg-emerald-100 text-emerald-800">
+                                  {est.estado_estudiante || est.estado_inscripcion || "Regular"}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
