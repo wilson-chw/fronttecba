@@ -26,6 +26,7 @@ import {
   Download,
   Upload,
   Loader2,
+  Lock,
 } from "lucide-react";
 import {
   createAsignacionDocente,
@@ -56,6 +57,9 @@ import {
   establecerPeriodoActual,
   limpiarPlanificacionPeriodo,
   limpiarTodosLosPeriodos,
+  cerrarPeriodoAcademico,
+  fetchResumenCierrePeriodo,
+  type ResumenCierrePeriodo,
   downloadHorarioClasesPdf,
   type CarreraActivaItem,
 } from "../api/client";
@@ -230,6 +234,56 @@ export function AsignacionHorariosPage() {
   const [descargandoExcelPlantilla, setDescargandoExcelPlantilla] = useState(false);
   const [mostrarTodasCarreras, setMostrarTodasCarreras] = useState(false);
   const [versionPlanificacion, setVersionPlanificacion] = useState(0);
+
+  // ── Modal de Finalización / Cierre de Ciclo ──────────────────────────────
+  const [modalCerrarPeriodo, setModalCerrarPeriodo] = useState<PeriodoAcademico | null>(null);
+  const [cargandoResumenCierre, setCargandoResumenCierre] = useState(false);
+  const [resumenCierre, setResumenCierre] = useState<ResumenCierrePeriodo | null>(null);
+  const [ejecutandoCierre, setEjecutandoCierre] = useState(false);
+  const [cerrarDesactivar, setCerrarDesactivar] = useState(true);
+  const [cerrarReiniciarEstados, setCerrarReiniciarEstados] = useState(true);
+  const [mensajeExitoCierre, setMensajeExitoCierre] = useState("");
+  const [errorCierre, setErrorCierre] = useState("");
+
+  const handleAbrirCerrarPeriodo = async (p: PeriodoAcademico) => {
+    setModalCerrarPeriodo(p);
+    setResumenCierre(null);
+    setErrorCierre("");
+    setMensajeExitoCierre("");
+    setCerrarDesactivar(true);
+    setCerrarReiniciarEstados(true);
+    setCargandoResumenCierre(true);
+    try {
+      const res = await fetchResumenCierrePeriodo(p.id);
+      setResumenCierre(res);
+    } catch {
+      setErrorCierre("No se pudo cargar el resumen del período.");
+    } finally {
+      setCargandoResumenCierre(false);
+    }
+  };
+
+  const handleConfirmarCierrePeriodo = async () => {
+    if (!modalCerrarPeriodo) return;
+    setEjecutandoCierre(true);
+    setErrorCierre("");
+    try {
+      const res = await cerrarPeriodoAcademico(modalCerrarPeriodo.id, {
+        desactivar_periodo: cerrarDesactivar,
+        reiniciar_estados: cerrarReiniciarEstados,
+      });
+      setMensajeExitoCierre(res.mensaje);
+      await cargarCatalogos();
+      setTimeout(() => {
+        setModalCerrarPeriodo(null);
+        setMensajeExitoCierre("");
+      }, 2000);
+    } catch {
+      setErrorCierre("Error al intentar finalizar el período.");
+    } finally {
+      setEjecutandoCierre(false);
+    }
+  };
 
   const modalidadPeriodoActual = useMemo(() => {
     let mod = periodoSeleccionado?.modalidad_nombre;
@@ -1207,12 +1261,36 @@ export function AsignacionHorariosPage() {
                                   setVista("planificacion");
                                   setPaso(2);
                                 }}
-                                className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:scale-105 active:scale-95"
+                                className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:scale-105 active:scale-95 cursor-pointer"
                                 style={{ background: PRIMARY }}
                                 title="Entrar a planificar materias, docentes y horarios de este período"
                               >
                                 Planificar Horarios ➔
                               </button>
+
+                              {/* Botón Finalizar Ciclo / Cerrar Período */}
+                              {p.activo ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleAbrirCerrarPeriodo(p);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 transition shadow-2xs cursor-pointer"
+                                  title="Finalizar este ciclo académico y preparar estudiantes inscritos para el nuevo período"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                  Finalizar Ciclo
+                                </button>
+                              ) : (
+                                <span
+                                  className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-500 border border-slate-200"
+                                  title="Este período ya se encuentra finalizado/cerrado"
+                                >
+                                  <Lock className="h-3 w-3 text-slate-400" />
+                                  Cerrado
+                                </span>
+                              )}
 
                               {/* Botón vaciar planificación */}
                               <button
@@ -3008,6 +3086,155 @@ export function AsignacionHorariosPage() {
                       <>
                         <Upload className="h-4 w-4" />
                         Subir e Importar Horarios
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Finalización / Cierre de Ciclo Académico */}
+      {modalCerrarPeriodo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-slate-100">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                  <CheckCircle2 className="h-6 w-6" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">
+                    Finalizar Ciclo Académico
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {modalCerrarPeriodo.nombre} ({modalCerrarPeriodo.codigo})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalCerrarPeriodo(null)}
+                disabled={ejecutandoCierre}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {cargandoResumenCierre ? (
+              <div className="py-10 text-center text-sm text-slate-500">
+                <Loader2 className="h-6 w-6 animate-spin mx-auto text-[#dc661f] mb-2" />
+                Consultando estudiantes del período...
+              </div>
+            ) : (
+              <div className="mt-4 space-y-4">
+                {/* Métricas del período */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3.5">
+                    <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">
+                      Inscritos en este ciclo
+                    </span>
+                    <span className="text-2xl font-black text-emerald-900">
+                      {resumenCierre?.total_inscriptos ?? 0}
+                    </span>
+                    <p className="text-[11px] text-emerald-700 mt-0.5">
+                      Pasarán a <em>Pendiente de Matrícula</em>
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+                    <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block">
+                      Otros Estados Protegidos
+                    </span>
+                    <span className="text-2xl font-black text-slate-700">
+                      {resumenCierre?.total_otros_estados ?? 0}
+                    </span>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Abandono, Titulados, etc. (No se tocan)
+                    </p>
+                  </div>
+                </div>
+
+                {/* Caja explicativa de reglas de negocio */}
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-900 leading-relaxed">
+                  <p className="font-bold mb-1 flex items-center gap-1.5 text-amber-950">
+                    <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+                    Reglas del Cierre de Ciclo:
+                  </p>
+                  <ul className="list-disc list-inside space-y-1 text-[11px] text-amber-800 pl-1">
+                    <li>
+                      <strong>Estudiantes Inscriptos ({resumenCierre?.total_inscriptos ?? 0}):</strong> Pasarán al estado <em>"Pendiente de Matrícula"</em> para que puedan renovar sus materias en el nuevo período.
+                    </li>
+                    <li>
+                      <strong>Estudiantes en Abandono:</strong> Se mantendrán intactos en <em>"Abandono"</em> para no alterar el historial de deserción.
+                    </li>
+                    <li>
+                      <strong>Historial Académico:</strong> Las calificaciones, asistencias y registros de matrícula de este ciclo quedan sellados y guardados de forma permanente.
+                    </li>
+                  </ul>
+                </div>
+
+                {/* Opciones de cierre */}
+                <div className="space-y-2 pt-1 border-t border-slate-100">
+                  <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={cerrarReiniciarEstados}
+                      onChange={(e) => setCerrarReiniciarEstados(e.target.checked)}
+                      className="rounded border-slate-300 text-[#dc661f] focus:ring-[#dc661f]"
+                    />
+                    <span>Reiniciar estudiantes activos a <strong>Pendiente de Matrícula</strong></span>
+                  </label>
+                  <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={cerrarDesactivar}
+                      onChange={(e) => setCerrarDesactivar(e.target.checked)}
+                      className="rounded border-slate-300 text-[#dc661f] focus:ring-[#dc661f]"
+                    />
+                    <span>Marcar este período como <strong>Concluido / Inactivo</strong></span>
+                  </label>
+                </div>
+
+                {errorCierre && (
+                  <p className="rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-700 border border-red-200">
+                    {errorCierre}
+                  </p>
+                )}
+
+                {mensajeExitoCierre && (
+                  <p className="rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800 border border-emerald-200 flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                    {mensajeExitoCierre}
+                  </p>
+                )}
+
+                <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setModalCerrarPeriodo(null)}
+                    disabled={ejecutandoCierre}
+                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50 transition cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmarCierrePeriodo()}
+                    disabled={ejecutandoCierre || Boolean(mensajeExitoCierre)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50 transition cursor-pointer"
+                  >
+                    {ejecutandoCierre ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Finalizando ciclo...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" />
+                        Confirmar Cierre de Ciclo
                       </>
                     )}
                   </button>

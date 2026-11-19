@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   CheckCircle2,
+  CheckSquare,
   Eye,
   FileDown,
   FileSpreadsheet,
@@ -10,8 +11,11 @@ import {
   GraduationCap,
   Loader2,
   Pencil,
+  RefreshCw,
+  Square,
   Trash2,
   Upload,
+  Users,
   X,
 } from "lucide-react";
 
@@ -21,6 +25,8 @@ import { useAuth } from "../hooks/AuthProvider";
 import { ModalDocumentosEstudiante } from "../components/ModalDocumentosEstudiante";
 import {
   createEstudiante,
+  cambiarEstadoEstudiante,
+  cambiarEstadoEstudiantesLote,
   deleteEstudiante,
   deleteBecaActiva,
   descargarFormatoEstudiantes,
@@ -138,6 +144,8 @@ function getEstadoBadgeStyle(nombre?: string | null) {
   if (n.includes("INSCRIT") && !n.includes("PRE")) return { background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" };
   // Preinscripto / Preinscrito -> Púrpura / Índigo moderno
   if (n.includes("PREINSCRIT")) return { background: "#f5f3ff", color: "#6d28d9", border: "1px solid #ddd6fe" };
+  // Pendiente de Matrícula -> Ámbar / Naranja vivo
+  if (n.includes("PENDIENTE")) return { background: "#fff7ed", color: "#c2410c", border: "1px solid #fed7aa" };
   // Activo -> Teal / Turquesa refinado
   if (n.includes("ACTIV")) return { background: "#f0fdfa", color: "#0f766e", border: "1px solid #99f6e4" };
   if (n.includes("INTERESAD")) return { background: "#fef3c7", color: "#b45309", border: "1px solid #fde68a" };
@@ -230,7 +238,87 @@ export function EstudiantesPage() {
   // Filtro de carnets duplicados
   const [filtroDuplicados, setFiltroDuplicados] = useState(false);
 
+  // Selección múltiple para cambio de estado en lote
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [estadoLoteId, setEstadoLoteId] = useState<number | "">("");
+  const [aplicandoLote, setAplicandoLote] = useState(false);
+
+  // Modal de actualización global de estados
+  const [modalGlobalOpen, setModalGlobalOpen] = useState(false);
+  const [globalOrigenId, setGlobalOrigenId] = useState<number | "">("");
+  const [globalDestinoId, setGlobalDestinoId] = useState<number | "">("");
+  const [aplicandoGlobal, setAplicandoGlobal] = useState(false);
+  const [globalMensaje, setGlobalMensaje] = useState("");
+
   const { toast, showToast } = useToast();
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === rows.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(rows.map((r) => r.id)));
+    }
+  };
+
+  const toggleSelectOne = (id: number) => {
+    const next = new Set(selectedIds);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    setSelectedIds(next);
+  };
+
+  const handleAplicarEstadoLote = async () => {
+    if (!estadoLoteId || selectedIds.size === 0) return;
+    setAplicandoLote(true);
+    try {
+      const res = await cambiarEstadoEstudiantesLote({
+        estudiante_ids: Array.from(selectedIds),
+        estado_estudiante_id: Number(estadoLoteId),
+      });
+      showToast(res.mensaje || "Estados actualizados correctamente.", "ok");
+      setSelectedIds(new Set());
+      setEstadoLoteId("");
+      void load(page);
+    } catch {
+      showToast("Error al actualizar estados en lote.", "error");
+    } finally {
+      setAplicandoLote(false);
+    }
+  };
+
+  const handleAplicarGlobal = async () => {
+    if (!globalDestinoId || !globalOrigenId) return;
+    setAplicandoGlobal(true);
+    setGlobalMensaje("");
+    try {
+      const res = await cambiarEstadoEstudiantesLote({
+        estado_origen_id: Number(globalOrigenId),
+        estado_estudiante_id: Number(globalDestinoId),
+      });
+      showToast(res.mensaje || "Actualización masiva completada.", "ok");
+      setModalGlobalOpen(false);
+      setGlobalOrigenId("");
+      setGlobalDestinoId("");
+      void load(page);
+    } catch {
+      setGlobalMensaje("Error al ejecutar la actualización masiva.");
+    } finally {
+      setAplicandoGlobal(false);
+    }
+  };
+
+  const handleCambiarEstadoRapido = async (estudianteId: number, nuevoEstadoId: number) => {
+    try {
+      await cambiarEstadoEstudiante(estudianteId, nuevoEstadoId);
+      showToast("Estado actualizado correctamente.", "ok");
+      void load(page);
+    } catch {
+      showToast("No se pudo actualizar el estado del estudiante.", "error");
+    }
+  };
 
   useEffect(() => {
     void fetchEstadosEstudiante().then(setEstados).catch(() => setEstados([]));
@@ -721,6 +809,17 @@ export function EstudiantesPage() {
 
           <div className="ml-auto flex items-center gap-2">
             <button
+              onClick={() => {
+                setModalGlobalOpen(true);
+                setGlobalMensaje("");
+              }}
+              className="flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50/70 px-3 py-2 text-sm font-semibold text-orange-700 hover:bg-orange-100 transition shadow-sm"
+              title="Actualización masiva de estados para toda la base de datos"
+            >
+              <RefreshCw size={14} className="text-orange-600" />
+              Cambio Masivo de Estados
+            </button>
+            <button
               onClick={() => void exportarPDF()}
               disabled={exportando}
               className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
@@ -737,6 +836,59 @@ export function EstudiantesPage() {
             </button>
           </div>
         </div>
+
+        {selectedIds.size > 0 && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-orange-50/90 p-3.5 shadow-sm animate-in fade-in slide-in-from-top-1">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#dc661f] text-xs font-black text-white shadow-sm">
+                {selectedIds.size}
+              </span>
+              <span className="text-sm font-bold text-slate-800">
+                {selectedIds.size} estudiante{selectedIds.size !== 1 ? "s" : ""} seleccionado{selectedIds.size !== 1 ? "s" : ""}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-800 underline ml-2 cursor-pointer"
+              >
+                Deseleccionar todos
+              </button>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <span className="text-xs font-bold text-slate-700">Cambiar estado a:</span>
+              <select
+                value={estadoLoteId}
+                onChange={(e) => setEstadoLoteId(Number(e.target.value))}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm focus:border-[#dc661f] focus:outline-none"
+              >
+                <option value="">Selecciona un estado...</option>
+                {estadosOrdenados.map((est) => (
+                  <option key={est.id} value={est.id}>
+                    {est.nombre}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => void handleAplicarEstadoLote()}
+                disabled={!estadoLoteId || aplicandoLote}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#dc661f] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#c2570f] disabled:opacity-50 transition shadow-sm cursor-pointer"
+              >
+                {aplicandoLote ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" />
+                    Aplicando...
+                  </>
+                ) : (
+                  <>
+                    <CheckSquare size={13} />
+                    Aplicar a seleccionados
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
 
         {!loading && (
           <p className="mb-3 text-xs text-slate-400">
@@ -755,6 +907,15 @@ export function EstudiantesPage() {
             <table className="min-w-full text-left text-sm">
               <thead className="text-xs uppercase tracking-[0.18em] text-slate-500">
                 <tr>
+                  <th className="pb-3 w-10">
+                    <input
+                      type="checkbox"
+                      checked={rows.length > 0 && selectedIds.size === rows.length}
+                      onChange={toggleSelectAll}
+                      className="h-4 w-4 rounded border-slate-300 text-[#dc661f] focus:ring-[#dc661f] cursor-pointer"
+                      title="Seleccionar todos en esta página"
+                    />
+                  </th>
                   <th className="pb-3">Código</th>
                   <th className="pb-3">CI</th>
                   <th className="pb-3">Nombre completo</th>
@@ -771,11 +932,21 @@ export function EstudiantesPage() {
                   <tr
                     key={item.id}
                     className={`border-t transition-colors ${
-                      item.ci_duplicado
+                      selectedIds.has(item.id)
+                        ? "bg-orange-50/40 border-slate-200"
+                        : item.ci_duplicado
                         ? "bg-red-50/70 hover:bg-red-100/50 border-l-4 border-l-red-500 border-t-red-100"
                         : "border-slate-100 hover:bg-slate-50/50"
                     }`}
                   >
+                    <td className="py-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(item.id)}
+                        onChange={() => toggleSelectOne(item.id)}
+                        className="h-4 w-4 rounded border-slate-300 text-[#dc661f] focus:ring-[#dc661f] cursor-pointer"
+                      />
+                    </td>
                     <td className="py-3 whitespace-nowrap font-mono text-xs font-bold" style={{ color: "#dc661f" }}>
                       {item.codigo_estudiante ?? "—"}
                     </td>
@@ -813,12 +984,29 @@ export function EstudiantesPage() {
                       </div>
                     </td>
                     <td className="py-3">
-                      <span
-                        className="rounded-full px-2.5 py-0.5 text-xs font-bold inline-block"
-                        style={getEstadoBadgeStyle(item.estado_estudiante_nombre)}
-                      >
-                        {item.estado_estudiante_nombre ?? "—"}
-                      </span>
+                      <div className="relative inline-block">
+                        <select
+                          value={item.estado_estudiante_id || ""}
+                          onChange={(e) => void handleCambiarEstadoRapido(item.id, Number(e.target.value))}
+                          className="cursor-pointer rounded-full px-2.5 py-1 text-xs font-bold border-0 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#dc661f] transition appearance-none pr-6"
+                          style={getEstadoBadgeStyle(item.estado_estudiante_nombre)}
+                          title="Haz clic para cambiar el estado de este estudiante rápidamente"
+                        >
+                          {!item.estado_estudiante_id && (
+                            <option value="" disabled className="bg-white text-slate-800">
+                              Sin estado
+                            </option>
+                          )}
+                          {estadosOrdenados.map((est) => (
+                            <option key={est.id} value={est.id} className="bg-white text-slate-800 font-medium">
+                              {est.nombre}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] opacity-70">
+                          ▼
+                        </span>
+                      </div>
                     </td>
                     <td className="py-3 text-xs text-slate-700">
                       {item.correo_institucional ? (
@@ -1797,6 +1985,128 @@ export function EstudiantesPage() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Cambio Masivo Global de Estados */}
+      {modalGlobalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+          <div className="relative w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-slate-100">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-100 text-[#dc661f]">
+                  <RefreshCw size={22} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Cambio Masivo de Estados
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Convierte a todos los estudiantes de un estado a otro en toda la institución
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalGlobalOpen(false)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-800 leading-relaxed">
+                <p className="font-bold flex items-center gap-1.5 mb-1 text-amber-900">
+                  <AlertTriangle size={14} className="text-amber-600 shrink-0" />
+                  Operación global sobre la base de datos
+                </p>
+                Esta acción buscará <strong>todos</strong> los estudiantes que tengan el <em>Estado Origen</em> seleccionado y los actualizará automáticamente al <em>Estado Destino</em>.
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                  1. Estado Origen (¿Cuáles deseas cambiar?)
+                </label>
+                <select
+                  value={globalOrigenId}
+                  onChange={(e) => setGlobalOrigenId(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-800 shadow-sm focus:border-[#dc661f] focus:outline-none"
+                >
+                  <option value="">Selecciona el estado actual...</option>
+                  {estadosOrdenados.map((est) => (
+                    <option key={est.id} value={est.id}>
+                      {est.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                  2. Estado Destino (¿A qué nuevo estado pasarán?)
+                </label>
+                <select
+                  value={globalDestinoId}
+                  onChange={(e) => setGlobalDestinoId(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-800 shadow-sm focus:border-[#dc661f] focus:outline-none"
+                >
+                  <option value="">Selecciona el nuevo estado...</option>
+                  {estadosOrdenados.map((est) => (
+                    <option key={est.id} value={est.id}>
+                      {est.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {globalOrigenId && globalDestinoId && globalOrigenId === globalDestinoId && (
+                <p className="text-xs font-bold text-red-600">
+                  El estado origen y el estado destino deben ser diferentes.
+                </p>
+              )}
+
+              {globalMensaje && (
+                <p className="rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-700 border border-red-200">
+                  {globalMensaje}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2.5 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setModalGlobalOpen(false)}
+                disabled={aplicandoGlobal}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50 transition"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleAplicarGlobal()}
+                disabled={
+                  !globalOrigenId ||
+                  !globalDestinoId ||
+                  globalOrigenId === globalDestinoId ||
+                  aplicandoGlobal
+                }
+                className="inline-flex items-center gap-2 rounded-xl bg-[#dc661f] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#c2570f] disabled:opacity-50 transition shadow-sm cursor-pointer"
+              >
+                {aplicandoGlobal ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" />
+                    Actualizando estudiantes...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw size={16} />
+                    Confirmar Cambio Masivo
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

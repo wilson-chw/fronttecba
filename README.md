@@ -63,7 +63,7 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 
 | N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
 | :---: | :--- | :---: | :--- | :--- |
-| 2.1 | Vista de materias y paralelos asignados en el período vigente con grilla horaria | 🟩 [✓] | `HorarioDocente.tsx`, `docente.py` (`/mis-asignaturas`, `/horario`) | **Completo:** Muestra materias asignadas, carrera, turno, sesiones programadas, horarios por día/hora y próxima sesión destacada. |
+| 2.1 | Vista de materias y paralelos asignados en el período vigente con grilla horaria | 🟩 [✓] | `DashboardDocente.tsx`, `HorarioDocente.tsx`, `docente.py` (`/mis-asignaturas`, `/horario`) | **Completo:** Panel rediseñado enfocado en la labor docente: bienvenida personalizada, detección del día actual con alertas de clases de hoy, conteo real de estudiantes por materia, selector interactivo de días de la semana y catálogo de asignaturas asignadas. |
 | 2.2 | Lista de estudiantes con nombre, foto, correo y estado (regular, retirado) | 🟩 [✓] | `MisMateriasDocente.tsx`, `docente.py` (`/asignaturas/{id}/estudiantes`) | **Completo:** Flujo secuencial interactivo: 1° Selección de Carreras (cards) → 2° Selección de Asignaturas (cards con grupo/turno/horario) → 3° Detalle completo y nómina de estudiantes (Cédula, Código, Nombre completo, Correo, WhatsApp, Estado). |
 | 2.3 | Registro de asistencia estudiantil por sesión de clase | 🟥 [✗] | `AsistenciasSecretaria.tsx` *(restringido a Secretaría/Admin)* | **Falta en Portal Docente:** El backend permite el rol `DOCENTE` en la API de asistencias, pero en `DocenteLayout.tsx` no existe la ruta ni el enlace de menú para que el docente pase lista a sus alumnos por sesión. Solo Secretaría y Admin pueden pasar lista actualmente. |
 | 2.4 | Carga de calificaciones por componentes evaluativos | 🟨 [~] | `Calificaciones.tsx`, `calificaciones.py` | **Limitado:** Solo permite asentar una nota directa `tipo_nota: "FINAL"`. No existen componentes evaluativos (Parcial 1, Parcial 2, Prácticas, Examen Final, Laboratorio). |
@@ -124,8 +124,8 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 | 5.1 | Indicadores generales de estudiantes, docentes, materias y rendimiento por carrera | 🟩 [✓] | `Dashboard.tsx`, `dashboard.py` | **Completo:** Tablero principal con KPIs globales, distribución por carreras y modalidades, gráficos y alertas operativas. |
 | 5.2 | Gestión de usuarios, roles, permisos, contraseñas y sesiones activas | 🟨 [~] | `Usuarios.tsx`, `usuarios.py` | **Parcial:** CRUD de usuarios, reseteo de contraseñas, activación/suspensión y asignación de roles 100% funcionales. **Falta:** Monitoreo y revocación de **sesiones activas concurrentes** (usa JWT sin tracking de tokens activos en BD). |
 | 5.3 | Administración de facultades, carreras, asignaturas y planes de estudio | 🟩 [✓] | `Facultades.tsx`, `Carreras.tsx`, `Asignaturas.tsx`, `Mallas.tsx` | **Completo:** Control integral de facultades, planes de estudio (pensum por nivel/semestre/año) y vinculación a mallas oficiales. |
-| 5.4 | Configuración de gestiones académicas, períodos, horarios, aulas y paralelos | 🟨 [~] | `Periodos.tsx`, `AsignacionHorarios.tsx`, `Grupos.tsx`, `ConfiguracionCatalogos.tsx` | **Parcial:** Períodos, horarios, turnos y grupos/paralelos 100% operativos. **Falta:** Módulo de administración de **Aulas** con capacidades y disponibilidad. |
-| 5.5 | Registro y actualización de datos de estudiantes y docentes | 🟩 [✓] | `Estudiantes.tsx`, `Docentes.tsx`, `docentes.py` | **Completo:** CRUD completo de estudiantes y docentes con datos de contacto, especialidad y estado activo/inactivo. |
+| 5.4 | Configuración de gestiones académicas, períodos, horarios, aulas y paralelos | 🟨 [~] | `Periodos.tsx`, `AsignacionHorarios.tsx`, `Grupos.tsx`, `ConfiguracionCatalogos.tsx`, `periodos_academicos.py` | **Parcial:** Períodos, horarios, turnos y grupos/paralelos 100% operativos. Incluye flujo formal de "Finalizar Ciclo" con transición segura de estudiantes inscriptos a *Pendiente de Matrícula* protegiendo abandonos e historial. **Falta:** Módulo de administración de **Aulas** con capacidades y disponibilidad. |
+| 5.5 | Registro y actualización de datos de estudiantes y docentes | 🟩 [✓] | `Estudiantes.tsx`, `Docentes.tsx`, `docentes.py`, `estudiantes.py` | **Completo:** CRUD completo de estudiantes y docentes. Incluye gestión del ciclo de vida estudiantil con el nuevo estado *Pendiente de Matrícula*, cambio rápido de estado directo en tabla, selección múltiple para cambios en lote y modal de conversión masiva global (origen → destino). |
 | 5.6 | Asignación de docentes a materias y paralelos con control de carga horaria | 🟨 [~] | `Docentes.tsx`, `AsignacionHorarios.tsx` | **Parcial:** Asignación de docentes a ofertas y cálculo visual de horas asignadas en `Docentes.tsx`. **Falta:** Control restrictivo y bloqueo automático por límite de carga horaria contratada. |
 | 5.7 | Consulta y supervisión de actas de calificaciones, cierres y aprobación | 🟨 [~] | `CalificacionesAdmin.tsx`, `calificaciones.py` | **Parcial:** Consulta notas y porcentajes de aprobación por materia y alumno. **Falta:** Flujo formal de "Cierre/Bloqueo de Acta" y firma de actas oficiales. |
 | 5.8 | Generación y descarga de reportes académicos (estudiantes, inscripciones, asistencia, notas) | 🟨 [~] | `Reportes.tsx`, `reportes.py` | **Parcial:** Genera reportes PDF de padrón de estudiantes, matriculaciones e inasistencias. **Falta:** Generación y descarga de reportes de **calificaciones**. |
@@ -234,3 +234,78 @@ Para alcanzar el 100% de los requerimientos especificados por la institución, s
 2. Desarrollar la lógica funcional de `ReportesCajeraPage.tsx` para generar balances diarios, semanales y mensuales en PDF/Excel.
 3. Diseñar los formatos de exportación para la **Dirección Departamental de Educación (DDE)** y reportes para **Comunicación**.
 4. Modelar la entidad **Aulas** para control de aforo y prevención de conflictos físicos.
+
+---
+
+## 8. Bitácora de Avances, Mejoras y Funcionalidades Adicionales Implementadas
+
+En esta sección se documentan de forma cronológica y técnica todos los avances, nuevas características y mejoras implementadas en la plataforma para facilitar su posterior documentación oficial:
+
+### 📅 Sesión: 19 de Noviembre de 2026
+
+#### 1. Rediseño Completo del Dashboard del Docente (`DashboardDocente.tsx`)
+- **Objetivo:** Adaptar el portal a la realidad operativa del docente, eliminando métricas agregadas que correspondían a secretaría/administración y enfocándose en su día a día.
+- **Cambios realizados:**
+  - **Eliminación:** Se removieron los gráficos y estadísticas de *Asignaturas por carrera*, *Matriculaciones globales*, *Asistencias globales*, *Matriculados por carrera*, *Registros de asistencia por estado* y notas/asistencias fuera del alcance actual.
+  - **Hero de Bienvenida Inteligente:** Saludo personalizado al docente (`user.nombre_completo`), detección automática del día de la semana y fecha local (ej. *Jueves, 19 de Noviembre*), junto con indicador de si tiene clases programadas hoy o si está libre.
+  - **KPIs Docente en Tiempo Real:** Total de materias a su cargo, total de estudiantes matriculados en sus listas, sesiones programadas hoy y carreras asignadas.
+  - **Cronograma y Clases de Hoy:**
+    - Selector interactivo de días (Lunes a Sábado) con conteo de clases por día.
+    - Detección automática del día actual. Si tiene clases hoy, despliega tarjetas destacadas con horario exacto (`hora_inicio` - `hora_fin`), código y nombre de materia, carrera, turno, grupo y número de estudiantes.
+    - Si no tiene clases hoy, informa con un banner visual la fecha y hora de su **próxima clase programada de la semana**.
+  - **Catálogo de Asignaturas Asignadas:**
+    - Grilla de tarjetas con información académica (carrera, semestre, turno, grupo).
+    - Conteo en tiempo real de alumnos matriculados por materia.
+    - Botón directo `[Ver nómina]` hacia el explorador de estudiantes.
+- **Archivos impactados:** `frontend/src/pages/docente/DashboardDocente.tsx`.
+
+---
+
+#### 2. Botón y Modal de "Finalizar Ciclo / Cierre de Período Académico" (`AsignacionHorarios.tsx`)
+- **Objetivo:** Proveer a Dirección y Secretaría un mecanismo seguro y controlado para concluir un semestre/año académico y preparar los estados de los alumnos para el nuevo ciclo sin tocar el historial pasado.
+- **Cambios realizados:**
+  - **Ubicación UI:** Botón `[✓ Finalizar Ciclo]` ubicado en la tabla principal de *Períodos Académicos Registrados*, al lado de `Planificar Horarios ➔`. Si el período ya fue concluido, muestra el distintivo `[🔒 Cerrado]`.
+  - **Modal de Confirmación con Validación en Tiempo Real:**
+    - Consulta vía API cuántos estudiantes matriculados en ese período tienen estado `INSCRITO` (los que pasarán a *Pendiente de Matrícula*).
+    - Consulta y muestra los estudiantes con otros estados protegidos (ej. *Abandono*, *Titulados*, etc.).
+    - Explica de forma clara que **los estudiantes en Abandono NO serán modificados** para no distorsionar las métricas de deserción institucional.
+    - Casilla para desactivar/concluir el período (`activo = false, actual = false`).
+  - **Backend y API:**
+    - `GET /api/v1/periodos-academicos/{periodo_id}/resumen-cierre`: Retorna los totales de alumnos inscritos vs protegidos para la previsualización.
+    - `POST /api/v1/periodos-academicos/{periodo_id}/cerrar`: Ejecuta la actualización atómica en PostgreSQL y emite eventos en tiempo real (`emit_entity_event`).
+- **Archivos impactados:** `frontend/src/pages/AsignacionHorarios.tsx`, `frontend/src/api/client.ts`, `backend/app/api/v1/routes/periodos_academicos.py`.
+
+---
+
+#### 3. Sistema Integral de Gestión de Estados de Estudiantes y Lotes (`Estudiantes.tsx`)
+- **Objetivo:** Gestionar el ciclo de vida de los estudiantes al inicio y fin de cada gestión académica, distinguiendo claramente el estado académico del tipo de beca/regularidad financiera.
+- **Cambios realizados:**
+  - **Base de Datos:**
+    - Alta oficial del nuevo estado: **"Pendiente de Matrícula"** (`codigo: 'PENDIENTE_MATRICULA'`, ID 13) en `sgetecba.estados_estudiante`.
+    - Creación y ejecución de la migración Alembic `20261119_0003_add_pendiente_matricula_estado.py` en producción (Railway) y local.
+  - **Frontend:**
+    - **Cambio Rápido en Línea:** Menú desplegable interactivo en cada fila de la tabla de estudiantes para cambiar el estado con un solo clic.
+    - **Selección Múltiple y Barra Flotante:** Checkboxes por fila y en cabecera + barra flotante que aparece al seleccionar estudiantes para aplicar un nuevo estado en lote.
+    - **Modal de Cambio Masivo Global:** Botón en la barra de herramientas que permite convertir de golpe a todos los estudiantes de un estado origen a un estado destino (ej. 1,018 estudiantes de *Interesado* a *Pendiente de Matrícula*).
+  - **Backend:**
+    - Endpoint `PATCH /api/v1/estudiantes/cambiar-estado-lote` que soporta lista de IDs (`estudiante_ids`) o conversión global por origen (`estado_origen_id`).
+- **Archivos impactados:** `frontend/src/pages/Estudiantes.tsx`, `frontend/src/api/client.ts`, `backend/app/api/v1/routes/estudiantes.py`, `backend/app/schemas/estudiantes.py`.
+
+---
+
+### 📅 Sesión: 18 de Noviembre de 2026
+
+#### 4. Rediseño del Portal Docente "Mis Materias y Estudiantes" (`MisMateriasDocente.tsx`)
+- **Objetivo:** Transformar la navegación de materias del docente en un flujo secuencial visual mediante tarjetas interactivas.
+- **Cambios realizados:**
+  - **Paso 1:** Cards de Carreras asignadas con contador de materias.
+  - **Paso 2:** Chips de Semestre / Nivel Académico.
+  - **Paso 3:** Cards de Asignatura con turno, horario, paralelo y total de matriculados.
+  - **Nómina y PDF:** Visualización de la lista de alumnos y botón para descargar en PDF la **Planilla Oficial de Control de Asistencia** para toma de lista en aula física con casillas de verificación y firmas reglamentarias.
+- **Archivos impactados:** `frontend/src/pages/docente/MisMateriasDocente.tsx`, `backend/app/services/planilla_pdf.py`, `backend/app/services/docente_service.py`, `backend/app/api/v1/routes/docente.py`.
+
+---
+
+#### 5. Correcciones de Integridad y Robustez en Backend
+- Eliminación de consultas con referencias a columnas inexistentes (`oa.aula`, `u.username` ajustado a `u.nombre_usuario`).
+- Corrección de filtros de estado en tablas catálogo reemplazando `eliminado_en IS NULL` por `activo IS TRUE`.

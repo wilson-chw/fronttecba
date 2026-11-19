@@ -415,6 +415,25 @@ export async function updateEstudiante(id: number, data: {
   return res;
 }
 
+export async function cambiarEstadoEstudiante(estudianteId: number, estadoEstudianteId: number): Promise<Estudiante> {
+  const { data } = await api.patch<Estudiante>(`/estudiantes/${estudianteId}/estado`, {
+    estado_estudiante_id: estadoEstudianteId,
+  });
+  return data;
+}
+
+export async function cambiarEstadoEstudiantesLote(payload: {
+  estudiante_ids?: number[];
+  estado_estudiante_id: number;
+  estado_origen_id?: number | null;
+}): Promise<{ ok: boolean; total_actualizados: number; nuevo_estado: string; mensaje: string }> {
+  const { data } = await api.patch<{ ok: boolean; total_actualizados: number; nuevo_estado: string; mensaje: string }>(
+    "/estudiantes/cambiar-estado-lote",
+    payload
+  );
+  return data;
+}
+
 export type ImportacionEstudiantesResult = {
   ok: boolean;
   total: number;
@@ -1101,6 +1120,30 @@ export async function limpiarPlanificacionPeriodo(id: number): Promise<{ ok: boo
 export async function limpiarTodosLosPeriodos(): Promise<{ ok: boolean; eliminados: number; mensaje: string }> {
   const { data: res } = await api.delete<{ ok: boolean; eliminados: number; mensaje: string }>(`/periodos-academicos/limpiar-todos`);
   return res;
+}
+
+export interface ResumenCierrePeriodo {
+  periodo_id: number;
+  periodo_codigo: string;
+  periodo_nombre: string;
+  activo: boolean;
+  actual: boolean;
+  total_inscriptos: number;
+  total_otros_estados: number;
+  total_estudiantes: number;
+}
+
+export async function fetchResumenCierrePeriodo(id: number): Promise<ResumenCierrePeriodo> {
+  const { data } = await api.get<ResumenCierrePeriodo>(`/periodos-academicos/${id}/resumen-cierre`);
+  return data;
+}
+
+export async function cerrarPeriodoAcademico(
+  id: number,
+  payload: { desactivar_periodo: boolean; reiniciar_estados: boolean }
+): Promise<{ ok: boolean; periodo_id: number; periodo_nombre: string; estudiantes_actualizados: number; mensaje: string }> {
+  const { data } = await api.post(`/periodos-academicos/${id}/cerrar`, payload);
+  return data;
 }
 
 // ── Ofertas de Asignatura ─────────────────────────────────────────────────────
