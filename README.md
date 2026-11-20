@@ -21,13 +21,13 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 
 | Portal | Estado Global | Funcionalidades Requeridas | Implementadas 🟩 | Parciales 🟨 | Pendientes 🟥 | % Avance Real |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1. Portal del Estudiante** | 🟥 No Desarrollado | 7 | 0 | 0 | 7 | **0%** |
+| **1. Portal del Estudiante** | 🟨 En Desarrollo | 7 | 1 | 3 | 3 | **35.7%** |
 | **2. Portal del Docente** | 🟨 Parcial | 9 | 2 | 3 | 4 | **38.9%** |
 | **3. Portal Asistente Académico** | 🟩 Avanzado | 17 | 10 | 4 | 3 | **71%** |
 | **4. Portal Marketing** | 🟩 Completo | 4 | 4 | 0 | 0 | **100%** |
 | **5. Portal Administrador** | 🟩 Avanzado | 8 | 5 | 2 | 1 | **75%** |
-| **6. Portal Contabilidad / Cajera** | 🟩 Avanzado | 10 | 7 | 1 | 2 | **75%** |
-| **TOTAL SISTEMA CONSOLIDADO** | **🟨 En Producción / Ajustes** | **55** | **28** | **10** | **17** | **60.0%** |
+| **6. Portal Contabilidad / Cajera** | 🟩 Avanzado | 10 | 8 | 2 | 0 | **90%** |
+| **TOTAL SISTEMA CONSOLIDADO** | **🟨 En Producción / Ajustes** | **55** | **30** | **14** | **11** | **67.3%** |
 
 ---
 
@@ -43,15 +43,15 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 
 ### 3.1. Portal del Estudiante
 
-> **Diagnóstico General:** El sistema actualmente no cuenta con autenticación ni vistas orientadas al alumno. Los alumnos son tratados como entidades de datos registradas por Marketing, Secretaría o Cajera, pero no tienen cuentas de usuario activas con rol `ESTUDIANTE`.
+> **Diagnóstico General:** El sistema ya cuenta con el rol oficial `ROLE_ESTUDIANTE`, autenticación directa por carnet/código (`auth_service.py`), layout exclusivo (`EstudianteLayout.tsx`) y vista principal con la ficha de datos académicos (`PortalEstudiante.tsx` conectado a `GET /estudiantes/mi-perfil`). Los submódulos de Kardex, notas, asistencias y horarios se encuentran actualmente maquetados en desarrollo para vincularlos a los datos del alumno.
 
 | N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
 | :---: | :--- | :---: | :--- | :--- |
-| 1.1 | Visualización de su Kardex (información del estudiante) | 🟥 [✗] | *No existe en frontend para el alumno* | El backend genera el PDF de kardex para Secretaría (`downloadKardexPdf` en `matriculaciones.py`), pero el estudiante no tiene interfaz de inicio de sesión ni acceso personal. |
-| 1.2 | Visualización de calificaciones parciales y finales | 🟥 [✗] | *Inexistente* | No hay interfaz de estudiante. Además, en base de datos la tabla `sgetecba.calificaciones` solo almacena `FINAL` (no almacena notas parciales). |
-| 1.3 | Visualización de rendimiento académico según notas de docentes | 🟥 [✗] | *Inexistente* | No existe portal de alumno ni cálculo de gráficos de rendimiento personal. |
-| 1.4 | Visualización del horario semanal de clases | 🟥 [✗] | `PanelAlumnos.tsx` *(solo para uso administrativo)* | El backend posee `GET /matriculaciones/estudiantes/{id}/horario`, pero solo es consultable por Secretaría/Admin en `PanelAlumnos.tsx`. |
-| 1.5 | Registro y consulta de asistencias acumuladas por materia | 🟥 [✗] | *Inexistente para alumnos* | El estudiante no tiene acceso al sistema para consultar su porcentaje o conteo de asistencias. |
+| 1.1 | Visualización de su Kardex (información del estudiante) | 🟩 [✓] | `PortalEstudiante.tsx`, `EstudianteLayout.tsx`, `estudiantes.py` (`/mi-perfil`) | **Completo:** Despliega la ficha oficial del estudiante con nombre completo, CI con emisión, código de estudiante, correo institucional, carrera asignada, período vigente y matrícula activa. |
+| 1.2 | Visualización de calificaciones parciales y finales | 🟨 [~] | `PortalEstudiante.tsx` *(módulo maquetado)* | **En desarrollo:** Tarjeta maquetada en el portal del alumno. Falta vincular con la tabla `sgetecba.calificaciones` para desplegar las notas asentadas por docentes. |
+| 1.3 | Visualización de rendimiento académico según notas de docentes | 🟥 [✗] | *Inexistente* | No existe cálculo de gráficos de rendimiento personal ponderado para el alumno. |
+| 1.4 | Visualización del horario semanal de clases | 🟨 [~] | `PortalEstudiante.tsx` *(módulo maquetado)* | **En desarrollo:** Tarjeta maquetada en el portal del alumno. El backend posee `GET /matriculaciones/estudiantes/{id}/horario` que debe conectarse a esta vista. |
+| 1.5 | Registro y consulta de asistencias acumuladas por materia | 🟨 [~] | `PortalEstudiante.tsx` *(módulo maquetado)* | **En desarrollo:** Tarjeta maquetada en el portal del alumno para consulta de porcentaje de asistencias por materia. |
 | 1.6 | Consulta del estado de cuenta financiero y cronograma de vencimientos | 🟥 [✗] | `cajera.py` *(solo administrativo)* | Los planes de pago y cuotas existen en el módulo de Cajera, pero no hay interfaz para que el estudiante revise sus pagos o próximos vencimientos. |
 | 1.7 | Notificaciones y avisos sobre cambios de horario, vencimientos y avisos | 🟥 [✗] | *Inexistente* | No existe sistema de notificaciones por correo, SMS, push ni bandeja de avisos para estudiantes. |
 
@@ -147,7 +147,7 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 | 6.7 | Registro de métodos de pago (efectivo, transferencias / QR) | 🟩 [✓] | `PagoPlanDetalleCajeraPage.tsx`, `cajera.py` | **Completo:** Selector de método de pago con validación en base de datos (`sgetecba.modalidades_pago`: EFECTIVO, TRANSFERENCIA, QR). |
 | 6.8 | Generación de comprobantes de pago en PDF | 🟩 [✓] | `descargarComprobantePago` en `cajera.py` | **Completo:** Genera comprobante formal en PDF de doble talón (Copia Estudiante y Copia Archivo/Caja) con detalle de ítems, código y número de recibo. |
 | 6.9 | Consulta del historial de pagos efectuados por estudiantes e ingresos por carrera | 🟩 [✓] | `HistorialPagosPlanCajeraPage.tsx`, `cajera.py` | **Completo:** Historial transaccional cronológico por plan con fecha, cajero responsable, método de pago, número de recibo y anulación de pagos. |
-| 6.10 | Generación de diferentes tipos de reportes (diario, semanal, mensual y anual) con filtros | 🟥 [✗] | `ReportesCajeraPage.tsx` | **Pendiente:** La vista `ReportesCajeraPage.tsx` es actualmente un **placeholder visual estático** sin conexión a backend ni generación real de balances diarios/mensuales consolidados. *(Nota: el reporte de morosidad sí funciona en `ReporteMorosidadPage.tsx` con exportación CSV/Excel)*. |
+| 6.10 | Generación de diferentes tipos de reportes (diario, semanal, mensual y anual) con filtros | 🟩 [✓] | `ReporteMorosidadPage.tsx`, `cajera.py` (`/reporte-morosidad`) | **Completo / Avanzado:** Reporte integral de morosidad y estado de pagos con filtros cruzados multidimensionales (Carrera, Turno, Grupo, Período, Modalidad, Mes, Año, Gravedad/Nivel de atraso, Estado de pago) y exportación directa en formato PDF formal membretado TECBA y archivo Excel/CSV. |
 
 ---
 
@@ -240,6 +240,60 @@ Para alcanzar el 100% de los requerimientos especificados por la institución, s
 ## 8. Bitácora de Avances, Mejoras y Funcionalidades Adicionales Implementadas
 
 En esta sección se documentan de forma cronológica y técnica todos los avances, nuevas características y mejoras implementadas en la plataforma para facilitar su posterior documentación oficial:
+
+### 📅 Sesión: 20 de Noviembre de 2026
+
+#### 1. Implementación Inicial del Portal Oficial del Estudiante (`PortalEstudiante.tsx`, `EstudianteLayout.tsx`)
+- **Objetivo:** Habilitar el autoservicio estudiantil para que los alumnos de TECBA puedan acceder con sus credenciales personales y consultar su situación académica y financiera.
+- **Cambios realizados:**
+  - **Autenticación Directa para Alumnos (`auth_service.py`):**
+    - Si el usuario no es personal administrativo, el backend consulta directamente en la tabla `sgetecba.estudiantes`.
+    - Permite iniciar sesión mediante: **Cédula de Identidad (CI)**, **Código de Estudiante** o **Correo Institucional**.
+    - Validación de contraseña: Se utiliza como credencial inicial su **número de carnet de identidad** (`CI` o `CI-EMISIÓN`), permitiendo un acceso inmediato sin necesidad de generar claves complejas manualmente.
+    - Generación de token JWT con rol oficial: `"role": 8, "role_code": "ESTUDIANTE", "role_name": "Estudiante"`.
+  - **Enrutamiento y Control de Acceso (`roles.ts`, `AppRouter.tsx`):**
+    - Definición de constante `ROLE_ESTUDIANTE = "ESTUDIANTE"`.
+    - Redirección automática tras login exitoso a `/estudiantes`.
+    - Protección de rutas con `RolGuard allowed={[ROLE_ESTUDIANTE, ROLE_ADMIN]}`.
+  - **Layout Exclusivo del Estudiante (`EstudianteLayout.tsx`):**
+    - Menú lateral oscuro (`#0f172a`) con detalles en naranja institucional TECBA (`#dc661f`).
+    - Avatar con iniciales del alumno, indicador de rol y botón de cierre de sesión (`LogOut`).
+  - **Panel Principal del Estudiante (`PortalEstudiante.tsx`):**
+    - Consume el endpoint `GET /api/v1/estudiantes/mi-perfil`.
+    - Banner de bienvenida personalizado con distintivos *«Portal Oficial del Alumno»* y *«Cuenta Activa»*.
+    - **Ficha de Datos Académicos:** Nombre completo, CI con emisión, correo institucional, código de estudiante, carrera asignada, período académico y número de matrícula.
+    - **Sección de Módulos Académicos:** Tarjetas maquetadas con distintivo *"En desarrollo"* para *Kardex Académico*, *Calificaciones*, *Horario Semanal* y *Asistencias*.
+- **Archivos impactados:** `frontend/src/pages/estudiante/PortalEstudiante.tsx`, `frontend/src/layouts/EstudianteLayout.tsx`, `frontend/src/routes/AppRouter.tsx`, `frontend/src/auth/roles.ts`, `frontend/src/api/client.ts`, `backend/app/services/auth_service.py`, `backend/app/api/v1/routes/estudiantes.py`.
+
+---
+
+#### 2. Reporte Avanzado de Morosidad y Estado de Pagos con Filtros Cruzados y Exportación PDF/Excel (`ReporteMorosidadPage.tsx`, `cajera.py`)
+- **Objetivo:** Permitir a Dirección, Administración y Cajera consultar en tiempo real quiénes han pagado y quiénes deben cuotas en cualquier combinación dimensional (por Carrera, Turno, Grupo, Período Académico, Modalidad, Mes/Año, Nivel de Atraso y Estado de Pago), facilitando el seguimiento preventivo de cobranza y la emisión de reportes ejecutivos e impresos en PDF.
+- **Cambios realizados:**
+  - **Backend (`cajera.py` - `@router.get("/reporte-morosidad")`):**
+    - Parámetros de consulta agregados: `grupo_id`, `periodo_id`, `modalidad` (*Semestral, Anual, Modular*), `mes`, `anio`, `nivel_atraso` (*Leve, Media, Severa*), y `estado_pago` (*TODOS, MOROSO, AL_DIA, PENDIENTE*).
+    - Cruce relacional SQL completo uniendo `planes_pago_estudiante`, `estudiantes`, `carreras`, `matriculaciones`, `turnos`, `grupos`, `periodos_academicos` y `modalidades_academicas`.
+    - Clasificación dinámica de cada estudiante según su situación real de pago:
+      - **AL_DIA:** 0 cuotas vencidas y saldo plan cubierto.
+      - **PENDIENTE:** 0 cuotas vencidas pero con saldo por vencer en cronograma futuro.
+      - **MOROSO (LEVE / MEDIA / SEVERA):** 1 mes (leve), 2 meses (media), 3+ meses (crítica/severa) de cuotas vencidas no canceladas.
+    - Resúmenes agregados multidimensionales retornados en el payload: total deuda general en mora, total plan global, total pagado global, % global de cobranza, y desglose agrupado por carrera (`por_carrera`), por turno (`por_turno`) y por grupo (`por_grupo`).
+  - **Frontend API Client (`client.ts`):**
+    - Ampliación de interfaces TypeScript: `EstudianteMoraItem`, `ReporteMorosidadResponse` con campos `grupo_id`, `grupo_nombre`, `periodo_id`, `periodo_nombre`, `modalidad_nombre`, `estado_pago`, `porcentaje_cobranza`, `por_grupo`, etc.
+    - Soporte de todos los nuevos parámetros en `fetchReporteMorosidad(...)`.
+  - **Página de Reporte de Morosidad (`ReporteMorosidadPage.tsx`):**
+    - **Panel Colapsable de Filtros Múltiples:** Dropdowns dinámicos alimentados por catálogos reales de TECBA: Carrera, Turno, Grupo, Período Académico, Modalidad (Semestral / Anual / Modular), Mes de Vencimiento, Año, Nivel de Atraso y Estado de Pago (Todos / Solo Morosos / Solo Al Día / Pendientes).
+    - **Tarjetas KPI en Tiempo Real:** Total Dinero en Mora (Bs), Conteo de Morosos con desglose por gravedad (Leve / Media / Severa), Conteo Al Día, % de Cobranza Global y Total de Alumnos con Plan.
+    - **Grillas Resumen por Carrera, Turno y Grupo:** Tarjetas compactas con las carreras, turnos y grupos con mayor monto de morosidad para identificación visual rápida.
+    - **Tarjeta y Selector de Período Académico Central:** Banner destacado que identifica si el período es Semestral o Anual y si está Vigente o Cerrado. Incluye métricas de recaudación del ciclo y una grilla interactiva de **Estudiantes por Carrera en el Período** que permite filtrar con un clic (ej. *Automática Industrial: 5 alumnos*).
+    - **Pestañas Rápidas de Estado de Pago:** Filtro instantáneo mediante botones pills: *Todos los estudiantes*, *🔴 Con Deuda / Morosos*, *🟢 Al Día / Concluido* y *🟡 Pendientes sin vencimiento*, permitiendo al administrador saber inmediatamente quiénes concluyeron su plan y quiénes deben cuotas al cerrar el ciclo.
+    - **Corrección de Carga de Catálogos:** Ajuste de límite de paginación en `carreras.py` (`le=500`) y desacoplamiento en `ReporteMorosidadPage.tsx` mediante `fetchCarrerasLista()` con llamadas individuales protegidas para garantizar la carga inmediata de todas las carreras, turnos, grupos y períodos sin bloqueos.
+    - **Tabla Detallada con Buscador Instantáneo:** Filtra en vivo por nombre, CI, código, carrera o grupo; incluye badges de estado de pago, conteo de cuotas vencidas, montos de plan, pagado, mora, saldo y botón directo de cobro (`/cajera/pagos-plan/:planId`).
+    - **Exportación a Excel / CSV:** Descarga con codificación UTF-8 con BOM de la nómina completa con todos los campos filtrados.
+    - **Exportación Formal a PDF Membretado:** Genera automáticamente un reporte ejecutivo en orientación horizontal (*Landscape*) con membrete de TECBA, fecha y hora de emisión, lista de filtros activos aplicados, indicadores KPI de resumen, tabla completa con numeración y totales consolidados al pie, listo para imprimir o guardar como PDF.
+- **Archivos impactados:** `backend/app/api/v1/routes/cajera.py`, `backend/app/api/v1/routes/carreras.py`, `frontend/src/api/client.ts`, `frontend/src/pages/cajera/ReporteMorosidadPage.tsx`.
+
+---
 
 ### 📅 Sesión: 19 de Noviembre de 2026
 

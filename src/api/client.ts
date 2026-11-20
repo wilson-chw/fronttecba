@@ -2150,48 +2150,106 @@ export interface EstudianteMoraItem {
   estudiante_id: number;
   nombre_completo: string;
   cedula_identidad: string;
+  codigo_estudiante: string;
   telefono: string;
   carrera_id: number;
   carrera_nombre: string;
   turno_id: number;
   turno_nombre: string;
+  grupo_id: number;
+  grupo_nombre: string;
+  periodo_id: number;
+  periodo_nombre: string;
+  periodo_codigo: string;
+  modalidad_nombre: string;
   plan_id: number;
   total_plan: number;
   total_pagado: number;
   saldo_plan: number;
   cuotas_vencidas: number;
+  total_items: number;
+  items_pagados: number;
   monto_mora: number;
-  nivel_atraso: "LEVE" | "MEDIA" | "SEVERA";
+  nivel_atraso: "LEVE" | "MEDIA" | "SEVERA" | "AL_DIA" | "PENDIENTE";
   nivel_atraso_label: string;
+  estado_pago: "MOROSO" | "AL_DIA" | "PENDIENTE";
+  estado_estudiante: string;
   cuotas_detalle: CuotaMoraItem[];
 }
 
+export interface CarreraMoraItem {
+  carrera: string;
+  carrera_id: number;
+  total_estudiantes: number;
+  morosos: number;
+  al_dia: number;
+  pendientes: number;
+  total_plan: number;
+  total_pagado: number;
+  monto_mora: number;
+  saldo: number;
+}
+
+export interface PeriodoMoraItem {
+  periodo_id: number;
+  periodo_nombre: string;
+  periodo_codigo: string;
+  modalidad: string;
+  total_estudiantes: number;
+  morosos: number;
+  al_dia: number;
+  pendientes: number;
+  total_plan: number;
+  total_pagado: number;
+  monto_mora: number;
+  saldo: number;
+}
+
 export interface ReporteMorosidadResponse {
+  total_estudiantes: number;
   total_estudiantes_mora: number;
+  total_estudiantes_al_dia: number;
+  total_estudiantes_pendientes?: number;
   total_monto_mora: number;
+  total_plan_global: number;
+  total_pagado_global: number;
+  total_saldo_global?: number;
+  porcentaje_cobranza: number;
   distribucion_niveles: {
     LEVE: number;
     MEDIA: number;
     SEVERA: number;
+    AL_DIA: number;
+    PENDIENTE: number;
   };
-  por_carrera: Array<{ carrera: string; monto: number }>;
-  por_turno: Array<{ turno: string; monto: number }>;
+  por_carrera: CarreraMoraItem[];
+  por_turno: Array<{ turno: string; turno_id?: number; monto_mora?: number; total_estudiantes?: number; morosos?: number; al_dia?: number }>;
+  por_grupo: Array<{ grupo: string; grupo_id?: number; monto_mora?: number; total_estudiantes?: number; morosos?: number }>;
+  por_periodo?: PeriodoMoraItem[];
   estudiantes: EstudianteMoraItem[];
 }
 
 export async function fetchReporteMorosidad(params?: {
   carrera_id?: number | "";
   turno_id?: number | "";
+  grupo_id?: number | "";
+  periodo_id?: number | "";
+  modalidad?: string;
   mes?: number | "";
   anio?: number | "";
   nivel_atraso?: string;
+  estado_pago?: string;
 }): Promise<ReporteMorosidadResponse> {
   const cleanParams: Record<string, any> = {};
   if (params?.carrera_id) cleanParams.carrera_id = params.carrera_id;
   if (params?.turno_id) cleanParams.turno_id = params.turno_id;
+  if (params?.grupo_id) cleanParams.grupo_id = params.grupo_id;
+  if (params?.periodo_id) cleanParams.periodo_id = params.periodo_id;
+  if (params?.modalidad) cleanParams.modalidad = params.modalidad;
   if (params?.mes) cleanParams.mes = params.mes;
   if (params?.anio) cleanParams.anio = params.anio;
   if (params?.nivel_atraso) cleanParams.nivel_atraso = params.nivel_atraso;
+  if (params?.estado_pago) cleanParams.estado_pago = params.estado_pago;
 
   const { data } = await api.get<ReporteMorosidadResponse>("/cajera/reporte-morosidad", {
     params: cleanParams,
