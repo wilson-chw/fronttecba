@@ -53,8 +53,9 @@ export function LoginPage() {
       const res = await login({ username, password });
       setSession(res.user);
       navigate(getDefaultRouteForUser(res.user), { replace: true });
-    } catch {
-      setError("Usuario o contraseña incorrectos.");
+    } catch (err: any) {
+      const serverDetail = err?.response?.data?.detail;
+      setError(serverDetail || "Usuario o contraseña incorrectos.");
       setHasError(true);
       triggerShake();
       setPassword("");

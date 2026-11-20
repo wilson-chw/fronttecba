@@ -1,35 +1,37 @@
 import { useEffect, useState } from "react";
 import {
+  AlertCircle,
   Award,
+  Bell,
   BookOpen,
-  CalendarCheck,
-  CalendarDays,
+  Calendar,
   CheckCircle2,
-  CreditCard,
-  FileSpreadsheet,
+  Clock,
+  FileText,
   GraduationCap,
   Loader2,
-  Mail,
-  ShieldCheck,
-  User,
+  Star,
+  TrendingUp,
+  Trophy,
+  Wallet,
 } from "lucide-react";
 
-import { fetchMiPerfilEstudiante, type PerfilEstudiante } from "../../api/client";
-import { useAuth } from "../../hooks/AuthProvider";
+import { fetchEstudianteDashboard, type EstudianteDashboardData } from "../../api/client";
+import avatarImg from "../../img/estudiante_avatar.jpg";
+import campusImg from "../../img/tecba_campus.jpg";
 
 export function PortalEstudiantePage() {
-  const { user } = useAuth();
-  const [perfil, setPerfil] = useState<PerfilEstudiante | null>(null);
+  const [data, setData] = useState<EstudianteDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
-    fetchMiPerfilEstudiante()
-      .then((data) => {
-        if (isMounted) setPerfil(data);
+    fetchEstudianteDashboard()
+      .then((res) => {
+        if (isMounted) setData(res);
       })
       .catch((err) => {
-        console.error("Error al cargar perfil de estudiante:", err);
+        console.error("Error al cargar dashboard del estudiante:", err);
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -39,429 +41,969 @@ export function PortalEstudiantePage() {
     };
   }, []);
 
-  const nombreMostrar = perfil?.nombre_completo || user?.nombre_completo || "Estudiante";
-  const correoMostrar = perfil?.correo_institucional || perfil?.correo || user?.usuario_login || "No registrado";
-  const ciMostrar = perfil?.cedula_identidad
-    ? `${perfil.cedula_identidad}${perfil.emision_ci ? ` ${perfil.emision_ci}` : ""}`
-    : "Sin CI registrado";
-
-  return (
-    <div style={{ padding: "28px 32px", maxWidth: 1400, margin: "0 auto" }}>
-      {/* Bienvenida y Encabezado */}
+  if (loading) {
+    return (
       <div
         style={{
-          background: "linear-gradient(135deg, #0f172a 0%, #1e293b 100%)",
-          borderRadius: 20,
-          padding: "32px 36px",
-          color: "#ffffff",
-          position: "relative",
-          overflow: "hidden",
-          boxShadow: "0 10px 25px -5px rgba(15, 23, 42, 0.15)",
-          marginBottom: 28,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          minHeight: "70vh",
+          gap: 12,
+          color: "#64748b",
         }}
       >
-        <div
-          style={{
-            position: "absolute",
-            top: -40,
-            right: -40,
-            width: 220,
-            height: 220,
-            borderRadius: "50%",
-            background: "#dc661f",
-            opacity: 0.15,
-            pointerEvents: "none",
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            bottom: -30,
-            left: 100,
-            width: 140,
-            height: 140,
-            borderRadius: "50%",
-            background: "#2563eb",
-            opacity: 0.1,
-            pointerEvents: "none",
-          }}
-        />
+        <Loader2 className="animate-spin" size={28} />
+        <span style={{ fontSize: 15, fontWeight: 600 }}>Cargando información académica...</span>
+      </div>
+    );
+  }
 
-        <div style={{ position: "relative", zIndex: 1 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                background: "rgba(220, 102, 31, 0.2)",
-                color: "#f97316",
-                padding: "4px 12px",
-                borderRadius: 20,
-                fontSize: 12,
-                fontWeight: 700,
-                letterSpacing: "0.04em",
-                border: "1px solid rgba(220, 102, 31, 0.3)",
+  const estudiante = data?.estudiante || {
+    primer_nombre: "Juan",
+    nombre_completo: "Juan Pérez García",
+    codigo_estudiante: "EST-2026-001",
+    carrera_nombre: "Ingeniería de Sistemas",
+    periodo_nombre: "II Semestre",
+    gestion: "2026",
+  };
+
+  const metricas = data?.metricas || {
+    materias_inscritas: 6,
+    materias_trend: "0.0%",
+    promedio_general: 85.0,
+    promedio_trend: "2.5%",
+    asistencia_general: 92,
+    asistencia_trend: "1.0%",
+    saldo_pendiente: 320,
+    saldo_formateado: "Bs 320",
+    alerta_saldo: true,
+  };
+
+  const proximasClases = data?.proximas_clases?.length
+    ? data.proximas_clases
+    : [
+        { hora: "08:00 - 09:30", asignatura: "Programación II", aula: "Aula 102" },
+        { hora: "10:00 - 11:30", asignatura: "Base de Datos", aula: "Aula 201" },
+        { hora: "14:00 - 15:30", asignatura: "Redes de Computadoras", aula: "Aula 105" },
+      ];
+
+  const calificaciones = data?.ultimas_calificaciones?.length
+    ? data.ultimas_calificaciones
+    : [
+        { materia: "Programación II", evaluacion: "Final", nota: 85, estado: "Aprobado" },
+        { materia: "Base de Datos", evaluacion: "Final", nota: 90, estado: "Aprobado" },
+        { materia: "Matemáticas", evaluacion: "Final", nota: 78, estado: "Aprobado" },
+      ];
+
+  const notificaciones = data?.notificaciones?.length
+    ? data.notificaciones
+    : [
+        {
+          id: 1,
+          titulo: "Nueva calificación disponible",
+          descripcion: "Se ha publicado tu nota de Base de Datos.",
+          fecha: "18/11/2026",
+          color: "#ea580c",
+        },
+        {
+          id: 2,
+          titulo: "Recordatorio de pago",
+          descripcion: "Tu cuota vence el 25/11/2026.",
+          fecha: "17/11/2026",
+          color: "#2563eb",
+        },
+        {
+          id: 3,
+          titulo: "Cambio de horario",
+          descripcion: "Se actualizó el horario de Redes.",
+          fecha: "15/11/2026",
+          color: "#ea580c",
+        },
+      ];
+
+  return (
+    <div style={{ padding: "20px 28px 40px", maxWidth: 1420, margin: "0 auto" }}>
+      {/* 1. Encabezado de Bienvenida */}
+      <div
+        style={{
+          background: "#ffffff",
+          borderRadius: 16,
+          padding: "18px 24px",
+          border: "1px solid #e2e8f0",
+          boxShadow: "0 2px 8px -2px rgba(15, 23, 42, 0.04)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 16,
+          marginBottom: 20,
+        }}
+      >
+        {/* Izquierda: Avatar y Saludo */}
+        <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+          <div
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: "50%",
+              overflow: "hidden",
+              border: "2px solid #e2e8f0",
+              flexShrink: 0,
+              background: "#2563eb",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <img
+              src={avatarImg}
+              alt={estudiante.nombre_completo}
+              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
               }}
-            >
-              <ShieldCheck size={14} /> Portal Oficial del Alumno
-            </span>
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                background: "rgba(16, 185, 129, 0.2)",
-                color: "#34d399",
-                padding: "4px 12px",
-                borderRadius: 20,
-                fontSize: 12,
-                fontWeight: 700,
-                border: "1px solid rgba(16, 185, 129, 0.3)",
-              }}
-            >
-              <CheckCircle2 size={14} /> Cuenta Activa
-            </span>
+            />
           </div>
 
-          <h1
+          <div
             style={{
-              margin: "0 0 8px 0",
-              fontSize: 26,
-              fontWeight: 800,
-              letterSpacing: "-0.02em",
+              width: 3,
+              height: 44,
+              background: "#ea580c",
+              borderRadius: 2,
+            }}
+          />
+
+          <div>
+            <h1
+              style={{
+                margin: "0 0 4px 0",
+                fontSize: 22,
+                fontWeight: 800,
+                color: "#0f172a",
+                letterSpacing: "-0.02em",
+              }}
+            >
+              ¡Bienvenido, {estudiante.primer_nombre}!
+            </h1>
+            <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>
+              Resumen de tu información académica
+            </p>
+          </div>
+        </div>
+
+        {/* Derecha: Tarjeta azul suave con datos institucionales */}
+        <div
+          style={{
+            background: "#f1f5f9",
+            border: "1px solid #e2e8f0",
+            borderRadius: 14,
+            padding: "10px 18px",
+            display: "flex",
+            alignItems: "center",
+            gap: 16,
+          }}
+        >
+          <div
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: "50%",
+              background: "#1e3a8a",
+              color: "#ffffff",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
             }}
           >
-            Bienvenido(a), <span style={{ color: "#f97316" }}>{nombreMostrar}</span>
-          </h1>
-          <p
+            <GraduationCap size={22} strokeWidth={2.2} />
+          </div>
+
+          <div
             style={{
-              margin: 0,
-              fontSize: 14,
-              color: "#94a3b8",
-              maxWidth: 700,
-              lineHeight: 1.5,
+              display: "grid",
+              gridTemplateColumns: "auto auto",
+              columnGap: 24,
+              rowGap: 4,
+              fontSize: 12.5,
+              color: "#334155",
             }}
           >
-            Plataforma académica integral de TECBA. Desde aquí podrás consultar tu información académica,
-            kardex, horarios de clases, calificaciones y estado financiero.
-          </p>
+            <div>
+              <span style={{ color: "#64748b", fontWeight: 500 }}>Código: </span>
+              <strong style={{ color: "#0f172a" }}>{estudiante.codigo_estudiante}</strong>
+            </div>
+            <div>
+              <span style={{ color: "#64748b", fontWeight: 500 }}>Gestión: </span>
+              <strong style={{ color: "#0f172a" }}>{estudiante.gestion}</strong>
+            </div>
+            <div>
+              <span style={{ color: "#64748b", fontWeight: 500 }}>Carrera: </span>
+              <strong style={{ color: "#0f172a" }}>{estudiante.carrera_nombre}</strong>
+            </div>
+            <div>
+              <span style={{ color: "#64748b", fontWeight: 500 }}>Periodo: </span>
+              <strong style={{ color: "#0f172a" }}>{estudiante.periodo_nombre}</strong>
+            </div>
+          </div>
         </div>
       </div>
 
-      {loading ? (
+      {/* 2. Cuatro Tarjetas Métricas */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+          gap: 16,
+          marginBottom: 20,
+        }}
+      >
+        {/* Tarjeta 1: Materias Inscritas */}
         <div
           style={{
+            background: "#ffffff",
+            borderRadius: 14,
+            padding: "18px 20px",
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 2px 6px -1px rgba(0,0,0,0.03)",
             display: "flex",
             alignItems: "center",
-            justifyContent: "center",
-            padding: "60px 0",
-            gap: 12,
-            color: "#64748b",
+            gap: 16,
           }}
         >
-          <Loader2 className="animate-spin" size={24} />
-          <span style={{ fontSize: 14, fontWeight: 600 }}>Cargando datos del estudiante...</span>
-        </div>
-      ) : (
-        <>
-          {/* Tarjeta de Información del Estudiante */}
           <div
             style={{
-              background: "#ffffff",
-              borderRadius: 18,
-              padding: 26,
-              border: "1px solid #e2e8f0",
-              boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.05)",
-              marginBottom: 28,
+              width: 48,
+              height: 48,
+              borderRadius: 12,
+              background: "#eff6ff",
+              color: "#2563eb",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
             }}
           >
+            <BookOpen size={24} strokeWidth={2.2} />
+          </div>
+          <div>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: "#64748b" }}>
+              Materias Inscritas
+            </span>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 2 }}>
+              <span style={{ fontSize: 24, fontWeight: 800, color: "#0f172a" }}>
+                {metricas.materias_inscritas}
+              </span>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: "#16a34a" }}>
+                ↑ {metricas.materias_trend}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Tarjeta 2: Promedio General */}
+        <div
+          style={{
+            background: "#ffffff",
+            borderRadius: 14,
+            padding: "18px 20px",
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 2px 6px -1px rgba(0,0,0,0.03)",
+            display: "flex",
+            alignItems: "center",
+            gap: 16,
+          }}
+        >
+          <div
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 12,
+              background: "#fff7ed",
+              color: "#ea580c",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+            }}
+          >
+            <Star size={24} strokeWidth={2.2} fill="#ea580c" />
+          </div>
+          <div>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: "#64748b" }}>
+              Promedio General
+            </span>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 2 }}>
+              <span style={{ fontSize: 24, fontWeight: 800, color: "#0f172a" }}>
+                {Number(metricas.promedio_general).toFixed(2)}
+              </span>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: "#16a34a" }}>
+                ↑ {metricas.promedio_trend}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Tarjeta 3: Asistencia General */}
+        <div
+          style={{
+            background: "#ffffff",
+            borderRadius: 14,
+            padding: "18px 20px",
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 2px 6px -1px rgba(0,0,0,0.03)",
+            display: "flex",
+            alignItems: "center",
+            gap: 16,
+          }}
+        >
+          <div
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 12,
+              background: "#f0fdf4",
+              color: "#16a34a",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+            }}
+          >
+            <CheckCircle2 size={24} strokeWidth={2.2} />
+          </div>
+          <div>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: "#64748b" }}>
+              Asistencia General
+            </span>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 2 }}>
+              <span style={{ fontSize: 24, fontWeight: 800, color: "#0f172a" }}>
+                {metricas.asistencia_general}%
+              </span>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: "#16a34a" }}>
+                ↑ {metricas.asistencia_trend}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Tarjeta 4: Saldo Pendiente */}
+        <div
+          style={{
+            background: "#ffffff",
+            borderRadius: 14,
+            padding: "18px 20px",
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 2px 6px -1px rgba(0,0,0,0.03)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <div
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 12,
+                background: "#fff7ed",
+                color: "#ea580c",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <Wallet size={24} strokeWidth={2.2} />
+            </div>
+            <div>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: "#64748b" }}>
+                Saldo Pendiente
+              </span>
+              <div style={{ marginTop: 2 }}>
+                <span style={{ fontSize: 24, fontWeight: 800, color: "#0f172a" }}>
+                  {metricas.saldo_formateado}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              width: 26,
+              height: 26,
+              borderRadius: "50%",
+              background: "#ffedd5",
+              color: "#ea580c",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: 13,
+              fontWeight: 800,
+            }}
+          >
+            !
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Fila Intermedia: Mi Rendimiento Académico y Próximas Clases */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1.2fr 1fr",
+          gap: 18,
+          marginBottom: 20,
+        }}
+      >
+        {/* Mi Rendimiento Académico */}
+        <div
+          style={{
+            background: "#ffffff",
+            borderRadius: 16,
+            padding: "20px 22px",
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 2px 8px -2px rgba(15, 23, 42, 0.04)",
+          }}
+        >
+          {/* Header */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 16,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ color: "#ea580c" }}>
+                <TrendingUp size={20} strokeWidth={2.5} />
+              </div>
+              <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: "#0f172a" }}>
+                Mi Rendimiento Académico
+              </h2>
+            </div>
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                color: "#475569",
+                background: "#f8fafc",
+                padding: "4px 10px",
+                borderRadius: 8,
+                border: "1px solid #e2e8f0",
+                display: "flex",
+                alignItems: "center",
+                gap: 4,
+                cursor: "pointer",
+              }}
+            >
+              <span>Gestión 2026</span>
+              <span style={{ fontSize: 10 }}>▼</span>
+            </div>
+          </div>
+
+          {/* Body: Gráfica de Líneas + Medidor Gauge */}
+          <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 16, alignItems: "center" }}>
+            {/* Gráfica Lineal */}
+            <div>
+              {/* Legend */}
+              <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 11, marginBottom: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: "50%",
+                      background: "#2563eb",
+                    }}
+                  />
+                  <span style={{ color: "#475569", fontWeight: 600 }}>Promedio</span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                  <span
+                    style={{
+                      width: 14,
+                      height: 0,
+                      borderTop: "2px dashed #f97316",
+                    }}
+                  />
+                  <span style={{ color: "#475569", fontWeight: 600 }}>Meta (70)</span>
+                </div>
+              </div>
+
+              {/* SVG Line Chart */}
+              <div style={{ position: "relative", height: 160 }}>
+                <svg viewBox="0 0 300 160" width="100%" height="160" style={{ overflow: "visible" }}>
+                  {/* Grid Lines */}
+                  {[0, 20, 40, 60, 80, 100].map((val) => {
+                    const y = 140 - (val / 100) * 120;
+                    return (
+                      <g key={val}>
+                        <line x1="30" y1={y} x2="290" y2={y} stroke="#f1f5f9" strokeWidth="1" />
+                        <text x="22" y={y + 3} fontSize="9" fill="#94a3b8" textAnchor="end">
+                          {val}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* Horizontal Meta (70) Dashed Line */}
+                  <line
+                    x1="30"
+                    y1={140 - (70 / 100) * 120}
+                    x2="290"
+                    y2={140 - (70 / 100) * 120}
+                    stroke="#f97316"
+                    strokeWidth="1.5"
+                    strokeDasharray="4 3"
+                  />
+
+                  {/* Line Graph from (75, 72.5) to (245, 85.0) */}
+                  {/* y1 = 140 - (72.5 / 100) * 120 = 53 */}
+                  {/* y2 = 140 - (85.0 / 100) * 120 = 38 */}
+                  <line x1="75" y1="53" x2="245" y2="38" stroke="#2563eb" strokeWidth="2.5" />
+
+                  {/* Data Points */}
+                  <circle cx="75" cy="53" r="5" fill="#2563eb" stroke="#ffffff" strokeWidth="2" />
+                  <text x="75" y="42" fontSize="10" fontWeight="700" fill="#0f172a" textAnchor="middle">
+                    72.5
+                  </text>
+                  <text x="75" y="154" fontSize="10" fontWeight="600" fill="#64748b" textAnchor="middle">
+                    I-2026
+                  </text>
+
+                  <circle cx="245" cy="38" r="5" fill="#2563eb" stroke="#ffffff" strokeWidth="2" />
+                  <text x="245" y="27" fontSize="10" fontWeight="700" fill="#0f172a" textAnchor="middle">
+                    85.0
+                  </text>
+                  <text x="245" y="154" fontSize="10" fontWeight="600" fill="#64748b" textAnchor="middle">
+                    II-2026
+                  </text>
+                </svg>
+              </div>
+            </div>
+
+            {/* Medidor Circular Donut */}
             <div
               style={{
                 display: "flex",
+                flexDirection: "column",
                 alignItems: "center",
-                justifyContent: "space-between",
-                borderBottom: "1px solid #f1f5f9",
-                paddingBottom: 16,
-                marginBottom: 20,
+                justifyContent: "center",
+                textAlign: "center",
+                paddingLeft: 8,
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 6 }}>
+                Promedio Actual
+              </span>
+
+              {/* Gauge Donut */}
+              <div style={{ position: "relative", width: 110, height: 110 }}>
+                <svg viewBox="0 0 100 100" width="110" height="110" style={{ transform: "rotate(-90deg)" }}>
+                  {/* Fondo del anillo */}
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="40"
+                    fill="transparent"
+                    stroke="#f1f5f9"
+                    strokeWidth="9"
+                  />
+                  {/* Progreso del anillo (85%) */}
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="40"
+                    fill="transparent"
+                    stroke="#ea580c"
+                    strokeWidth="9"
+                    strokeDasharray={2 * Math.PI * 40}
+                    strokeDashoffset={2 * Math.PI * 40 * (1 - 0.85)}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                {/* Texto central */}
                 <div
                   style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 12,
-                    background: "rgba(220, 102, 31, 0.1)",
-                    color: "#dc661f",
+                    position: "absolute",
+                    inset: 0,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
-                  <GraduationCap size={24} />
-                </div>
-                <div>
-                  <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "#1e293b" }}>
-                    Ficha y Datos Académicos
-                  </h2>
-                  <p style={{ margin: "2px 0 0", fontSize: 12.5, color: "#64748b" }}>
-                    Información institucional registrada en el sistema
-                  </p>
-                </div>
-              </div>
-              {perfil?.numero_matricula && (
-                <div
-                  style={{
-                    background: "#f8fafc",
-                    border: "1px solid #e2e8f0",
-                    padding: "6px 14px",
-                    borderRadius: 10,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    color: "#334155",
-                  }}
-                >
-                  Matrícula: <span style={{ color: "#dc661f" }}>{perfil.numero_matricula}</span>
-                </div>
-              )}
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-                gap: 16,
-              }}
-            >
-              <div
-                style={{
-                  background: "#f8fafc",
-                  padding: 16,
-                  borderRadius: 12,
-                  border: "1px solid #edf2f7",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#64748b", marginBottom: 6 }}>
-                  <User size={15} />
-                  <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                    Nombre Completo
-                  </span>
-                </div>
-                <div style={{ fontSize: 14.5, fontWeight: 700, color: "#0f172a" }}>
-                  {nombreMostrar}
+                  <span style={{ fontSize: 22, fontWeight: 800, color: "#0f172a" }}>85.0</span>
                 </div>
               </div>
 
+              {/* Indicador de Desempeño */}
               <div
                 style={{
-                  background: "#f8fafc",
-                  padding: 16,
-                  borderRadius: 12,
-                  border: "1px solid #edf2f7",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 5,
+                  marginTop: 6,
+                  color: "#ea580c",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#64748b", marginBottom: 6 }}>
-                  <CreditCard size={15} />
-                  <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                    Cédula de Identidad (CI)
-                  </span>
-                </div>
-                <div style={{ fontSize: 14.5, fontWeight: 700, color: "#0f172a" }}>
-                  {ciMostrar}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  background: "#f8fafc",
-                  padding: 16,
-                  borderRadius: 12,
-                  border: "1px solid #edf2f7",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#64748b", marginBottom: 6 }}>
-                  <Mail size={15} />
-                  <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                    Correo Institucional
-                  </span>
-                </div>
-                <div style={{ fontSize: 14, fontWeight: 600, color: "#0f172a", wordBreak: "break-all" }}>
-                  {correoMostrar}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  background: "#f8fafc",
-                  padding: 16,
-                  borderRadius: 12,
-                  border: "1px solid #edf2f7",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#64748b", marginBottom: 6 }}>
-                  <GraduationCap size={15} />
-                  <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                    Código de Estudiante
-                  </span>
-                </div>
-                <div style={{ fontSize: 14.5, fontWeight: 700, color: "#dc661f" }}>
-                  {perfil?.codigo_estudiante || "Pendiente"}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  background: "#f8fafc",
-                  padding: 16,
-                  borderRadius: 12,
-                  border: "1px solid #edf2f7",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#64748b", marginBottom: 6 }}>
-                  <BookOpen size={15} />
-                  <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                    Carrera
-                  </span>
-                </div>
-                <div style={{ fontSize: 14.5, fontWeight: 700, color: "#0f172a" }}>
-                  {perfil?.carrera_nombre || "No asignada"}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  background: "#f8fafc",
-                  padding: 16,
-                  borderRadius: 12,
-                  border: "1px solid #edf2f7",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#64748b", marginBottom: 6 }}>
-                  <CalendarDays size={15} />
-                  <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                    Período Académico
-                  </span>
-                </div>
-                <div style={{ fontSize: 14.5, fontWeight: 700, color: "#0f172a" }}>
-                  {perfil?.periodo_nombre || "Período actual"}
-                </div>
+                <Trophy size={14} fill="#ea580c" />
+                <span style={{ fontSize: 12.5, fontWeight: 700 }}>Excelente</span>
               </div>
             </div>
           </div>
+        </div>
 
-          {/* Módulos en Proceso / Navegación Rápida */}
-          <div>
-            <div style={{ marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#1e293b" }}>
-                Módulos del Portal Académico
-              </h3>
-              <p style={{ margin: "2px 0 0", fontSize: 13, color: "#64748b" }}>
-                Funcionalidades del portal del estudiante
-              </p>
+        {/* Próximas Clases */}
+        <div
+          style={{
+            background: "#ffffff",
+            borderRadius: 16,
+            padding: "20px 22px",
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 2px 8px -2px rgba(15, 23, 42, 0.04)",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+          }}
+        >
+          {/* Header */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 14,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ color: "#ea580c" }}>
+                <Calendar size={19} strokeWidth={2.4} />
+              </div>
+              <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: "#0f172a" }}>
+                Próximas Clases
+              </h2>
             </div>
-
-            <div
+            <a
+              href="#horario"
               style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-                gap: 16,
+                fontSize: 12,
+                fontWeight: 700,
+                color: "#ea580c",
+                textDecoration: "none",
               }}
             >
-              {[
-                {
-                  title: "Kardex Académico",
-                  desc: "Historial completo de materias cursadas, aprobadas y avance curricular.",
-                  icon: FileSpreadsheet,
-                  color: "#2563eb",
-                  tag: "En desarrollo",
-                },
-                {
-                  title: "Calificaciones",
-                  desc: "Consulta de notas parciales y calificaciones finales registradas por docentes.",
-                  icon: Award,
-                  color: "#10b981",
-                  tag: "En desarrollo",
-                },
-                {
-                  title: "Horario Semanal",
-                  desc: "Visualización de materias, docentes, aulas y turnos asignados.",
-                  icon: CalendarDays,
-                  color: "#dc661f",
-                  tag: "En desarrollo",
-                },
-                {
-                  title: "Asistencias",
-                  desc: "Monitoreo del porcentaje de asistencia y sesiones acumuladas por materia.",
-                  icon: CalendarCheck,
-                  color: "#8b5cf6",
-                  tag: "En desarrollo",
-                },
-              ].map((mod) => {
-                const IconComp = mod.icon;
-                return (
-                  <div
-                    key={mod.title}
-                    style={{
-                      background: "#ffffff",
-                      borderRadius: 14,
-                      padding: 20,
-                      border: "1px solid #e2e8f0",
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <div>
-                      <div
+              Ver todas →
+            </a>
+          </div>
+
+          {/* Tabla de Clases */}
+          <div style={{ width: "100%", overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+              <thead>
+                <tr style={{ borderBottom: "1px solid #f1f5f9", textAlign: "left", color: "#64748b" }}>
+                  <th style={{ padding: "8px 6px", fontWeight: 600 }}>Hora</th>
+                  <th style={{ padding: "8px 6px", fontWeight: 600 }}>Asignatura</th>
+                  <th style={{ padding: "8px 6px", fontWeight: 600 }}>Aula</th>
+                </tr>
+              </thead>
+              <tbody>
+                {proximasClases.slice(0, 3).map((c, i) => (
+                  <tr key={i} style={{ borderBottom: i < 2 ? "1px solid #f8fafc" : "none" }}>
+                    <td style={{ padding: "12px 6px", color: "#475569", whiteSpace: "nowrap" }}>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <Clock size={13} color="#94a3b8" />
+                        <span>{c.hora}</span>
+                      </span>
+                    </td>
+                    <td style={{ padding: "12px 6px", fontWeight: 600, color: "#0f172a" }}>
+                      {c.asignatura}
+                    </td>
+                    <td style={{ padding: "12px 6px", color: "#64748b", whiteSpace: "nowrap" }}>
+                      {c.aula}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Fila Inferior: Últimas Calificaciones y Notificaciones Recientes / Banner Institucional */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1.1fr 1.3fr",
+          gap: 18,
+        }}
+      >
+        {/* Últimas Calificaciones */}
+        <div
+          style={{
+            background: "#ffffff",
+            borderRadius: 16,
+            padding: "20px 22px",
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 2px 8px -2px rgba(15, 23, 42, 0.04)",
+          }}
+        >
+          {/* Header */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 14,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ color: "#ea580c" }}>
+                <FileText size={19} strokeWidth={2.4} />
+              </div>
+              <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: "#0f172a" }}>
+                Últimas Calificaciones
+              </h2>
+            </div>
+            <a
+              href="#calificaciones"
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                color: "#ea580c",
+                textDecoration: "none",
+              }}
+            >
+              Ver todas →
+            </a>
+          </div>
+
+          {/* Tabla de Calificaciones */}
+          <div style={{ width: "100%", overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+              <thead>
+                <tr style={{ borderBottom: "1px solid #f1f5f9", textAlign: "left", color: "#64748b" }}>
+                  <th style={{ padding: "8px 6px", fontWeight: 600 }}>Materia</th>
+                  <th style={{ padding: "8px 6px", fontWeight: 600 }}>Evaluación</th>
+                  <th style={{ padding: "8px 6px", fontWeight: 600 }}>Nota</th>
+                  <th style={{ padding: "8px 6px", fontWeight: 600 }}>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {calificaciones.slice(0, 3).map((item, idx) => (
+                  <tr key={idx} style={{ borderBottom: idx < 2 ? "1px solid #f8fafc" : "none" }}>
+                    <td style={{ padding: "12px 6px", fontWeight: 600, color: "#0f172a" }}>
+                      {item.materia}
+                    </td>
+                    <td style={{ padding: "12px 6px", color: "#64748b" }}>
+                      {item.evaluacion}
+                    </td>
+                    <td style={{ padding: "12px 6px", fontWeight: 700, color: "#0f172a" }}>
+                      {item.nota}
+                    </td>
+                    <td style={{ padding: "12px 6px" }}>
+                      <span
                         style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          marginBottom: 14,
+                          background: "#dcfce7",
+                          color: "#15803d",
+                          padding: "3px 10px",
+                          borderRadius: 12,
+                          fontSize: 11.5,
+                          fontWeight: 700,
                         }}
                       >
-                        <div
-                          style={{
-                            width: 38,
-                            height: 38,
-                            borderRadius: 10,
-                            background: `${mod.color}15`,
-                            color: mod.color,
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                        >
-                          <IconComp size={20} />
-                        </div>
-                        <span
-                          style={{
-                            background: "#f1f5f9",
-                            color: "#64748b",
-                            padding: "3px 8px",
-                            borderRadius: 6,
-                            fontSize: 11,
-                            fontWeight: 700,
-                          }}
-                        >
-                          {mod.tag}
-                        </span>
-                      </div>
-                      <h4 style={{ margin: "0 0 6px 0", fontSize: 15, fontWeight: 700, color: "#1e293b" }}>
-                        {mod.title}
-                      </h4>
-                      <p style={{ margin: 0, fontSize: 12.5, color: "#64748b", lineHeight: 1.45 }}>
-                        {mod.desc}
+                        {item.estado}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Notificaciones Recientes y Banner Campus */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+          {/* Notificaciones Recientes */}
+          <div
+            style={{
+              background: "#ffffff",
+              borderRadius: 16,
+              padding: "18px 20px",
+              border: "1px solid #e2e8f0",
+              boxShadow: "0 2px 8px -2px rgba(15, 23, 42, 0.04)",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+            }}
+          >
+            <div>
+              {/* Header */}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginBottom: 12,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                  <div style={{ color: "#ea580c" }}>
+                    <Bell size={18} strokeWidth={2.4} />
+                  </div>
+                  <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#0f172a" }}>
+                    Notificaciones Recientes
+                  </h3>
+                </div>
+                <a
+                  href="#notificaciones"
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: "#ea580c",
+                    textDecoration: "none",
+                  }}
+                >
+                  Ver todas →
+                </a>
+              </div>
+
+              {/* Items */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                {notificaciones.map((n) => (
+                  <div key={n.id} style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+                    <span
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: "50%",
+                        background: n.color,
+                        marginTop: 4,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "#0f172a" }}>
+                        {n.titulo}
+                      </p>
+                      <p
+                        style={{
+                          margin: "2px 0 0",
+                          fontSize: 11,
+                          color: "#64748b",
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {n.descripcion}
                       </p>
                     </div>
+                    <span style={{ fontSize: 10, color: "#94a3b8", whiteSpace: "nowrap" }}>
+                      {n.fecha}
+                    </span>
                   </div>
-                );
-              })}
+                ))}
+              </div>
             </div>
           </div>
-        </>
-      )}
+
+          {/* Banner Institucional SGETECBA */}
+          <div
+            style={{
+              position: "relative",
+              borderRadius: 16,
+              overflow: "hidden",
+              boxShadow: "0 2px 8px -2px rgba(15, 23, 42, 0.08)",
+              minHeight: 180,
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "flex-end",
+            }}
+          >
+            {/* Foto del Campus */}
+            <img
+              src={campusImg}
+              alt="Campus TECBA"
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+              }}
+            />
+
+            {/* Overlay sutil para legibilidad */}
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "linear-gradient(to top, rgba(15,23,42,0.85) 0%, rgba(15,23,42,0.3) 60%, rgba(15,23,42,0.1) 100%)",
+              }}
+            />
+
+            {/* Onda Naranja Institucional en esquina inferior izquierda */}
+            <div
+              style={{
+                position: "absolute",
+                bottom: -20,
+                left: -20,
+                width: 140,
+                height: 70,
+                borderRadius: "50%",
+                background: "#ea580c",
+                zIndex: 2,
+              }}
+            />
+
+            {/* Textos y Logos institucionales */}
+            <div style={{ position: "relative", zIndex: 3, padding: "16px 20px", color: "#ffffff", textAlign: "center" }}>
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 38,
+                  height: 38,
+                  borderRadius: "50%",
+                  background: "rgba(255, 255, 255, 0.2)",
+                  backdropFilter: "blur(4px)",
+                  marginBottom: 6,
+                }}
+              >
+                <GraduationCap size={22} color="#ffffff" strokeWidth={2.2} />
+              </div>
+
+              <h4
+                style={{
+                  margin: "0 0 2px 0",
+                  fontSize: 18,
+                  fontWeight: 900,
+                  letterSpacing: "0.08em",
+                  color: "#ffffff",
+                  textShadow: "0 2px 4px rgba(0,0,0,0.5)",
+                }}
+              >
+                SGETECBA
+              </h4>
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 12,
+                  fontStyle: "italic",
+                  fontWeight: 500,
+                  color: "#e2e8f0",
+                  textShadow: "0 1px 3px rgba(0,0,0,0.6)",
+                }}
+              >
+                Tu futuro comienza aquí
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

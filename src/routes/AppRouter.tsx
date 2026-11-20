@@ -21,6 +21,7 @@ import { EstudianteLayout } from "../layouts/EstudianteLayout";
 import { MKTLayout } from "../layouts/MKTLayout";
 import { SecretariaLayout } from "../layouts/SecretariaLayout";
 import { PortalEstudiantePage } from "../pages/estudiante/PortalEstudiante";
+import { MiPerfilPage } from "../pages/estudiante/MiPerfil";
 import { AsignaturasPage } from "../pages/Asignaturas";
 import { AsistenciasPage } from "../pages/Asistencias";
 import { CarrerasPage } from "../pages/Carreras";
@@ -121,6 +122,7 @@ export function AppRouter() {
         <Route element={<EstudianteLayout />}>
           <Route element={<RolGuard allowed={[ROLE_ESTUDIANTE, ROLE_ADMIN]} />}>
             <Route path="/estudiantes" element={<PortalEstudiantePage />} />
+            <Route path="/estudiantes/perfil" element={<MiPerfilPage />} />
           </Route>
         </Route>
 

@@ -54,7 +54,7 @@ const TOKEN_KEY = "sge_tecba_token";
 const USER_KEY  = "sge_tecba_user";
 const REALTIME_URL = import.meta.env.VITE_REALTIME_URL ?? `${API_URL.replace(/\/api\/v1$/, "")}/api/v1/realtime/stream`;
 
-export const api = axios.create({ baseURL: API_URL, timeout: 15000 });
+export const api = axios.create({ baseURL: API_URL, timeout: 30000 });
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY);
@@ -2742,5 +2742,122 @@ export interface PerfilEstudiante {
 
 export async function fetchMiPerfilEstudiante(): Promise<PerfilEstudiante> {
   const { data } = await api.get<PerfilEstudiante>("/estudiantes/mi-perfil");
+  return data;
+}
+
+export interface EstudianteDashboardData {
+  estudiante: {
+    id: number;
+    nombre_completo: string;
+    nombres: string;
+    primer_nombre: string;
+    codigo_estudiante: string;
+    carrera_nombre: string;
+    periodo_nombre: string;
+    gestion: string;
+    numero_matricula?: string | null;
+  };
+  metricas: {
+    materias_inscritas: number;
+    materias_trend: string;
+    promedio_general: number;
+    promedio_trend: string;
+    asistencia_general: number;
+    asistencia_trend: string;
+    saldo_pendiente: number;
+    saldo_formateado: string;
+    alerta_saldo: boolean;
+  };
+  rendimiento: {
+    promedio_actual: number;
+    meta: number;
+    calificacion_texto: string;
+    historico: { periodo: string; promedio: number }[];
+  };
+  proximas_clases: {
+    hora: string;
+    asignatura: string;
+    aula: string;
+  }[];
+  ultimas_calificaciones: {
+    materia: string;
+    evaluacion: string;
+    nota: number;
+    estado: string;
+  }[];
+  notificaciones: {
+    id: number;
+    titulo: string;
+    descripcion: string;
+    fecha: string;
+    color: string;
+  }[];
+}
+
+export async function fetchEstudianteDashboard(): Promise<EstudianteDashboardData> {
+  const { data } = await api.get<EstudianteDashboardData>("/estudiantes/dashboard");
+  return data;
+}
+
+export interface EstudiantePerfilDetalle {
+  id: number;
+  cedula_identidad: string;
+  emision_ci?: string | null;
+  extension_ci?: string | null;
+  ci_completo: string;
+  nombres: string;
+  apellido_paterno?: string | null;
+  apellido_materno?: string | null;
+  nombre_completo: string;
+  fecha_nacimiento?: string | null;
+  fecha_nacimiento_fmt?: string | null;
+  phone?: string | null;
+  correo?: string | null;
+  correo_institucional?: string | null;
+  direccion?: string | null;
+  codigo_estudiante: string;
+  fecha_registro_fmt?: string | null;
+  observacion_texto?: string | null;
+  genero: string;
+  estado_estudiante_nombre?: string | null;
+  carrera_id?: number | null;
+  carrera_nombre?: string | null;
+  facultad_id?: number | null;
+  facultad_nombre?: string | null;
+  modalidad_academica_nombre?: string | null;
+  turno_nombre?: string | null;
+  grupo_nombre?: string | null;
+  matricula_id?: number | null;
+  numero_matricula?: string | null;
+  fecha_matricula_fmt?: string | null;
+  periodo_nombre?: string | null;
+  gestion?: string | number | null;
+  saldo_pendiente_num: number;
+  saldo_formateado: string;
+  estado_cuenta: string;
+  estado_beca: string;
+  foto_url?: string | null;
+}
+
+export async function fetchMiPerfilDetallado(): Promise<EstudiantePerfilDetalle> {
+  const { data } = await api.get<EstudiantePerfilDetalle>("/estudiantes/mi-perfil");
+  return data;
+}
+
+export async function updateMiPerfil(payload: {
+  phone?: string;
+  correo?: string;
+  direccion?: string;
+}): Promise<{ ok: boolean; message: string }> {
+  const { data } = await api.patch<{ ok: boolean; message: string }>("/estudiantes/mi-perfil", payload);
+  return data;
+}
+
+export async function uploadFotoPerfilEstudiante(file: File): Promise<{ ok: boolean; url: string; message: string }> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const { data } = await api.post<{ ok: boolean; url: string; message: string }>("/estudiantes/mi-perfil/foto", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
   return data;
 }
