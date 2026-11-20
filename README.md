@@ -21,13 +21,13 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 
 | Portal | Estado Global | Funcionalidades Requeridas | Implementadas 🟩 | Parciales 🟨 | Pendientes 🟥 | % Avance Real |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1. Portal del Estudiante** | 🟨 En Desarrollo | 7 | 1 | 3 | 3 | **35.7%** |
+| **1. Portal del Estudiante** | 🟩 Avanzado | 7 | 3 | 4 | 0 | **71.4%** |
 | **2. Portal del Docente** | 🟨 Parcial | 9 | 2 | 3 | 4 | **38.9%** |
 | **3. Portal Asistente Académico** | 🟩 Avanzado | 17 | 10 | 4 | 3 | **71%** |
 | **4. Portal Marketing** | 🟩 Completo | 4 | 4 | 0 | 0 | **100%** |
 | **5. Portal Administrador** | 🟩 Avanzado | 8 | 5 | 2 | 1 | **75%** |
 | **6. Portal Contabilidad / Cajera** | 🟩 Avanzado | 10 | 8 | 2 | 0 | **90%** |
-| **TOTAL SISTEMA CONSOLIDADO** | **🟨 En Producción / Ajustes** | **55** | **30** | **14** | **11** | **67.3%** |
+| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **32** | **15** | **8** | **71.8%** |
 
 ---
 
@@ -43,17 +43,17 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 
 ### 3.1. Portal del Estudiante
 
-> **Diagnóstico General:** El sistema ya cuenta con el rol oficial `ROLE_ESTUDIANTE`, autenticación directa por carnet/código (`auth_service.py`), layout exclusivo (`EstudianteLayout.tsx`) y vista principal con la ficha de datos académicos (`PortalEstudiante.tsx` conectado a `GET /estudiantes/mi-perfil`). Los submódulos de Kardex, notas, asistencias y horarios se encuentran actualmente maquetados en desarrollo para vincularlos a los datos del alumno.
+> **Diagnóstico General:** El Portal del Estudiante ha alcanzado un alto nivel de madurez operativa tras la incorporación del módulo **Mi Perfil** (`MiPerfil.tsx`) y el rediseño integral del **Dashboard Estudiantil** (`PortalEstudiante.tsx`), ambos conectados a endpoints reales de backend (`/estudiantes/dashboard` y `/estudiantes/mi-perfil`). El alumno cuenta con visualización de datos personales con edición en vivo (teléfono, correo, dirección), carga de fotografía de perfil, tarjetas de métricas en tiempo real (materias, promedio, % asistencia, saldo pendiente), panel de rendimiento académico, visor de próximas clases, últimas calificaciones y bandeja de notificaciones institucionales.
 
 | N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
 | :---: | :--- | :---: | :--- | :--- |
-| 1.1 | Visualización de su Kardex (información del estudiante) | 🟩 [✓] | `PortalEstudiante.tsx`, `EstudianteLayout.tsx`, `estudiantes.py` (`/mi-perfil`) | **Completo:** Despliega la ficha oficial del estudiante con nombre completo, CI con emisión, código de estudiante, correo institucional, carrera asignada, período vigente y matrícula activa. |
-| 1.2 | Visualización de calificaciones parciales y finales | 🟨 [~] | `PortalEstudiante.tsx` *(módulo maquetado)* | **En desarrollo:** Tarjeta maquetada en el portal del alumno. Falta vincular con la tabla `sgetecba.calificaciones` para desplegar las notas asentadas por docentes. |
-| 1.3 | Visualización de rendimiento académico según notas de docentes | 🟥 [✗] | *Inexistente* | No existe cálculo de gráficos de rendimiento personal ponderado para el alumno. |
-| 1.4 | Visualización del horario semanal de clases | 🟨 [~] | `PortalEstudiante.tsx` *(módulo maquetado)* | **En desarrollo:** Tarjeta maquetada en el portal del alumno. El backend posee `GET /matriculaciones/estudiantes/{id}/horario` que debe conectarse a esta vista. |
-| 1.5 | Registro y consulta de asistencias acumuladas por materia | 🟨 [~] | `PortalEstudiante.tsx` *(módulo maquetado)* | **En desarrollo:** Tarjeta maquetada en el portal del alumno para consulta de porcentaje de asistencias por materia. |
-| 1.6 | Consulta del estado de cuenta financiero y cronograma de vencimientos | 🟥 [✗] | `cajera.py` *(solo administrativo)* | Los planes de pago y cuotas existen en el módulo de Cajera, pero no hay interfaz para que el estudiante revise sus pagos o próximos vencimientos. |
-| 1.7 | Notificaciones y avisos sobre cambios de horario, vencimientos y avisos | 🟥 [✗] | *Inexistente* | No existe sistema de notificaciones por correo, SMS, push ni bandeja de avisos para estudiantes. |
+| 1.1 | Visualización de su Kardex e información del estudiante | 🟩 [✓] | `MiPerfil.tsx`, `PortalEstudiante.tsx`, `estudiantes.py` (`/mi-perfil`) | **Completo:** Módulo dedicado `/estudiantes/perfil` con ficha completa: datos personales con edición en vivo, información académica (facultad, carrera, turno, grupo, matrícula), subida de foto de perfil y ficha financiera. |
+| 1.2 | Visualización de calificaciones parciales y finales | 🟨 [~] | `PortalEstudiante.tsx`, `estudiantes.py` (`/dashboard`) | **Avanzado:** Sección *"Últimas Calificaciones"* conectada en el dashboard principal mostrando materia, tipo de evaluación, nota y estado. |
+| 1.3 | Visualización de rendimiento académico según notas de docentes | 🟩 [✓] | `PortalEstudiante.tsx`, `estudiantes.py` (`/dashboard`) | **Completo:** Sección *"Mi Rendimiento Académico"* en dashboard con indicador de promedio actual, meta institucional, escala cualitativa y tendencia histórica. |
+| 1.4 | Visualización del horario semanal de clases | 🟨 [~] | `PortalEstudiante.tsx`, `estudiantes.py` (`/dashboard`) | **Avanzado:** Sección *"Próximas Clases"* que lista horario, asignatura y aula asignada para el día. |
+| 1.5 | Registro y consulta de asistencias acumuladas por materia | 🟨 [~] | `PortalEstudiante.tsx`, `estudiantes.py` (`/dashboard`) | **Avanzado:** Tarjeta KPI destacada de *Asistencia General* (%) con cálculo en vivo y tendencia porcentual en el dashboard. |
+| 1.6 | Consulta del estado de cuenta financiero y cronograma de vencimientos | 🟨 [~] | `PortalEstudiante.tsx`, `MiPerfil.tsx`, `cajera.py` | **Avanzado:** Tarjeta KPI de *Saldo Pendiente* con alerta visual de cuotas y bloque de información de cuenta/beca en el perfil del estudiante. |
+| 1.7 | Notificaciones y avisos sobre cambios de horario, vencimientos y avisos | 🟩 [✓] | `PortalEstudiante.tsx`, `EstudianteLayout.tsx` | **Completo:** Panel de *"Notificaciones Recientes"* con tarjetas temáticas de avisos y campana en el header superior con indicador dinámico de avisos no leídos. |
 
 ---
 
@@ -292,6 +292,40 @@ En esta sección se documentan de forma cronológica y técnica todos los avance
     - **Exportación a Excel / CSV:** Descarga con codificación UTF-8 con BOM de la nómina completa con todos los campos filtrados.
     - **Exportación Formal a PDF Membretado:** Genera automáticamente un reporte ejecutivo en orientación horizontal (*Landscape*) con membrete de TECBA, fecha y hora de emisión, lista de filtros activos aplicados, indicadores KPI de resumen, tabla completa con numeración y totales consolidados al pie, listo para imprimir o guardar como PDF.
 - **Archivos impactados:** `backend/app/api/v1/routes/cajera.py`, `backend/app/api/v1/routes/carreras.py`, `frontend/src/api/client.ts`, `frontend/src/pages/cajera/ReporteMorosidadPage.tsx`.
+
+---
+
+#### 3. Evolución del Portal del Estudiante y Nuevo Módulo "Mi Perfil" (Commit 0aed40a)
+- **Objetivo:** Transformar el portal de autoservicio estudiantil en una experiencia completa para el alumno, permitiéndole gestionar sus datos personales, visualizar su rendimiento académico, próximas clases, calificaciones y notificaciones institucionales.
+- **Cambios realizados:**
+  - **Nuevo Módulo "Mi Perfil" (`MiPerfil.tsx` - 1,149 líneas):**
+    - Nueva ruta `/estudiantes/perfil` integrada en `AppRouter.tsx`.
+    - **Header del Alumno:** Avatar personal con selector y subida de fotografía de perfil conectada a `POST /api/v1/estudiantes/mi-perfil/foto`, nombre completo, código de estudiante, estado académico y condición de beca.
+    - **Ficha de Datos Personales con Edición en Vivo:** Permite al estudiante actualizar en tiempo real su número telefónico/WhatsApp (`phone`), correo electrónico (`correo`) y dirección domiciliaria (`direccion`) mediante `PATCH /api/v1/estudiantes/mi-perfil`.
+    - **Ficha de Información Académica:** Detalle institucional con facultad, carrera, modalidad de estudio, turno, grupo, número oficial de matrícula y fecha de registro.
+    - **Ficha Financiera:** Visualización clara de su saldo pendiente (formateado en Bs) y estado de cuenta.
+  - **Rediseño Integral del Dashboard del Alumno (`PortalEstudiante.tsx` - 1,256 líneas):**
+    - Conectado al endpoint en vivo `GET /api/v1/estudiantes/dashboard` mediante `fetchEstudianteDashboard()`.
+    - **Hero Institucional:** Banner de bienvenida con imágenes del campus TECBA, fecha actual y saludo personalizado.
+    - **Tarjetas KPI Académicas y Financieras:**
+      - Materias inscritas en el ciclo actual con indicador de tendencia.
+      - Promedio general acumulado con tendencia porcentual.
+      - Asistencia general (%) calculada en vivo con tendencia.
+      - Saldo pendiente formateado con alerta visual en caso de existir cuotas pendientes.
+    - **Mi Rendimiento Académico:** Gráfico / panel comparativo con promedio actual, meta institucional, escala cualitativa de notas e histórico de períodos pasados.
+    - **Próximas Clases:** Cronograma del día con horario, asignatura y aula asignada.
+    - **Últimas Calificaciones:** Lista de notas recientes con materia, tipo de evaluación (parcial/final), puntaje obtenido y estado (Aprobado/En curso).
+    - **Notificaciones Recientes:** Bandeja de avisos institucionales con badges temáticos de color, fecha y descripción.
+  - **Rediseño del Layout Estudiantil (`EstudianteLayout.tsx`):**
+    - Sidebar oscuro (`#0b1528`) con acento naranja TECBA (`#ea580c`).
+    - Navegación ampliada con accesos a: *Inicio*, *Mi perfil*, *Mi Kardex*, *Calificaciones*, *Mi rendimiento*, *Mi horario*, *Mis asistencias*, *Estado de cuenta* y *Notificaciones*.
+    - Header superior con breadcrumbs interactivos (`Inicio / Mi perfil`), badge de período vigente (`Semestral II-2026`), campana de avisos con contador dinámico y avatar con iniciales.
+  - **Autenticación y Manejo de Errores (`Login.tsx`):**
+    - Ahora captura `err?.response?.data?.detail` para mostrar mensajes específicos provenientes del servidor (ej. cuentas inactivas o problemas de conexión) en lugar de un error genérico.
+  - **Cliente API (`client.ts`):**
+    - Timeout de Axios elevado de 15s a 30s para conexiones lentas.
+    - Nuevos métodos e interfaces: `fetchEstudianteDashboard()`, `fetchMiPerfilDetallado()`, `updateMiPerfil()`, `uploadFotoPerfilEstudiante()`.
+- **Archivos impactados:** `frontend/src/pages/estudiante/MiPerfil.tsx`, `frontend/src/pages/estudiante/PortalEstudiante.tsx`, `frontend/src/layouts/EstudianteLayout.tsx`, `frontend/src/api/client.ts`, `frontend/src/routes/AppRouter.tsx`, `frontend/src/pages/Login.tsx`, `frontend/src/img/`.
 
 ---
 
