@@ -135,7 +135,7 @@ export function LoginPage() {
 
           <form onSubmit={handleSubmit} className="login-form" noValidate>
             <div className="login-field-group">
-              <label htmlFor="username" className="login-label">Usuario</label>
+              <label htmlFor="username" className="login-label">Usuario o Correo</label>
               <div className="login-input-wrapper">
                 <User size={17} className="login-field-icon" />
                 <input
@@ -145,7 +145,7 @@ export function LoginPage() {
                     setUsername(e.target.value);
                     clearError();
                   }}
-                  placeholder="Nombre de usuario"
+                  placeholder="Usuario o correo institucional"
                   autoComplete="username"
                   required
                   className={`login-input login-input-with-icon${username ? " filled" : ""}${
@@ -156,7 +156,7 @@ export function LoginPage() {
             </div>
 
             <div className="login-field-group">
-              <label htmlFor="password" className="login-label">Contraseña</label>
+              <label htmlFor="password" className="login-label">Contraseña o CI</label>
               <div className="login-input-wrapper">
                 <Lock size={17} className="login-field-icon" />
                 <input
@@ -168,7 +168,7 @@ export function LoginPage() {
                     setPassword(e.target.value);
                     clearError();
                   }}
-                  placeholder="••••••••"
+                  placeholder="Contraseña o Cédula de Identidad"
                   autoComplete="current-password"
                   required
                   className={`login-input login-input-with-icon login-input-password${

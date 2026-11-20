@@ -9,6 +9,7 @@ import {
   ROLE_DIRECCION,
   ROLE_DOCENTE,
   ROLE_MKT,
+  ROLE_ESTUDIANTE,
   userHasAnyRole,
 } from "../auth/roles";
 import { useAuth } from "../hooks/AuthProvider";
@@ -16,8 +17,10 @@ import { AdminLayout } from "../layouts/AdminLayout";
 import { CajeraLayout } from "../layouts/CajeraLayout";
 import { DireccionLayout } from "../layouts/DireccionLayout";
 import { DocenteLayout } from "../layouts/DocenteLayout";
+import { EstudianteLayout } from "../layouts/EstudianteLayout";
 import { MKTLayout } from "../layouts/MKTLayout";
 import { SecretariaLayout } from "../layouts/SecretariaLayout";
+import { PortalEstudiantePage } from "../pages/estudiante/PortalEstudiante";
 import { AsignaturasPage } from "../pages/Asignaturas";
 import { AsistenciasPage } from "../pages/Asistencias";
 import { CarrerasPage } from "../pages/Carreras";
@@ -115,6 +118,12 @@ export function AppRouter() {
       </Route>
 
       <Route element={<ProtectedRoute />}>
+        <Route element={<EstudianteLayout />}>
+          <Route element={<RolGuard allowed={[ROLE_ESTUDIANTE, ROLE_ADMIN]} />}>
+            <Route path="/estudiantes" element={<PortalEstudiantePage />} />
+          </Route>
+        </Route>
+
         <Route element={<MKTLayout />}>
           <Route element={<RolGuard allowed={[ROLE_MKT, ROLE_ADMIN]} />}>
             <Route path="/mkt/dashboard" element={<DashboardMKTPage />} />

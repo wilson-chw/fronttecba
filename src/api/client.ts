@@ -2660,3 +2660,29 @@ export async function updatePeriodoClase(
 export async function deletePeriodoClase(id: number): Promise<void> {
   await api.delete(`/periodos-clase/${id}`);
 }
+
+export interface PerfilEstudiante {
+  id: number;
+  cedula_identidad: string;
+  emision_ci?: string | null;
+  nombres: string;
+  apellido_paterno?: string | null;
+  apellido_materno?: string | null;
+  nombre_completo: string;
+  correo_institucional?: string | null;
+  correo?: string | null;
+  codigo_estudiante?: string | null;
+  phone?: string | null;
+  activo: boolean;
+  matricula_id?: number | null;
+  numero_matricula?: string | null;
+  carrera_id?: number | null;
+  carrera_nombre?: string | null;
+  periodo_id?: number | null;
+  periodo_nombre?: string | null;
+}
+
+export async function fetchMiPerfilEstudiante(): Promise<PerfilEstudiante> {
+  const { data } = await api.get<PerfilEstudiante>("/estudiantes/mi-perfil");
+  return data;
+}
