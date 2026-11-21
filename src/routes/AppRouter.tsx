@@ -63,6 +63,7 @@ import { PagosPlanCajeraPage } from "../pages/cajera/PagosPlanCajeraPage";
 import { PagoPlanDetalleCajeraPage } from "../pages/cajera/PagoPlanDetalleCajeraPage";
 import { HistorialPagosPlanCajeraPage } from "../pages/cajera/HistorialPagosPlanCajeraPage";
 import { ReporteMorosidadPage } from "../pages/cajera/ReporteMorosidadPage";
+import { TurnosCajaPage } from "../pages/cajera/TurnosCajaPage";
 import { ReporteAbandonoPage } from "../pages/ReporteAbandono";
 
 function ProtectedRoute() {
@@ -169,6 +170,7 @@ export function AppRouter() {
           {/* Rutas habilitadas para el operador de CAJAS: Cobros, Búsqueda de plan, Detalle de cuotas y comprobantes */}
           <Route element={<RolGuard allowed={[ROLE_ADMIN_CAJERA, ROLE_ADMIN, ROLE_CAJAS]} />}>
             <Route path="/cajera/cobros"          element={<CobrosCajeraPage />} />
+            <Route path="/cajera/turnos"          element={<TurnosCajaPage />} />
             <Route path="/cajera/pagos-plan"      element={<PagosPlanCajeraPage />} />
             <Route path="/cajera/pagos-plan/:planId" element={<PagoPlanDetalleCajeraPage />} />
             <Route path="/cajera/pagos-plan/:planId/historial" element={<HistorialPagosPlanCajeraPage />} />

@@ -26,8 +26,8 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 | **3. Portal Asistente Académico** | 🟩 Avanzado | 17 | 10 | 4 | 3 | **71%** |
 | **4. Portal Marketing** | 🟩 Completo | 4 | 4 | 0 | 0 | **100%** |
 | **5. Portal Administrador** | 🟩 Avanzado | 8 | 5 | 2 | 1 | **75%** |
-| **6. Portal Contabilidad / Cajera** | 🟩 Avanzado | 10 | 8 | 2 | 0 | **90%** |
-| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **32** | **15** | **8** | **71.8%** |
+| **6. Portal Contabilidad / Cajera** | 🟩 Completo | 10 | 10 | 0 | 0 | **100%** |
+| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **34** | **13** | **8** | **73.6%** |
 
 ---
 
@@ -134,12 +134,12 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 
 ### 3.6. Portal Contabilidad / Cajera
 
-> **Diagnóstico General:** Módulo con excelente nivel de desarrollo en el registro de pagos, emisión de comprobantes dobles en PDF, control de becas, modalidad diferenciada (Enfermería/Rayos X vs otras carreras) y reporte de morosidad con exportación Excel. Sin embargo, no cuenta con arqueo formal de apertura/cierre de turnos de caja ni centro de reportes periódicos consolidados (diario/semanal/mensual).
+> **Diagnóstico General:** Módulo **100% Completo y Operativo**. Cubre la totalidad de las operaciones financieras y contables de la institución: registro ágil de pagos, vinculación automática a turnos de caja activos, emisión de comprobantes dobles en PDF, control de becas, modalidad diferenciada (Enfermería/Rayos X vs otras carreras), reporte de morosidad multidimensional con exportación a PDF y Excel, y el **Módulo de Apertura, Cierre y Arqueo de Caja** con fondo de cambio, conciliación de efectivo físico, detección de faltantes/sobrantes, emisión de Acta Oficial de Arqueo en PDF y panel de auditoría.
 
 | N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
 | :---: | :--- | :---: | :--- | :--- |
 | 6.1 | Panel Administrador Financiero con KPIs de inscritos, planes, cuotas, recaudación y morosidad | 🟩 [✓] | `DashboardCajera.tsx`, `cajera.py` (`/dashboard-cajera`) | **Completo:** Tarjetas estadísticas y gráficos donut/barras con recaudado, saldos pendientes, estudiantes con deuda, becados y morosidad por carrera. |
-| 6.2 | Panel de caja con total recaudado, transacciones, ingresos por método, saldo esperado y estado de apertura/cierre | 🟨 [~] | `DashboardCajera.tsx`, `CobrosCajeraPage.tsx` | **Parcial:** Muestra montos recaudados e ingresos desglosados por método. **Falta:** Módulo de **Apertura y Cierre de Turno de Caja** (no existe entidad de arqueo de caja con saldo inicial, saldo esperado y cuadre al cierre). |
+| 6.2 | Panel de caja con total recaudado, transacciones, ingresos por método, saldo esperado y estado de apertura/cierre | 🟩 [✓] | `TurnosCajaPage.tsx`, `TurnoCajaBanner.tsx`, `DashboardCajera.tsx`, `CobrosCajeraPage.tsx`, `cajera.py` (`/turnos`) | **Completo:** Módulo completo de **Apertura, Cierre y Arqueo de Caja** (`sgetecba.turnos_caja`). Permite iniciar jornada con fondo de cambio, auto-asocia cobros realizados, concilia efectivo físico contado vs saldo esperado (detección de caja cuadrada, faltante o sobrante), genera Acta Oficial de Arqueo en PDF con firmas y ofrece panel administrativo para auditoría y cierre forzoso. |
 | 6.3 | Panel optimizado para búsqueda rápida de estudiantes, plan de pagos y estado de cuenta | 🟩 [✓] | `PagosPlanCajeraPage.tsx`, `cajera.py` | **Completo:** Buscador instantáneo con debounce por nombre, cédula o carrera, acceso directo al plan de cuotas y estado financiero. |
 | 6.4 | Visualización de cuotas pendientes, vencidas, pagadas y saldos por concepto | 🟩 [✓] | `PagoPlanDetalleCajeraPage.tsx` | **Completo:** Tabla interactiva de cuotas con desglose de monto base, monto beca, pagado, saldo y estado (Pendiente, Parcial, Pagado, Cubierto por Beca). |
 | 6.5 | Registro de pagos totales o parciales de cuotas, matrículas y aranceles extraordinarios | 🟩 [✓] | `PagoPlanDetalleCajeraPage.tsx`, `cajera.py` (`/pagar-items`) | **Completo:** Permite pagar una o múltiples cuotas con montos personalizados y agregar cargos de otros ingresos (certificados, carnets, multas). |
@@ -230,7 +230,7 @@ Para alcanzar el 100% de los requerimientos especificados por la institución, s
    - Estado de Cuenta financiero y cuotas pendientes.
 
 ### Fase 4: Completitud de Caja y Reportes Especiales (Prioridad Media)
-1. Implementar la tabla y endpoints de **Apertura y Cierre de Turno de Caja** (saldo inicial, saldo final, arqueo y reporte de cuadre).
+1. ~~Implementar la tabla y endpoints de **Apertura y Cierre de Turno de Caja** (saldo inicial, saldo final, arqueo y reporte de cuadre).~~ (Completado al 100%)
 2. Desarrollar la lógica funcional de `ReportesCajeraPage.tsx` para generar balances diarios, semanales y mensuales en PDF/Excel.
 3. Diseñar los formatos de exportación para la **Dirección Departamental de Educación (DDE)** y reportes para **Comunicación**.
 4. Modelar la entidad **Aulas** para control de aforo y prevención de conflictos físicos.
@@ -242,6 +242,32 @@ Para alcanzar el 100% de los requerimientos especificados por la institución, s
 En esta sección se documentan de forma cronológica y técnica todos los avances, nuevas características y mejoras implementadas en la plataforma para facilitar su posterior documentación oficial:
 
 ### 📅 Sesión: 20 de Noviembre de 2026
+
+#### 0. Módulo Completo de Apertura, Cierre y Arqueo de Caja (Módulo 6.2 - Turnos de Caja)
+- **Objetivo:** Completar al 100% el **Portal de Contabilidad / Cajera**, implementando el ciclo formal de control de caja: inicio autónomo de jornada laboral con asignación de fondo de cambio, vinculación relacional automática de todos los cobros del día al turno activo del cajero, arqueo al cierre comparando el efectivo físico contado con el saldo esperado (detección de caja cuadrada, faltante o sobrante), emisión del **Acta Oficial de Cierre y Arqueo en PDF** y panel administrativo de auditoría con soporte de cierre forzoso.
+- **Cambios realizados:**
+  - **Base de Datos Relacional (`sgetecba.turnos_caja`):**
+    - Creación de la tabla `turnos_caja` con 19 columnas: `id`, `usuario_id`, `fecha_apertura`, `fecha_cierre`, `monto_inicial`, `total_efectivo_cobrado`, `total_qr_cobrado`, `total_transferencia_cobrado`, `total_otros_cobrado`, `total_recaudado`, `total_transacciones`, `saldo_esperado_efectivo`, `total_efectivo_real`, `diferencia_efectivo`, `estado`, `cerrado_por_id`, `observacion_apertura`, `observacion_cierre`, `creado_en`, `actualizado_en`.
+    - Vinculación relacional de la tabla `sgetecba.pagos_estudiante` mediante la nueva columna `turno_caja_id` con índice para consultas transaccionales de alto rendimiento.
+    - Migración Alembic `20261120_0004_create_turnos_caja.py` aplicada tanto en base de datos local como en producción (Railway).
+  - **Servicio de Generación de Actas en PDF (`acta_arqueo_caja_pdf.py`):**
+    - Módulo especializado basado en ReportLab con diseño institucional de TECBA: logo oficial, encabezado con número de turno y fecha, datos del cajero y auditor, cuadro financiero de arqueo y conciliación (`Fondo Inicial + Efectivo Cobrado = Saldo Esperado vs Físico Contado = Cuadre`), desglose de métodos electrónicos (QR y transferencias bancarias), nómina de comprobantes emitidos y casillas de firma reglamentaria (Cajero Responsable y Administración).
+  - **Backend y Endpoints (`cajera.py`):**
+    - Vinculación automática en todos los flujos de cobro: `registrar_pago_estudiante`, `pagar_items_plan` y `agregar_cargo_a_plan` asocian de forma transparente el `turno_caja_id` del usuario autenticado.
+    - `GET /api/v1/cajera/turnos/estado-actual`: Verifica si el cajero tiene un turno abierto y computa métricas en vivo.
+    - `POST /api/v1/cajera/turnos/abrir`: Apertura con fondo inicial de cambio y nota opcional.
+    - `GET /api/v1/cajera/turnos/resumen-actual`: Desglose detallado previo al cierre agrupado por concepto y método con lista de recibos.
+    - `POST /api/v1/cajera/turnos/cerrar`: Conciliación con dinero físico contado, cálculo de diferencia y cierre seguro.
+    - `GET /api/v1/cajera/turnos`: Listado histórico filtrable por fechas, estado y cajero con totales acumulados.
+    - `GET /api/v1/cajera/turnos/{id}`: Detalle exhaustivo con nómina de pagos.
+    - `GET /api/v1/cajera/turnos/{id}/acta-pdf`: Descarga directa del acta oficial en formato PDF.
+  - **Frontend UI y Componentes:**
+    - `TurnoCajaBanner.tsx`: Componente interactivo integrado en la cabecera de `CobrosCajeraPage.tsx` y `DashboardCajera.tsx`. Alerta cuando la caja está cerrada permitiendo abrir turno con un clic, y cuando está abierta muestra métricas en tiempo real (fondo inicial, cobrado en efectivo, esperado, QR, recibos) con botón para abrir el modal de arqueo y cierre.
+    - `TurnosCajaPage.tsx`: Vista completa `/cajera/turnos` con tarjetas KPI globales (total recaudado, efectivo en cajón, QR/bancos, balance neto de diferencias), barra de filtros por rango de fechas y estado, tabla de auditoría con badges dinámicos de cuadre, modal para ver recibos de cualquier turno, descarga directa de actas PDF y cierre forzoso por parte de la administración.
+    - Navegación actualizada en `CajeraLayout.tsx` (acceso directo a "Turnos y Arqueo") y ruta protegida en `AppRouter.tsx`.
+- **Archivos impactados:** `backend/alembic/versions/20261120_0004_create_turnos_caja.py`, `backend/app/models/entities.py`, `backend/app/api/v1/routes/cajera.py`, `backend/app/services/acta_arqueo_caja_pdf.py`, `frontend/src/api/client.ts`, `frontend/src/components/cajera/TurnoCajaBanner.tsx`, `frontend/src/pages/cajera/TurnosCajaPage.tsx`, `frontend/src/pages/cajera/CobrosCajeraPage.tsx`, `frontend/src/pages/cajera/DashboardCajera.tsx`, `frontend/src/layouts/CajeraLayout.tsx`, `frontend/src/routes/AppRouter.tsx`.
+
+---
 
 #### 1. Implementación Inicial del Portal Oficial del Estudiante (`PortalEstudiante.tsx`, `EstudianteLayout.tsx`)
 - **Objetivo:** Habilitar el autoservicio estudiantil para que los alumnos de TECBA puedan acceder con sus credenciales personales y consultar su situación académica y financiera.

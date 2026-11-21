@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Receipt, Search, Trash2, WalletCards, X } from "lucide-react";
 
 import { PageHeader } from "../../components/PageHeader";
+import { TurnoCajaBanner } from "../../components/cajera/TurnoCajaBanner";
 import { Toast } from "../../components/Toast";
 import { useToast } from "../../hooks/useToast";
 import { useRealtimeRefresh } from "../../realtime/useRealtimeRefresh";
@@ -139,6 +140,8 @@ export function CobrosCajeraPage() {
         title="Cobros y anticipos"
         description="Registrá garantías o anticipos de estudiantes preinscritos antes de que el administrador les asigne materias."
       />
+
+      <TurnoCajaBanner onShiftChanged={() => void load()} />
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="relative">

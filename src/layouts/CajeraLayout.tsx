@@ -9,6 +9,7 @@ import {
   FilePlus2,
   Search,
   AlertTriangle,
+  Calculator,
 } from "lucide-react";
 import { useAuth } from "../hooks/AuthProvider";
 import { getUserRoleCode, ROLE_CAJAS } from "../auth/roles";
@@ -20,6 +21,7 @@ const navItems = [
   { label: "Dashboard",           path: "/cajera/dashboard",       icon: LayoutDashboard },
   { label: "Generar plan de pago", path: "/cajera/inscripciones",  icon: FilePlus2       },
   { label: "Cobros y anticipos",  path: "/cajera/cobros",          icon: Receipt         },
+  { label: "Turnos y Arqueo",     path: "/cajera/turnos",          icon: Calculator      },
   { label: "Búsqueda de plan",    path: "/cajera/pagos-plan",      icon: Search          },
   { label: "Reporte Morosidad",   path: "/cajera/morosidad",       icon: AlertTriangle   },
   { label: "Modalidad de cobro",  path: "/cajera/modalidad-cobro", icon: CreditCard      },
@@ -38,10 +40,10 @@ export function CajeraLayout() {
   const roleCode = getUserRoleCode(user);
   const esCajasOperativo = roleCode === ROLE_CAJAS;
 
-  // El rol CAJAS solo tendrá acceso a "Cobros y anticipos" y "Búsqueda de plan"
+  // El rol CAJAS tendrá acceso a "Cobros y anticipos", "Turnos y Arqueo" y "Búsqueda de plan"
   const visibleNavItems = navItems.filter((item) => {
     if (esCajasOperativo) {
-      return item.path === "/cajera/cobros" || item.path === "/cajera/pagos-plan";
+      return item.path === "/cajera/cobros" || item.path === "/cajera/turnos" || item.path === "/cajera/pagos-plan";
     }
     return true;
   });

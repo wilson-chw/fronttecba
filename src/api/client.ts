@@ -2861,3 +2861,168 @@ export async function uploadFotoPerfilEstudiante(file: File): Promise<{ ok: bool
   });
   return data;
 }
+
+// ── Turnos de Caja y Arqueo ──────────────────────────────────────────
+export interface TurnoCajaActual {
+  id: number;
+  usuario_id: number;
+  cajero_nombre: string;
+  cajero_usuario: string;
+  fecha_apertura: string;
+  monto_inicial: number;
+  total_efectivo: number;
+  total_qr: number;
+  total_transferencia: number;
+  total_otros: number;
+  total_recaudado: number;
+  cantidad_transacciones: number;
+  saldo_esperado_efectivo: number;
+  estado: string;
+  observacion_apertura?: string | null;
+}
+
+export interface EstadoActualTurnoResponse {
+  tiene_turno_abierto: boolean;
+  turno: TurnoCajaActual | null;
+}
+
+export interface AbrirTurnoCajaPayload {
+  monto_inicial?: number;
+  observacion?: string;
+}
+
+export interface ReciboTurnoItem {
+  id?: number;
+  numero_recibo: string;
+  grupo_comprobante?: string;
+  concepto: string;
+  descripcion?: string;
+  monto: number;
+  metodo_pago: string;
+  fecha_pago?: string;
+  hora?: string;
+  estudiante_nombre: string;
+  estudiante_ci?: string;
+}
+
+export interface ResumenActualTurnoResponse {
+  turno_id: number;
+  usuario_id: number;
+  cajero_nombre: string;
+  cajero_usuario: string;
+  fecha_apertura: string;
+  monto_inicial: number;
+  total_efectivo: number;
+  total_qr: number;
+  total_transferencia: number;
+  total_otros: number;
+  total_recaudado: number;
+  saldo_esperado_efectivo: number;
+  cantidad_transacciones: number;
+  por_concepto: { concepto: string; monto: number }[];
+  recibos: ReciboTurnoItem[];
+}
+
+export interface CerrarTurnoCajaPayload {
+  total_efectivo_real: number;
+  observacion_cierre?: string;
+  turno_id?: number;
+}
+
+export interface CerrarTurnoCajaResponse {
+  ok: boolean;
+  mensaje: string;
+  turno_id: number;
+  monto_inicial: number;
+  total_efectivo_cobrado: number;
+  saldo_esperado_efectivo: number;
+  total_efectivo_real: number;
+  diferencia_efectivo: number;
+  cuadre: "CUADRADO" | "FALTANTE" | "SOBRANTE";
+  total_qr_cobrado: number;
+  total_transferencia_cobrado: number;
+  total_recaudado: number;
+  total_transacciones: number;
+}
+
+export interface TurnoCajaListItem {
+  id: number;
+  usuario_id: number;
+  cajero_nombre: string;
+  cajero_usuario: string;
+  fecha_apertura: string;
+  fecha_cierre?: string | null;
+  monto_inicial: number;
+  total_efectivo_cobrado: number;
+  total_qr_cobrado: number;
+  total_transferencia_cobrado: number;
+  total_otros_cobrado: number;
+  total_recaudado: number;
+  total_transacciones: number;
+  saldo_esperado_efectivo: number;
+  total_efectivo_real?: number | null;
+  diferencia_efectivo?: number | null;
+  estado: string;
+  cerrado_por_nombre?: string | null;
+  observacion_apertura?: string | null;
+  observacion_cierre?: string | null;
+}
+
+export interface TurnosCajaListResponse {
+  items: TurnoCajaListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  totales: {
+    suma_recaudado: number;
+    suma_efectivo: number;
+    suma_qr: number;
+    suma_transferencia: number;
+    suma_diferencias: number;
+    abiertos_count: number;
+    cerrados_count: number;
+  };
+}
+
+export async function fetchEstadoActualTurnoCaja(): Promise<EstadoActualTurnoResponse> {
+  const { data } = await api.get<EstadoActualTurnoResponse>("/cajera/turnos/estado-actual");
+  return data;
+}
+
+export async function abrirTurnoCaja(payload: AbrirTurnoCajaPayload): Promise<{ ok: boolean; mensaje: string; turno: any }> {
+  const { data } = await api.post("/cajera/turnos/abrir", payload);
+  return data;
+}
+
+export async function fetchResumenActualTurnoCaja(): Promise<ResumenActualTurnoResponse> {
+  const { data } = await api.get<ResumenActualTurnoResponse>("/cajera/turnos/resumen-actual");
+  return data;
+}
+
+export async function cerrarTurnoCaja(payload: CerrarTurnoCajaPayload): Promise<CerrarTurnoCajaResponse> {
+  const { data } = await api.post<CerrarTurnoCajaResponse>("/cajera/turnos/cerrar", payload);
+  return data;
+}
+
+export async function fetchTurnosCaja(params?: {
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  usuario_id?: number;
+  estado?: string;
+  page?: number;
+  page_size?: number;
+}): Promise<TurnosCajaListResponse> {
+  const { data } = await api.get<TurnosCajaListResponse>("/cajera/turnos", { params });
+  return data;
+}
+
+export async function fetchDetalleTurnoCaja(turnoId: number): Promise<TurnoCajaListItem & { recibos: ReciboTurnoItem[] }> {
+  const { data } = await api.get(`/cajera/turnos/${turnoId}`);
+  return data;
+}
+
+export async function descargarActaArqueoPdf(turnoId: number): Promise<Blob> {
+  const { data } = await api.get<Blob>(`/cajera/turnos/${turnoId}/acta-pdf`, { responseType: "blob" });
+  return data;
+}
+

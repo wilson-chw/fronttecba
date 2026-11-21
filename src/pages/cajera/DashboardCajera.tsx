@@ -26,6 +26,7 @@ import {
   type DashboardCajeraResumen,
 } from "../../api/client";
 import { PageHeader } from "../../components/PageHeader";
+import { TurnoCajaBanner } from "../../components/cajera/TurnoCajaBanner";
 import { StatCard } from "../../components/StatCard";
 import { useRealtimeRefresh } from "../../realtime/useRealtimeRefresh";
 
@@ -291,6 +292,8 @@ export function DashboardCajeraPage() {
         title="Panel de control de Caja"
         description="Estudiantes preinscriptos, inscriptos, becados, planes y saldos por carrera."
       />
+
+      <TurnoCajaBanner className="mb-6" />
 
       {error && (
         <div
