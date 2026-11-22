@@ -390,6 +390,7 @@ export interface Carrera {
   duracion: string | null;
   activo: boolean;
   modalidad_academica_id: number | null;
+  modalidad_nombre?: string | null;
   facultad_id: number | null;
   facultad_nombre: string | null;
 }

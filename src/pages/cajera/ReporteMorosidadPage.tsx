@@ -163,6 +163,53 @@ export function ReporteMorosidadPage() {
     return periodos.find((p) => p.id === periodoId) || null;
   }, [periodoId, periodos]);
 
+  // Carreras disponibles filtradas según el período o régimen seleccionado
+  const carrerasDisponibles = useMemo(() => {
+    // Si hay un período seleccionado (ej: Anual, Semestral)
+    if (periodoSeleccionado) {
+      const modId = periodoSeleccionado.modalidad_academica_id;
+      const modNombre = (periodoSeleccionado.modalidad_nombre || "").toLowerCase().trim();
+      const idsEnReporte = new Set(data?.por_carrera?.map((c) => c.carrera_id) || []);
+
+      const filtradas = carreras.filter((c) => {
+        // 1. Si la carrera ya tiene estudiantes registrados en el reporte de este período
+        if (idsEnReporte.has(c.id)) return true;
+        // 2. Si coincide el id de modalidad académica (1: Semestral, 3: Anual, etc.)
+        if (modId && c.modalidad_academica_id === modId) return true;
+        // 3. Si coincide por texto de modalidad
+        if (modNombre && c.modalidad_nombre && c.modalidad_nombre.toLowerCase().trim() === modNombre) return true;
+        return false;
+      });
+
+      return filtradas.length > 0 ? filtradas : carreras;
+    }
+
+    // Si no se eligió período pero sí se filtró por modalidad de régimen (ANUAL, SEMESTRAL, MODULAR)
+    if (modalidad) {
+      const modBuscada = modalidad.toLowerCase().trim();
+      const filtradas = carreras.filter((c) => {
+        if (!c.modalidad_nombre) return false;
+        return (
+          c.modalidad_nombre.toLowerCase().includes(modBuscada) ||
+          modBuscada.includes(c.modalidad_nombre.toLowerCase())
+        );
+      });
+      return filtradas.length > 0 ? filtradas : carreras;
+    }
+
+    return carreras;
+  }, [periodoSeleccionado, modalidad, carreras, data?.por_carrera]);
+
+  // Si cambia el período y la carrera previamente seleccionada ya no pertenece a dicho período, reiniciar carreraId
+  useEffect(() => {
+    if (carreraId && carrerasDisponibles.length > 0) {
+      const pertenece = carrerasDisponibles.some((c) => c.id === carreraId);
+      if (!pertenece) {
+        setCarreraId("");
+      }
+    }
+  }, [carrerasDisponibles, carreraId]);
+
   // Filtrado local por buscador
   const estudiantesFiltrados = useMemo(() => {
     if (!data?.estudiantes) return [];
@@ -485,21 +532,118 @@ export function ReporteMorosidadPage() {
             </div>
           </div>
 
-          {/* Selector Rápido de Período */}
-          <div className="flex items-center gap-2 self-start lg:self-center">
-            <label className="text-xs font-bold text-slate-600 shrink-0">Filtrar Período:</label>
-            <select
-              value={periodoId}
-              onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : "")}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow-sm focus:border-[#dc661f] focus:outline-none"
-            >
-              <option value="">Todos los Períodos (Consolidado)</option>
-              {periodos.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nombre} ({p.codigo}) {p.activo ? "• Vigente" : "• Cerrado"}
+          {/* Selectores Rápidos de Período y Carrera */}
+          <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-center">
+            {/* Filtro Rápido de Régimen (Todos, Anuales, Semestrales) */}
+            <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl text-[11px] font-bold border border-slate-200">
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriodoId("");
+                  setModalidad("");
+                }}
+                className={`px-2.5 py-1 rounded-lg transition-all ${
+                  !periodoId && !modalidad
+                    ? "bg-[#0f172a] text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+                }`}
+                title="Mostrar consolidado institucional de todos los períodos"
+              >
+                Todos
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const pAnual =
+                    periodos.find((p) => (p.modalidad_nombre || "").toLowerCase().includes("anual") && p.activo) ||
+                    periodos.find((p) => (p.modalidad_nombre || "").toLowerCase().includes("anual"));
+                  if (pAnual) {
+                    setPeriodoId(pAnual.id);
+                  } else {
+                    setModalidad("ANUAL");
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-lg transition-all ${
+                  (periodoSeleccionado?.modalidad_nombre || "").toLowerCase().includes("anual") || modalidad === "ANUAL"
+                    ? "bg-[#dc661f] text-white shadow-xs"
+                    : "text-slate-600 hover:text-[#dc661f] hover:bg-orange-50"
+                }`}
+                title="Filtrar por Régimen Anual y sus carreras"
+              >
+                Anuales
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const pSem =
+                    periodos.find((p) => (p.modalidad_nombre || "").toLowerCase().includes("semestral") && p.activo) ||
+                    periodos.find((p) => (p.modalidad_nombre || "").toLowerCase().includes("semestral"));
+                  if (pSem) {
+                    setPeriodoId(pSem.id);
+                  } else {
+                    setModalidad("SEMESTRAL");
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-lg transition-all ${
+                  (periodoSeleccionado?.modalidad_nombre || "").toLowerCase().includes("semestral") || modalidad === "SEMESTRAL"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-600 hover:text-blue-600 hover:bg-blue-50"
+                }`}
+                title="Filtrar por Régimen Semestral y sus carreras"
+              >
+                Semestrales
+              </button>
+            </div>
+
+            {/* Selector de Período */}
+            <div className="flex items-center gap-1.5">
+              <label className="text-xs font-bold text-slate-600 shrink-0">Período:</label>
+              <select
+                value={periodoId}
+                onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : "")}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow-sm focus:border-[#dc661f] focus:outline-none"
+              >
+                <option value="">Todos los Períodos (Consolidado)</option>
+                {periodos.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nombre} ({p.codigo}) {p.modalidad_nombre ? `[${p.modalidad_nombre}]` : ""} {p.activo ? "• Vigente" : "• Cerrado"}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Selector Rápido de Carrera del Período */}
+            <div className="flex items-center gap-1.5">
+              <label className="text-xs font-bold text-slate-600 shrink-0">Carrera:</label>
+              <select
+                value={carreraId}
+                onChange={(e) => setCarreraId(e.target.value ? Number(e.target.value) : "")}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-bold shadow-sm focus:border-[#dc661f] focus:outline-none ${
+                  carreraId ? "border-[#dc661f] bg-orange-50 text-[#dc661f]" : "border-slate-300 bg-white text-slate-800"
+                }`}
+              >
+                <option value="">
+                  {periodoSeleccionado
+                    ? `Todas (${carrerasDisponibles.length} de ${periodoSeleccionado.modalidad_nombre || "este período"})`
+                    : `Todas las Carreras (${carrerasDisponibles.length})`}
                 </option>
-              ))}
-            </select>
+                {carrerasDisponibles.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.codigo} — {c.nombre} {c.modalidad_nombre ? `[${c.modalidad_nombre}]` : ""}
+                  </option>
+                ))}
+              </select>
+              {carreraId && (
+                <button
+                  type="button"
+                  onClick={() => setCarreraId("")}
+                  className="rounded-lg p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                  title="Ver todas las carreras de este período"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -511,9 +655,20 @@ export function ReporteMorosidadPage() {
                 <GraduationCap className="h-3.5 w-3.5 text-[#dc661f]" />
                 Estudiantes por Carrera en {periodoSeleccionado?.nombre || "el sistema"}:
               </span>
-              <span className="text-[10px] text-slate-500">
-                {data.por_carrera.length} carrera(s) registradas
-              </span>
+              <div className="flex items-center gap-2">
+                {carreraId && (
+                  <button
+                    type="button"
+                    onClick={() => setCarreraId("")}
+                    className="text-[10px] font-bold text-rose-600 hover:text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md transition-colors"
+                  >
+                    Ver todas las carreras
+                  </button>
+                )}
+                <span className="text-[10px] text-slate-500">
+                  {data.por_carrera.length} carrera(s) registradas
+                </span>
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
               {data.por_carrera.map((c) => (
@@ -664,15 +819,28 @@ export function ReporteMorosidadPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               {/* Carrera */}
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Carrera</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-bold text-slate-600">Carrera</label>
+                  {periodoSeleccionado && (
+                    <span className="text-[10px] font-bold text-[#dc661f]">
+                      {carrerasDisponibles.length} de {periodoSeleccionado.modalidad_nombre || "período"}
+                    </span>
+                  )}
+                </div>
                 <select
                   value={carreraId}
                   onChange={(e) => setCarreraId(e.target.value ? Number(e.target.value) : "")}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-[#dc661f] focus:bg-white focus:outline-none"
                 >
-                  <option value="">Todas las Carreras</option>
-                  {carreras.map((c) => (
-                    <option key={c.id} value={c.id}>{c.nombre}</option>
+                  <option value="">
+                    {periodoSeleccionado
+                      ? `Todas las Carreras del Régimen (${carrerasDisponibles.length})`
+                      : `Todas las Carreras (${carrerasDisponibles.length})`}
+                  </option>
+                  {carrerasDisponibles.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.codigo} — {c.nombre} {c.modalidad_nombre ? `(${c.modalidad_nombre})` : ""}
+                    </option>
                   ))}
                 </select>
               </div>

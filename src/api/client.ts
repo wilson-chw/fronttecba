@@ -884,9 +884,18 @@ export async function limpiarTodasMatriculaciones(): Promise<{
 }
 
 // ── Asistencia manual (Secretaría) ──────────────────────────────────────────
-export async function fetchCarrerasLista(facultad_id?: number | null): Promise<Carrera[]> {
+export async function fetchCarrerasLista(
+  facultad_id?: number | null,
+  filtros?: { modalidad_academica_id?: number | null; periodo_id?: number | null }
+): Promise<Carrera[]> {
   const { data } = await api.get<PaginatedResponse<Carrera>>("/carreras", {
-    params: { page: 1, page_size: 100, ...(facultad_id ? { facultad_id } : {}) },
+    params: {
+      page: 1,
+      page_size: 100,
+      ...(facultad_id ? { facultad_id } : {}),
+      ...(filtros?.periodo_id ? { periodo_id: filtros.periodo_id } : {}),
+      ...(filtros?.modalidad_academica_id ? { modalidad_academica_id: filtros.modalidad_academica_id } : {}),
+    },
   });
   return data.items;
 }

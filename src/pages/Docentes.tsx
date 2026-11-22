@@ -598,6 +598,7 @@ function TabDocentes() {
                   <th className="py-3 pr-4 text-left text-xs font-black uppercase tracking-[0.12em] text-slate-400">Apellidos y Nombres</th>
                   <th className="py-3 pr-4 text-left text-xs font-black uppercase tracking-[0.12em] text-slate-400">C.I.</th>
                   <th className="py-3 pr-4 text-left text-xs font-black uppercase tracking-[0.12em] text-slate-400">Telefono</th>
+                  <th className="py-3 pr-4 text-left text-xs font-black uppercase tracking-[0.12em] text-slate-400">Correo</th>
                   <th className="py-3 pr-4 text-left text-xs font-black uppercase tracking-[0.12em] text-slate-400">Usuario</th>
                   <th className="py-3 pr-4 text-left text-xs font-black uppercase tracking-[0.12em] text-slate-400">Estado</th>
                   <th className="py-3 text-right text-xs font-black uppercase tracking-[0.12em] text-slate-400">Acciones</th>
@@ -613,6 +614,13 @@ function TabDocentes() {
                       {item.emision_ci ? ` ${item.emision_ci}` : ""}
                     </td>
                     <td className="py-3 pr-4 text-slate-600">{item.phone ?? "?"}</td>
+                    <td className="py-3 pr-4 text-xs text-slate-600">
+                      {item.correo ? (
+                        <span className="text-slate-700 font-medium">{item.correo}</span>
+                      ) : (
+                        <span className="text-slate-400 italic">Sin correo</span>
+                      )}
+                    </td>
                     <td className="py-3 pr-4">
                       {item.nombre_usuario
                         ? <span className="font-mono text-xs text-slate-700">{item.nombre_usuario}</span>
@@ -764,7 +772,10 @@ function TabDocentes() {
             <div className="flex items-start justify-between gap-4 mb-3">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Materias y Períodos del Docente</h2>
-                <p className="text-sm font-semibold text-orange-600">{materiasModal.apellidos} {materiasModal.nombres}</p>
+                <p className="text-sm font-semibold text-orange-600">
+                  {materiasModal.apellidos} {materiasModal.nombres}
+                  {materiasModal.correo ? <span className="text-xs font-normal text-slate-500 ml-2">({materiasModal.correo})</span> : null}
+                </p>
               </div>
               <button
                 type="button"
