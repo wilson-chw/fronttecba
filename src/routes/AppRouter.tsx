@@ -22,6 +22,7 @@ import { MKTLayout } from "../layouts/MKTLayout";
 import { SecretariaLayout } from "../layouts/SecretariaLayout";
 import { PortalEstudiantePage } from "../pages/estudiante/PortalEstudiante";
 import { MiPerfilPage } from "../pages/estudiante/MiPerfil";
+import { MiKardex as MiKardexPage } from "../pages/estudiante/MiKardex";
 import { AsignaturasPage } from "../pages/Asignaturas";
 import { AsistenciasPage } from "../pages/Asistencias";
 import { CarrerasPage } from "../pages/Carreras";
@@ -77,11 +78,6 @@ function GuestRoute() {
   return <Navigate to={getDefaultRouteForUser(user)} replace />;
 }
 
-function RootRedirect() {
-  const { user } = useAuth();
-  return <Navigate to={getDefaultRouteForUser(user)} replace />;
-}
-
 function RolGuard({ allowed }: { allowed: string[] }) {
   const { user } = useAuth();
   if (!user) return null;
@@ -113,7 +109,7 @@ function RolGuard({ allowed }: { allowed: string[] }) {
 export function AppRouter() {
   return (
     <Routes>
-      <Route path="/" element={<RootRedirect />} />
+      <Route path="/" element={<LoginPage />} />
 
       <Route element={<GuestRoute />}>
         <Route path="/login" element={<LoginPage />} />
@@ -124,6 +120,7 @@ export function AppRouter() {
           <Route element={<RolGuard allowed={[ROLE_ESTUDIANTE, ROLE_ADMIN]} />}>
             <Route path="/estudiantes" element={<PortalEstudiantePage />} />
             <Route path="/estudiantes/perfil" element={<MiPerfilPage />} />
+            <Route path="/estudiantes/kardex" element={<MiKardexPage />} />
           </Route>
         </Route>
 

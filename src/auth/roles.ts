@@ -49,6 +49,7 @@ export function getUserRoleCode(user: UserSummary | null | undefined): string | 
 
 export function getDefaultRouteForUser(user: UserSummary | null | undefined): string {
   const roleCode = getUserRoleCode(user);
+  if (!user || !roleCode) return "/login";
   if (roleCode === ROLE_ESTUDIANTE) return "/estudiantes";
   if (roleCode === ROLE_DOCENTE) return "/docente/dashboard";
   if (roleCode === ROLE_ASISTENTE_ACADEMICO) return "/secretaria/dashboard";
@@ -56,7 +57,8 @@ export function getDefaultRouteForUser(user: UserSummary | null | undefined): st
   if (roleCode === ROLE_DIRECCION) return "/direccion/dashboard";
   if (roleCode === ROLE_ADMIN_CAJERA) return "/cajera/dashboard";
   if (roleCode === ROLE_CAJAS) return "/cajera/cobros";
-  return "/dashboard";
+  if (roleCode === ROLE_ADMIN) return "/dashboard";
+  return "/login";
 }
 
 export function userHasAnyRole(user: UserSummary | null | undefined, allowedRoles: string[]): boolean {

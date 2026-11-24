@@ -54,73 +54,47 @@ export function PortalEstudiantePage() {
         }}
       >
         <Loader2 className="animate-spin" size={28} />
-        <span style={{ fontSize: 15, fontWeight: 600 }}>Cargando información académica...</span>
+        <span style={{ fontSize: 15, fontWeight: 600 }}>Cargando información académica desde la base de datos...</span>
       </div>
     );
   }
 
-  const estudiante = data?.estudiante || {
-    primer_nombre: "Juan",
-    nombre_completo: "Juan Pérez García",
-    codigo_estudiante: "EST-2026-001",
-    carrera_nombre: "Ingeniería de Sistemas",
-    periodo_nombre: "II Semestre",
-    gestion: "2026",
-  };
+  if (!data) {
+    return (
+      <div style={{ padding: "60px 28px", maxWidth: 600, margin: "0 auto", textAlign: "center" }}>
+        <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 18, padding: 36, boxShadow: "0 4px 12px rgba(0,0,0,0.04)" }}>
+          <AlertCircle size={44} color="#dc2626" style={{ margin: "0 auto 16px" }} />
+          <h3 style={{ fontSize: 18, fontWeight: 800, color: "#0f172a", margin: "0 0 8px" }}>
+            No se pudo cargar el panel del estudiante
+          </h3>
+          <p style={{ fontSize: 13.5, color: "#64748b", margin: "0 0 20px" }}>
+            No fue posible recuperar la información académica de la base de datos.
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            style={{
+              background: "#ea580c",
+              color: "#ffffff",
+              border: "none",
+              borderRadius: 10,
+              padding: "10px 24px",
+              fontWeight: 700,
+              fontSize: 13.5,
+              cursor: "pointer",
+            }}
+          >
+            Reintentar
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-  const metricas = data?.metricas || {
-    materias_inscritas: 6,
-    materias_trend: "0.0%",
-    promedio_general: 85.0,
-    promedio_trend: "2.5%",
-    asistencia_general: 92,
-    asistencia_trend: "1.0%",
-    saldo_pendiente: 320,
-    saldo_formateado: "Bs 320",
-    alerta_saldo: true,
-  };
-
-  const proximasClases = data?.proximas_clases?.length
-    ? data.proximas_clases
-    : [
-        { hora: "08:00 - 09:30", asignatura: "Programación II", aula: "Aula 102" },
-        { hora: "10:00 - 11:30", asignatura: "Base de Datos", aula: "Aula 201" },
-        { hora: "14:00 - 15:30", asignatura: "Redes de Computadoras", aula: "Aula 105" },
-      ];
-
-  const calificaciones = data?.ultimas_calificaciones?.length
-    ? data.ultimas_calificaciones
-    : [
-        { materia: "Programación II", evaluacion: "Final", nota: 85, estado: "Aprobado" },
-        { materia: "Base de Datos", evaluacion: "Final", nota: 90, estado: "Aprobado" },
-        { materia: "Matemáticas", evaluacion: "Final", nota: 78, estado: "Aprobado" },
-      ];
-
-  const notificaciones = data?.notificaciones?.length
-    ? data.notificaciones
-    : [
-        {
-          id: 1,
-          titulo: "Nueva calificación disponible",
-          descripcion: "Se ha publicado tu nota de Base de Datos.",
-          fecha: "18/11/2026",
-          color: "#ea580c",
-        },
-        {
-          id: 2,
-          titulo: "Recordatorio de pago",
-          descripcion: "Tu cuota vence el 25/11/2026.",
-          fecha: "17/11/2026",
-          color: "#2563eb",
-        },
-        {
-          id: 3,
-          titulo: "Cambio de horario",
-          descripcion: "Se actualizó el horario de Redes.",
-          fecha: "15/11/2026",
-          color: "#ea580c",
-        },
-      ];
+  const estudiante = data.estudiante;
+  const metricas = data.metricas;
+  const proximasClases = data.proximas_clases || [];
+  const calificaciones = data.ultimas_calificaciones || [];
+  const notificaciones = data.notificaciones || [];
 
   return (
     <div style={{ padding: "20px 28px 40px", maxWidth: 1420, margin: "0 auto" }}>
@@ -711,22 +685,30 @@ export function PortalEstudiantePage() {
                 </tr>
               </thead>
               <tbody>
-                {proximasClases.slice(0, 3).map((c, i) => (
-                  <tr key={i} style={{ borderBottom: i < 2 ? "1px solid #f8fafc" : "none" }}>
-                    <td style={{ padding: "12px 6px", color: "#475569", whiteSpace: "nowrap" }}>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                        <Clock size={13} color="#94a3b8" />
-                        <span>{c.hora}</span>
-                      </span>
-                    </td>
-                    <td style={{ padding: "12px 6px", fontWeight: 600, color: "#0f172a" }}>
-                      {c.asignatura}
-                    </td>
-                    <td style={{ padding: "12px 6px", color: "#64748b", whiteSpace: "nowrap" }}>
-                      {c.aula}
+                {proximasClases.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} style={{ padding: "20px 8px", textAlign: "center", color: "#64748b" }}>
+                      No tienes clases programadas para hoy.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  proximasClases.slice(0, 4).map((c, i) => (
+                    <tr key={i} style={{ borderBottom: i < proximasClases.length - 1 ? "1px solid #f8fafc" : "none" }}>
+                      <td style={{ padding: "12px 6px", color: "#475569", whiteSpace: "nowrap" }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          <Clock size={13} color="#94a3b8" />
+                          <span>{c.hora}</span>
+                        </span>
+                      </td>
+                      <td style={{ padding: "12px 6px", fontWeight: 600, color: "#0f172a" }}>
+                        {c.asignatura}
+                      </td>
+                      <td style={{ padding: "12px 6px", color: "#64748b", whiteSpace: "nowrap" }}>
+                        {c.aula}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -793,33 +775,41 @@ export function PortalEstudiantePage() {
                 </tr>
               </thead>
               <tbody>
-                {calificaciones.slice(0, 3).map((item, idx) => (
-                  <tr key={idx} style={{ borderBottom: idx < 2 ? "1px solid #f8fafc" : "none" }}>
-                    <td style={{ padding: "12px 6px", fontWeight: 600, color: "#0f172a" }}>
-                      {item.materia}
-                    </td>
-                    <td style={{ padding: "12px 6px", color: "#64748b" }}>
-                      {item.evaluacion}
-                    </td>
-                    <td style={{ padding: "12px 6px", fontWeight: 700, color: "#0f172a" }}>
-                      {item.nota}
-                    </td>
-                    <td style={{ padding: "12px 6px" }}>
-                      <span
-                        style={{
-                          background: "#dcfce7",
-                          color: "#15803d",
-                          padding: "3px 10px",
-                          borderRadius: 12,
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                        }}
-                      >
-                        {item.estado}
-                      </span>
+                {calificaciones.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} style={{ padding: "20px 8px", textAlign: "center", color: "#64748b" }}>
+                      No se registran calificaciones en este periodo.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  calificaciones.slice(0, 4).map((item, idx) => (
+                    <tr key={idx} style={{ borderBottom: idx < calificaciones.length - 1 ? "1px solid #f8fafc" : "none" }}>
+                      <td style={{ padding: "12px 6px", fontWeight: 600, color: "#0f172a" }}>
+                        {item.materia}
+                      </td>
+                      <td style={{ padding: "12px 6px", color: "#64748b" }}>
+                        {item.evaluacion}
+                      </td>
+                      <td style={{ padding: "12px 6px", fontWeight: 700, color: "#0f172a" }}>
+                        {item.nota}
+                      </td>
+                      <td style={{ padding: "12px 6px" }}>
+                        <span
+                          style={{
+                            background: item.estado === "Aprobado" ? "#dcfce7" : "#fee2e2",
+                            color: item.estado === "Aprobado" ? "#15803d" : "#b91c1c",
+                            padding: "3px 10px",
+                            borderRadius: 12,
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {item.estado}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

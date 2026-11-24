@@ -54,6 +54,7 @@ export function EstudianteLayout() {
 
   const initials = getInitials(user?.nombre_completo ?? "E");
   const isPerfil = location.pathname.includes("/perfil");
+  const isKardex = location.pathname.includes("/kardex");
 
   return (
     <div className="lyt-layout" style={{ background: "#f8fafc", minHeight: "100vh" }}>
@@ -315,7 +316,7 @@ export function EstudianteLayout() {
               <span>Inicio</span>
               <span style={{ color: "#cbd5e1" }}>/</span>
               <span style={{ color: "#0f172a", fontWeight: 700 }}>
-                {isPerfil ? "Mi perfil" : "Panel del Estudiante"}
+                {isKardex ? "Mi Kardex" : isPerfil ? "Mi perfil" : "Panel del Estudiante"}
               </span>
             </div>
           </div>

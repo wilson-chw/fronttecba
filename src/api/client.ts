@@ -2871,6 +2871,75 @@ export async function uploadFotoPerfilEstudiante(file: File): Promise<{ ok: bool
   return data;
 }
 
+// ── Kardex Académico del Estudiante ──────────────────────────────────
+export interface EstudianteKardexMateria {
+  id: string;
+  inscripcion_id?: number | null;
+  asignatura_id: number;
+  gestion: string;
+  periodo: string;
+  codigo: string;
+  materia: string;
+  nivel: string;
+  nota_final?: number | null;
+  estado: "Aprobado" | "Reprobado" | "En curso" | "Convalidado" | "Baja";
+  docente?: string;
+  estado_inscripcion?: string;
+  historial_calificaciones?: {
+    tipo: string;
+    valor: number;
+    aprobado: boolean;
+  }[];
+  convalidacion?: {
+    institucion_origen: string;
+    resolucion: string;
+    fecha: string;
+    materia_reconocida: string;
+  } | null;
+}
+
+export interface EstudianteKardexResumen {
+  aprobadas_count: number;
+  aprobadas_pct: number;
+  reprobadas_count: number;
+  reprobadas_pct: number;
+  pendientes_count: number;
+  pendientes_pct: number;
+  convalidadas_count: number;
+  convalidadas_pct: number;
+  en_curso_count: number;
+  total_materias: number;
+}
+
+export interface EstudianteKardexData {
+  estudiante: {
+    id: number;
+    cedula_identidad: string;
+    emision_ci?: string | null;
+    extension_ci?: string | null;
+    nombres: string;
+    apellido_paterno?: string | null;
+    apellido_materno?: string | null;
+    nombre_completo: string;
+    codigo_estudiante: string;
+    estado_estudiante_nombre?: string | null;
+    carrera_nombre?: string | null;
+    facultad_nombre?: string | null;
+    periodo_nombre?: string | null;
+    gestion?: string | number | null;
+    foto_url?: string | null;
+  };
+  resumen: EstudianteKardexResumen;
+  materias: EstudianteKardexMateria[];
+  gestiones_disponibles: string[];
+  periodos_disponibles: string[];
+}
+
+export async function fetchMiKardex(): Promise<EstudianteKardexData> {
+  const { data } = await api.get<EstudianteKardexData>("/estudiantes/mi-kardex");
+  return data;
+}
+
 // ── Turnos de Caja y Arqueo ──────────────────────────────────────────
 export interface TurnoCajaActual {
   id: number;

@@ -175,39 +175,43 @@ export function MiPerfilPage() {
         }}
       >
         <Loader2 className="animate-spin" size={28} />
-        <span style={{ fontSize: 15, fontWeight: 600 }}>Cargando información del estudiante...</span>
+        <span style={{ fontSize: 15, fontWeight: 600 }}>Cargando información del estudiante desde la base de datos...</span>
       </div>
     );
   }
 
-  const p = perfil || {
-    nombre_completo: "Juan Pérez García",
-    nombres: "Juan Pérez",
-    apellido_paterno: "Pérez",
-    apellido_materno: "García",
-    codigo_estudiante: "EST-2026-001",
-    carrera_nombre: "Ingeniería de Sistemas",
-    facultad_nombre: "Ingeniería",
-    gestion: "2026",
-    periodo_nombre: "II Semestre",
-    ci_completo: "1234567",
-    fecha_nacimiento_fmt: "15/05/2003",
-    genero: "Masculino",
-    phone: "70000000",
-    correo: "juan.perez@tecba.edu.bo",
-    correo_institucional: "juan.perez@tecba.edu.bo",
-    direccion: "Av. Principal Nro 123",
-    modalidad_academica_nombre: "Regular",
-    turno_nombre: "Mañana",
-    grupo_nombre: "A",
-    estado_estudiante_nombre: "Regular",
-    fecha_matricula_fmt: "01/03/2026",
-    fecha_registro_fmt: "01/03/2026",
-    estado_cuenta: "Saldo Pendiente",
-    saldo_formateado: "Bs 320",
-    observacion_texto: "Sin observaciones registradas.",
-    foto_url: null,
-  };
+  if (!perfil) {
+    return (
+      <div style={{ padding: "60px 28px", maxWidth: 600, margin: "0 auto", textAlign: "center" }}>
+        <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 18, padding: 36, boxShadow: "0 4px 12px rgba(0,0,0,0.04)" }}>
+          <AlertCircle size={44} color="#dc2626" style={{ margin: "0 auto 16px" }} />
+          <h3 style={{ fontSize: 18, fontWeight: 800, color: "#0f172a", margin: "0 0 8px" }}>
+            No se pudo cargar el perfil
+          </h3>
+          <p style={{ fontSize: 13.5, color: "#64748b", margin: "0 0 20px" }}>
+            {errorMsg || "No fue posible recuperar los datos del estudiante de la base de datos."}
+          </p>
+          <button
+            onClick={cargarPerfil}
+            style={{
+              background: "#ea580c",
+              color: "#ffffff",
+              border: "none",
+              borderRadius: 10,
+              padding: "10px 24px",
+              fontWeight: 700,
+              fontSize: 13.5,
+              cursor: "pointer",
+            }}
+          >
+            Reintentar carga
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const p = perfil;
 
   return (
     <div style={{ padding: "20px 28px 40px", maxWidth: 1420, margin: "0 auto" }}>
