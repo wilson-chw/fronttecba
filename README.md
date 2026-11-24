@@ -1,6 +1,6 @@
 # AUDITORÍA COMPLETA DEL SISTEMA ACADÉMICO Y FINANCIERO (SGETECBA)
 
-**Fecha de auditoría:** 18 de Noviembre de 2026  
+**Fecha de auditoría y última actualización:** 24 de Noviembre de 2026  
 **Tipo de auditoría:** Inspección técnica estática integral (Frontend, Backend, Base de Datos, Autenticación, Seguridad y Flujos de Negocio)  
 **Entorno auditado:** Código fuente del repositorio `Sistema_SGE_TECBA` (FastAPI + SQLAlchemy 2 + PostgreSQL + React 18 + TypeScript + Vite + Tailwind CSS)
 
@@ -8,12 +8,13 @@
 
 ## 1. Resumen Ejecutivo del Estado Actual del Sistema
 
-El sistema **SGETECBA** presenta una base arquitectónica sólida y moderna para la administración académica, matriculación de estudiantes, configuración de mallas curriculares con resoluciones oficiales, asignación de horarios docentes, control de inasistencias y gestión de cobranzas de caja y planes de pago.
+El sistema **SGETECBA** presenta una base arquitectónica sólida y moderna para la administración académica, matriculación de estudiantes, configuración de mallas curriculares con resoluciones oficiales, asignación de horarios docentes, control presencial diario de asistencias y gestión de cobranzas de caja y planes de pago.
 
-Sin embargo, existe una asimetría notable entre los diferentes portales:
-- Los módulos de **Marketing**, **Contabilidad/Cajera (Operativa)** y **Asistente Académico/Administrador** poseen un alto grado de desarrollo e integración real con PostgreSQL.
-- El **Portal del Docente** cuenta con visor de horarios y carga básica de nota final, pero carece de estructura para calificaciones por componentes evaluativos (parciales/prácticas) y toma de asistencia directa por sesión.
-- El **Portal del Estudiante** **NO EXISTE** actualmente en la plataforma: no existe el rol de autenticación `ESTUDIANTE`, ni layout, ni rutas, ni vistas de autoservicio de estudiante en el frontend.
+Estado consolidado por módulos:
+- Los módulos de **Marketing**, **Contabilidad/Cajera (Operativa)** y **Asistente Académico / Asistencias** poseen un grado de desarrollo completo e integración real con PostgreSQL.
+- El **Portal del Docente** cuenta con visor de horarios, explorador de estudiantes, descarga de planillas oficiales en PDF y el nuevo **módulo de toma de asistencia diaria en aula** con guardado seguro y bloqueo automático contra modificaciones no autorizadas.
+- El **Portal Asistente Académico** incorpora la **Supervisión de Aulas en Vivo**, verificación presencial de docentes, rectificación inmediata de marcas estudiantiles (presente a falta/retraso), apertura de aula directa por docente ausente, gestión oficial de licencias/permisos y el nuevo tablero de **Reportes de Asistencia por Materia**.
+- El **Portal del Estudiante** cuenta con autenticación directa con credenciales CI/código, dashboard completo con métricas en tiempo real y módulo de perfil con edición de datos y carga de fotografía.
 
 ---
 
@@ -22,12 +23,12 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 | Portal | Estado Global | Funcionalidades Requeridas | Implementadas 🟩 | Parciales 🟨 | Pendientes 🟥 | % Avance Real |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **1. Portal del Estudiante** | 🟩 Avanzado | 7 | 3 | 4 | 0 | **71.4%** |
-| **2. Portal del Docente** | 🟨 Parcial | 9 | 2 | 3 | 4 | **38.9%** |
-| **3. Portal Asistente Académico** | 🟩 Avanzado | 17 | 10 | 4 | 3 | **71%** |
+| **2. Portal del Docente** | 🟨 Parcial / Operativo | 9 | 3 | 3 | 3 | **50.0%** |
+| **3. Portal Asistente Académico** | 🟩 Completo / Avanzado | 17 | 12 | 3 | 2 | **79.4%** |
 | **4. Portal Marketing** | 🟩 Completo | 4 | 4 | 0 | 0 | **100%** |
 | **5. Portal Administrador** | 🟩 Avanzado | 8 | 5 | 2 | 1 | **75%** |
 | **6. Portal Contabilidad / Cajera** | 🟩 Completo | 10 | 10 | 0 | 0 | **100%** |
-| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **34** | **13** | **8** | **73.6%** |
+| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **37** | **12** | **6** | **78.2%** |
 
 ---
 
@@ -59,13 +60,13 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 
 ### 3.2. Portal del Docente
 
-> **Diagnóstico General:** El docente posee login funcional (`ROLE_DOCENTE`), panel dashboard con métricas agregadas y visualización de horario semanal con sesiones calendarizadas. Sin embargo, no tiene acceso a la toma de asistencia diaria en su portal, y el módulo de calificaciones únicamente permite asentar una sola nota `FINAL` (0–100), sin desglose de parciales.
+> **Diagnóstico General:** El docente posee login funcional (`ROLE_DOCENTE`), panel dashboard con métricas contextuales a sus asignaciones, visualización de horario semanal con sesiones calendarizadas y el **módulo de toma de asistencia diaria en aula** con bloqueo automático. El módulo de calificaciones permite asentar una sola nota `FINAL` (0–100), quedando pendiente el desglose de parciales.
 
 | N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
 | :---: | :--- | :---: | :--- | :--- |
 | 2.1 | Vista de materias y paralelos asignados en el período vigente con grilla horaria | 🟩 [✓] | `DashboardDocente.tsx`, `HorarioDocente.tsx`, `docente.py` (`/mis-asignaturas`, `/horario`) | **Completo:** Panel rediseñado enfocado en la labor docente: bienvenida personalizada, detección del día actual con alertas de clases de hoy, conteo real de estudiantes por materia, selector interactivo de días de la semana y catálogo de asignaturas asignadas. |
 | 2.2 | Lista de estudiantes con nombre, foto, correo y estado (regular, retirado) | 🟩 [✓] | `MisMateriasDocente.tsx`, `docente.py` (`/asignaturas/{id}/estudiantes`) | **Completo:** Flujo secuencial interactivo: 1° Selección de Carreras (cards) → 2° Selección de Asignaturas (cards con grupo/turno/horario) → 3° Detalle completo y nómina de estudiantes (Cédula, Código, Nombre completo, Correo, WhatsApp, Estado). |
-| 2.3 | Registro de asistencia estudiantil por sesión de clase | 🟥 [✗] | `AsistenciasSecretaria.tsx` *(restringido a Secretaría/Admin)* | **Falta en Portal Docente:** El backend permite el rol `DOCENTE` en la API de asistencias, pero en `DocenteLayout.tsx` no existe la ruta ni el enlace de menú para que el docente pase lista a sus alumnos por sesión. Solo Secretaría y Admin pueden pasar lista actualmente. |
+| 2.3 | Registro de asistencia estudiantil por sesión de clase | 🟩 [✓] | `MisMateriasDocente.tsx`, `sesiones.py` (`/sesiones/{id}/guardar-docente`) | **Completo:** Integrado directamente en "Mis Materias" con el botón *"Llamar Asistencia de Hoy"*. Despliega la nómina de inscritos con marcación rápida (Presente/Falta), respeto de licencias oficiales previas y guardado seguro que transiciona la sesión a `PENDIENTE_CONFIRMACION`. Cuenta con bloqueo de lectura automático post-envío para evitar alteraciones no autorizadas. |
 | 2.4 | Carga de calificaciones por componentes evaluativos | 🟨 [~] | `Calificaciones.tsx`, `calificaciones.py` | **Limitado:** Solo permite asentar una nota directa `tipo_nota: "FINAL"`. No existen componentes evaluativos (Parcial 1, Parcial 2, Prácticas, Examen Final, Laboratorio). |
 | 2.5 | Cálculo automático de promedios parciales y finales con validación y reglas | 🟥 [✗] | `Calificaciones.tsx`, `calificaciones.py` | **Pendiente:** Al ingresarse directamente la nota final (0-100), no se ejecuta ningún cálculo ni ponderación automática de promedios. |
 | 2.6 | Generación y descarga de reportes de asistencia, listas y calificaciones | 🟨 [~] | `MisMateriasDocente.tsx`, `planilla_pdf.py` (`/planilla-pdf`) | **Avanzado:** Emisión y descarga en PDF oficial de la **Planilla de Control de Asistencia** para llamada en aula con casillas de clase/firmas, exportación en CSV/Excel e impresión directa. Falta incorporar reportes consolidados de notas. |
@@ -77,15 +78,15 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 
 ### 3.3. Portal Asistente Académico (Secretaría / Académico)
 
-> **Diagnóstico General:** Es uno de los portales más completos del sistema. Gestiona matriculaciones, estudiantes, ofertas de materias, generación de horarios en grilla y Excel, toma de asistencia por sesión y planillas oficiales en PDF.
+> **Diagnóstico General:** Es uno de los portales más completos del sistema. Gestiona matriculaciones, estudiantes, ofertas de materias, generación de horarios en grilla y Excel, supervisión presencial de aulas en vivo, confirmación de presencia docente, rectificación de marcas de alumnos, gestión de licencias estudiantiles, historial con libros PDF y el tablero consolidado de reportes de inasistencias.
 
 | N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
 | :---: | :--- | :---: | :--- | :--- |
 | 3.1 | Panel general con información académica (estudiantes, matriculaciones, horarios) | 🟩 [✓] | `DashboardSecretaria.tsx`, `dashboard.py` | **Completo:** KPIs en tiempo real de estudiantes, matriculaciones, asistencias y distribución gráfica por carreras. |
 | 3.2 | Búsqueda y consulta de calificaciones por carrera con exportación a PDF y Excel | 🟨 [~] | `Calificaciones.tsx`, `CalificacionesAdmin.tsx` | **Parcial:** Permite buscar y consultar notas por carrera y materia, pero **no tiene botones de exportación a PDF ni Excel**. |
-| 3.3 | Búsqueda y consulta de registros de asistencia por carrera con exportación a PDF y Excel | 🟨 [~] | `AsistenciasSecretaria.tsx`, `asistencias_pdf.py` | **Parcial:** Tiene exportación a **PDF** (Planilla de Asistencia Oficial e Historial de Asistencia), pero **carece de exportación a Excel**. |
-| 3.4 | Generación de listas de asistencia por carrera y curso con rango de fechas | 🟩 [✓] | `AsistenciasSecretaria.tsx`, `sesiones.py` | **Completo:** Filtra por carrera, materia, oferta y rango de fechas (desde/hasta) para generar planillas y sesiones. |
-| 3.5 | Registro y gestión de asistencia de estudiantes por carrera y curso | 🟩 [✓] | `AsistenciasSecretaria.tsx`, `asistencias.py` | **Completo:** Permite marcar estados (PRESENTE, FALTA, LICENCIA, RETRASO) estudiante por estudiante, guardar y editar sesiones ya registradas. |
+| 3.3 | Búsqueda y consulta de registros de asistencia por carrera con exportación a PDF y Excel | 🟩 [✓] | `Asistencias.tsx`, `asistencias_pdf.py`, `asistencias.py` | **Completo:** Tablero unificado de Asistencias con 4 pestañas: Supervisión de Aulas de Hoy, Licencias Estudiantiles, Historial con Libros PDF/Planillas Oficiales y Reporte de Asistencia consolidado por materia y carrera con filtros por turno y porcentaje de inasistencias. |
+| 3.4 | Generación de listas de asistencia por carrera y curso con rango de fechas | 🟩 [✓] | `Asistencias.tsx`, `sesiones.py` | **Completo:** Filtra por carrera, período (con detección de modalidad Semestral/Anual/Modular), turno (Mañana/Tarde/Noche), semestre y rango de fechas. Permite abrir y controlar aulas directas cuando el docente está ausente. |
+| 3.5 | Registro y gestión de asistencia de estudiantes por carrera y curso | 🟩 [✓] | `Asistencias.tsx`, `sesiones.py`, `asistencias.py` | **Completo:** Flujo de validación cruzada: el docente toma lista inicial → la asistente académica supervisa el aula in situ, verifica si el docente asistió y puede rectificar marcas estudiantiles (de Presente a Falta o Retraso). Una vez confirmada, la sesión se bloquea con candado y solo `ADMIN` puede reabrirla. |
 | 3.6 | Programación de horarios con asignación de materias, días, horas, grupos y períodos | 🟩 [✓] | `AsignacionHorarios.tsx`, `horario_clases.py` | **Completo:** Asistente paso a paso (Período -> Carrera -> Turno -> Horarios). Soporta grilla semanal interactiva y carga masiva por Excel con plantillas validadas. |
 | 3.7 | Validación automática de cruces de horarios durante la matriculación | 🟨 [~] | `matriculaciones.py` | **Parcial:** Valida que el horario corresponda a la carrera, período y nivel, pero **no calcula ni rechaza cruces de horas/días** entre materias seleccionadas por el alumno simultáneamente. |
 | 3.8 | Asignación y distribución de docentes a materias por período | 🟩 [✓] | `AsignacionHorarios.tsx`, `PlanificacionMalla.tsx`, `oferta_asignaturas.py` | **Completo:** Permite asignar y desasignar docentes titulares y de apoyo a cada materia y paralelo ofertado. |
@@ -95,7 +96,7 @@ Sin embargo, existe una asimetría notable entre los diferentes portales:
 | 3.12 | Seguimiento y control de la situación académica de los estudiantes | 🟩 [✓] | `PanelAlumnos.tsx`, `historial_academico.py` | **Completo:** Permite clasificar y consultar estudiantes nuevos vs antiguos, con y sin materias, estado de matrícula y horario asignado. |
 | 3.13 | Generación de reportes de abandono y deserción estudiantil | 🟩 [✓] | `ReporteAbandono.tsx`, `abandonos.py` | **Completo:** Registro de causas de abandono (económico, laboral, académico, personal), gráficos de deserción por carrera y exportación a PDF/CSV. |
 | 3.14 | Panel de informes y reportes destinados al área de Comunicación | 🟥 [✗] | *Inexistente* | No existe submódulo ni reportes formateados para el departamento de Comunicación/Relaciones Públicas. |
-| 3.15 | Panel de informes y reportes destinados al área Académica | 🟨 [~] | `Reportes.tsx` | **Parcial:** Los datos existen en los reportes gerenciales generales, pero no hay un panel especializado con las métricas consolidadas solicitadas por la Jefatura Académica. |
+| 3.15 | Panel de informes y reportes destinados al área Académica | 🟩 [✓] | `Asistencias.tsx` (Pestaña Reporte), `Reportes.tsx`, `asistencias.py` (`/asistencias/reporte`) | **Completo:** Pestaña dedicada "Reporte de Asistencia por Materia" con indicadores de porcentaje de asistencia, umbral configurable de alumnos en riesgo (<75%), totales de presentes, faltas y licencias, y reportes gerenciales en `Reportes.tsx`. |
 | 3.16 | Panel de informes y reportes para Dirección Departamental de Educación (DDE) | 🟥 [✗] | *Inexistente* | No existen formatos de reporte adaptados a las normas y planillas oficiales de la DDE (Ministerio de Educación). |
 | 3.17 | Generación y descarga en PDF del formulario de inscripción de estudiantes | 🟩 [✓] | `downloadFichaInscripcionPdf` en `InscritosMKT.tsx`, `matriculaciones.py` | **Completo:** Genera la Ficha/Formulario Oficial de Inscripción en PDF con datos personales, bachillerato y los 3 espacios de firmas reglamentarias. |
 | 3.18 | Generación y descarga en PDF de la programación estudiantil | 🟩 [✓] | `downloadKardexPdf` en `Matriculaciones.tsx`, `matriculaciones.py` | **Completo:** Emite el comprobante oficial de programación estudiantil con las materias matriculadas, docentes, turnos, aulas y código de matrícula. |
@@ -200,8 +201,8 @@ Las siguientes capacidades se encuentran desarrolladas y funcionando en el siste
    - Al inscribir materias, el sistema comprueba la pertenencia de carrera y período, pero no evalúa solapamientos de horas (`hora_inicio` y `hora_fin`) entre dos asignaturas seleccionadas en el mismo día.
 5. **Vista de Reportes Financieros en Cajera Incompleta:**
    - El archivo `ReportesCajeraPage.tsx` es una maqueta estática que no llama a ningún endpoint de backend para arqueos de caja o balances contables.
-6. **Asistencia no disponible en la interfaz del Docente:**
-   - El docente tiene asignación horaria pero no tiene el botón o pantalla para pasar lista a sus propios cursos; esa función solo quedó disponible en el layout de Secretaría.
+6. ~~**Asistencia no disponible en la interfaz del Docente:**~~ **[RESUELTO]**
+   - El docente ahora cuenta con el botón *"Llamar Asistencia de Hoy"* en `MisMateriasDocente.tsx`, permitiendo pasar lista directamente a sus estudiantes matriculados con sincronización en tiempo real, protección de licencias y bloqueo contra modificaciones una vez enviada a supervisión.
 
 ---
 
@@ -210,9 +211,9 @@ Las siguientes capacidades se encuentran desarrolladas y funcionando en el siste
 Para alcanzar el 100% de los requerimientos especificados por la institución, se recomienda ejecutar las siguientes fases de desarrollo priorizadas:
 
 ### Fase 1: Habilitación Operativa del Docente (Prioridad Alta)
-1. Incorporar en `DocenteLayout.tsx` la vista de **Toma de Asistencia por Sesión**, reutilizando el flujo ya existente en `AsistenciasSecretaria.tsx`.
-2. Crear en el Portal Docente la vista **"Mis Alumnos"** consumiendo el endpoint existente `GET /docente/mis-estudiantes`.
-3. Agregar botones de exportación a PDF y Excel en las vistas del docente.
+1. ~~Incorporar en el portal docente la vista de **Toma de Asistencia por Sesión**.~~ *(Completado al 100% en `MisMateriasDocente.tsx` con flujo de llamada, guardado seguro y bloqueo automático)*
+2. ~~Crear en el Portal Docente la vista **"Mis Alumnos"**.~~ *(Completado al 100% en `MisMateriasDocente.tsx` con navegación en cascada y nómina con contacto)*
+3. Incorporar exportación formal de actas de notas en Excel/PDF para los docentes.
 
 ### Fase 2: Rediseño del Módulo de Calificaciones (Prioridad Alta)
 1. Modificar la estructura de `calificaciones` para admitir componentes evaluativos configurables (1er Parcial, 2do Parcial, Prácticas/Tareas, Examen Final).
@@ -240,6 +241,78 @@ Para alcanzar el 100% de los requerimientos especificados por la institución, s
 ## 8. Bitácora de Avances, Mejoras y Funcionalidades Adicionales Implementadas
 
 En esta sección se documentan de forma cronológica y técnica todos los avances, nuevas características y mejoras implementadas en la plataforma para facilitar su posterior documentación oficial:
+
+### 📅 Sesión: 24 de Noviembre de 2026
+
+#### 1. Sistema Integral de Asistencia Diaria por Materia, Supervisión Presencial In Situ, Rectificación de Marcas, Licencias y Reportes Académicos (Módulos 2.3, 3.3, 3.4, 3.5, 3.15)
+- **Objetivo:** Resolver de forma integral y robusta el ciclo completo de control de asistencia presencial de TECBA: toma de asistencia diaria por parte del docente desde su portal, supervisión física de aulas en tiempo real por parte de la Asistencia Académica, confirmación de presencia docente, rectificación in situ de marcas de estudiantes, módulo oficial de licencias anticipadas, bloqueo automático de sesiones contra modificaciones y generación de reportes analíticos de asistencia acumulada por materia y carrera.
+- **Cambios realizados:**
+  - **Toma de Asistencia Directa en el Portal del Docente (`MisMateriasDocente.tsx`, `sesiones.py`):**
+    - En la vista *"Mis Materias"*, se habilitó el botón principal **`[Llamar Asistencia de Hoy]`** (`#059669`) junto al selector de materias asignadas.
+    - Modal interactivo que consume `fetchSesionHoy(ofertaId)` y `fetchAlumnosPorSesion(sesionId)`.
+    - Despliega la nómina de estudiantes matriculados con botones de marcación rápida: `Presente` (verde) y `Falta` (rojo), además de botones masivos *"Todos Presentes"* y *"Todos Falta"*.
+    - **Protección Automática de Licencias:** Si el estudiante tiene una licencia autorizada por secretaría, el sistema lo marca automáticamente como `LICENCIA OFICIAL` con su motivo y deshabilita la edición manual.
+    - **Guardado y Transición de Estado:** Al guardar, envía el payload a `POST /api/v1/sesiones/{id}/guardar-docente`. La sesión pasa a estado `PENDIENTE_CONFIRMACION`.
+    - **Bloqueo Automático Post-Envío:** Una vez enviada la lista, la interfaz del docente se bloquea de forma inmediata mostrando un banner con candado: *"Esta lista ya fue registrada... No se pueden modificar las marcas porque ya fue enviada a Asistencia Académica"*. Los botones se deshabilitan y el botón de guardado cambia a `[🔒 Lista Ya Registrada]`.
+  - **Supervisión de Aulas In Situ por Asistencia Académica (`Asistencias.tsx` - Pestaña 1):**
+    - Panel rediseñado en 4 pestañas: *1. Supervisión de Aulas (Hoy)*, *2. Licencias y Permisos*, *3. Historial y Libros PDF*, *4. Reporte de Asistencia*.
+    - **Grilla de Clases de Hoy con Codificación por Colores:**
+      - 🟢 **Borde Verde (`CONFIRMADA`):** Aula supervisada y asistencia validada.
+      - 🔴 **Borde Rojo (`CONFIRMADA_SIN_DOCENTE`):** Aula donde se constató inasistencia docente y la lista fue tomada por secretaría.
+      - 🟡 **Borde Ámbar (`PENDIENTE_CONFIRMACION`):** El docente tomó lista y está pendiente de verificación presencial.
+      - 🔵 **Borde Azul (`ABIERTA`):** Clase iniciada sin cierre de lista.
+    - Información detallada por tarjeta: Asignatura, Carrera, Profesor, Turno oficial con ícono (`🕐 Mañana / Tarde / Noche`), Código de grupo/paralelo, presencia docente (Presente / Ausente), usuario verificador y conteo en 4 columnas: *Presentes*, *Faltas*, *Retrasos* y *Licencias*.
+    - **Rectificación de Marcas Estudiantiles:**
+      - La asistente abre el modal de supervisión (`handleAbrirSupervision`).
+      - Si el docente marcó "Presente" por error a un alumno que no está en el aula, la asistente puede rectificar a **Falta** o cambiar a **Retraso** si llegó tarde.
+      - Validador de presencia docente en aula: interruptor `¿El docente asistió al aula?` con opciones `[SÍ (Asistió)]` o `[NO (Faltó Docente)]`.
+      - Envío seguro mediante `POST /api/v1/sesiones/{id}/confirmar-asistente`.
+  - **Apertura de Aula Directa por Docente Ausente (`handleAbrirSelectorAula`):**
+    - Si el docente no asiste o no abrió lista, la asistente presiona `[+ Iniciar Aula / Docente Ausente]`.
+    - Selector en cascada: 1° Período Académico → 2° Carrera → 3° Turno (Mañana / Tarde / Noche / Sábado) → 4° Semestre / Nivel → 5° Materia / Paralelo.
+    - Permite tomar lista directamente a los alumnos presentes en el aula y registrar formalmente la falta docente.
+  - **Seguridad y Bloqueo Restrictivo por Roles:**
+    - Una vez que una sesión queda en estado `CONFIRMADA` o `CONFIRMADA_SIN_DOCENTE`:
+      - Para secretarias / asistentes, la tarjeta muestra **`[🔒 Aula Confirmada]`** y no permite reapertura ni modificaciones accidentales.
+      - Únicamente usuarios con rol **`ADMIN`** tienen habilitado el botón para re-confirmar o editar la sesión.
+      - En backend (`backend/app/api/v1/routes/sesiones.py`), se verifica el rol del usuario autenticado: si la sesión ya fue confirmada o si el docente intenta sobreescribir una sesión pendiente, el servidor rechaza con `HTTP 403 Forbidden` a menos que sea `ADMIN`.
+  - **Módulo de Licencias y Permisos Estudiantiles (Pestaña 2):**
+    - Permite a Secretaría emitir permisos oficiales por motivos médicos o laborales indicando: estudiante (buscador en vivo con CI), fecha inicio, fecha fin y motivo de justificación.
+    - Persistencia en `sgetecba.licencias_estudiante`. Las licencias activas son consultadas automáticamente al momento de cargar cualquier lista de asistencia.
+  - **Tablero Analítico de Reportes de Asistencia por Materia (Pestaña 4):**
+    - Pestaña conectada a `GET /api/v1/asistencias/reporte` (`fetchReporteAsistencias`).
+    - Filtros en cascada por Período, Carrera y Materia/Paralelo.
+    - Filtro booleano *"Solo alumnos en riesgo"* con umbral porcentual configurable (por defecto `< 75%`).
+    - Tabla con totales de sesiones realizadas, desglose de Presentes, Faltas y Licencias, porcentaje de asistencia con badges semafóricos (verde $\ge 75\%$, ámbar $60-74\%$, rojo $< 60\%$) y paginación integrada.
+  - **Filtros por Modalidad de Período y Turnos:**
+    - Los selectores de período ahora muestran la modalidad de forma clara: `[Semestral]`, `[Anual]`, `[Modular]`.
+    - Cuando se selecciona un período de modalidad específica (ej. Semestral), se filtran automáticamente las materias ofertadas para no mezclar materias de régimen Anual o Modular.
+    - Se integró el filtro de **Turnos** en la Supervisión de Aulas de Hoy, en el modal de Aula Directa y en el Historial general.
+  - **Corrección de Tipos en Base de Datos (`sesiones_crud.py`):**
+    - Resolución del error de inferencia de tipos de parámetros en psycopg3 (`could not determine data type of parameter $8`) mediante construcción condicional de strings y casting explícito de observaciones.
+- **Archivos impactados:**
+  - `backend/app/crud/sesiones_crud.py`
+  - `backend/app/api/v1/routes/sesiones.py`
+  - `backend/app/api/v1/routes/asistencias.py`
+  - `frontend/src/pages/Asistencias.tsx`
+  - `frontend/src/pages/docente/MisMateriasDocente.tsx`
+  - `frontend/src/api/client.ts`
+  - `frontend/src/types/api.ts`
+
+#### 2. Mejoras de Usabilidad, Rendimiento en Vivo y Exportación para Supervisión y Docencia
+- **Objetivo:** Perfeccionar la experiencia de usuario y agilidad operativa en el módulo de asistencias y supervisión académica in situ.
+- **Cambios realizados:**
+  - **Refresco en Tiempo Real con SSE (`emit_entity_event`):** El backend ahora emite eventos Server-Sent Events (`module="asistencias"`) en `guardar_asistencia_docente` (`saved_by_docente`) y `confirmar_asistencia_asistente` (`confirmed`). La pantalla de Supervisión del asistente refresca en vivo la cuadrícula de aulas de hoy sin requerir recargar la página.
+  - **Barra de KPIs Diarios Clickeables en Supervisión:** Incorporación de 4 tarjetas estadísticas en la parte superior: *Total Clases*, *Confirmadas*, *Por Revisar* y *Docente Ausente*. Al hacer clic sobre cualquier KPI, se aplica inmediatamente el filtro correspondiente en la grilla.
+  - **Auditoría de Fechas Anteriores en Supervisión:** Selector de fecha con botón de retorno rápido *"Hoy"* que permite auditar o revisar la supervisión de días anteriores sin perder agilidad.
+  - **Buscador Interno en Modal de Supervisión:** Búsqueda en tiempo real por nombre o cédula de identidad dentro de la nómina de aula con botón de limpieza `[X]`, facilitando la rectificación rápida en cursos numerosos.
+  - **Indicador Previo y Botón Dinámico en Portal Docente (`MisMateriasDocente.tsx`):** Al consultar una asignatura, se precarga el estado de la sesión de hoy:
+    - Si está confirmada: Badge verde `[✓ Asistencia Confirmada por Supervisión]` y botón `"Ver Asistencia Confirmada"`.
+    - Si está pendiente: Badge ámbar `[⏳ Lista Guardada · Pendiente de Supervisión]` y botón `"Revisar Lista Guardada"`.
+    - Si no fue tomada: Botón verde `[Llamar Asistencia de Hoy]`.
+  - **Exportación Excel / CSV con UTF-8 BOM en Reporte de Asistencia:** Botón `[Excel/CSV]` en la pestaña de Reportes que genera un archivo descargable con codificación `\uFEFF`, garantizando compatibilidad nativa con Microsoft Excel para tildes y caracteres especiales.
+
+---
 
 ### 📅 Sesión: 20 de Noviembre de 2026
 

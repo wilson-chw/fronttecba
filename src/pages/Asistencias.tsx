@@ -271,11 +271,25 @@ export function AsistenciasPage() {
   const [loadingSesiones, setLoadingSesiones] = useState(false);
 
   // Filtros rápidos de Supervisión de Aulas de Hoy
+  const [fechaSupervision, setFechaSupervision] = useState(getTodayIso());
   const [filtroPeriodoHoy, setFiltroPeriodoHoy] = useState<number | "">("");
   const [filtroCarreraHoy, setFiltroCarreraHoy] = useState<number | "">("");
   const [filtroTurnoHoy, setFiltroTurnoHoy] = useState<string>("TODOS");
   const [filtroEstadoHoy, setFiltroEstadoHoy] = useState<string>("TODOS");
   const [busquedaHoy, setBusquedaHoy] = useState<string>("");
+
+  const kpisHoy = useMemo(() => {
+    let total = sesionesHoy.length;
+    let confirmadas = 0;
+    let porConfirmar = 0;
+    let ausentes = 0;
+    sesionesHoy.forEach((s) => {
+      if (s.estado_sesion === "CONFIRMADA") confirmadas++;
+      else if (s.estado_sesion === "CONFIRMADA_SIN_DOCENTE") ausentes++;
+      else if (s.estado_sesion === "PENDIENTE_CONFIRMACION") porConfirmar++;
+    });
+    return { total, confirmadas, porConfirmar, ausentes };
+  }, [sesionesHoy]);
 
   const sesionesHoyFiltradas = useMemo(() => {
     return sesionesHoy.filter((s) => {
@@ -298,12 +312,23 @@ export function AsistenciasPage() {
   const [modalSupervisionAbierto, setModalSupervisionAbierto] = useState(false);
   const [sesionSupervisada, setSesionSupervisada] = useState<SesionResumen | null>(null);
   const [alumnosSupervisados, setAlumnosSupervisados] = useState<AlumnoParaSesion[]>([]);
+  const [busquedaSupervision, setBusquedaSupervision] = useState("");
   const [loadingAlumnos, setLoadingAlumnos] = useState(false);
   const [docenteAsistioInput, setDocenteAsistioInput] = useState(true);
   const [observacionAsistente, setObservacionAsistente] = useState("");
   const [rectificaciones, setRectificaciones] = useState<Record<number, number>>({});
   const [guardandoSupervision, setGuardandoSupervision] = useState(false);
   const [mensajeExitoSupervision, setMensajeExitoSupervision] = useState("");
+
+  const alumnosSupervisadosFiltrados = useMemo(() => {
+    if (!busquedaSupervision.trim()) return alumnosSupervisados;
+    const q = busquedaSupervision.trim().toLowerCase();
+    return alumnosSupervisados.filter(
+      (a) =>
+        a.nombre_completo.toLowerCase().includes(q) ||
+        (a.cedula_identidad && a.cedula_identidad.toLowerCase().includes(q))
+    );
+  }, [alumnosSupervisados, busquedaSupervision]);
 
   // Modal para iniciar aula directa (cuando el docente faltó o no abrió lista)
   // Cascada: Periodo -> Carrera -> Turno -> Semestre -> Asignatura/Paralelo
@@ -417,16 +442,16 @@ export function AsistenciasPage() {
     }
   };
 
-  const cargarSesionesHoy = async () => {
+  const cargarSesionesHoy = async (f?: string) => {
     setLoadingSesiones(true);
     try {
-      const hoy = getTodayIso();
+      const fecha = f || fechaSupervision || getTodayIso();
       const res = await api.get<SesionResumen[]>("/sesiones", {
-        params: { fecha_desde: hoy, fecha_hasta: hoy },
+        params: { fecha_desde: fecha, fecha_hasta: fecha },
       });
       setSesionesHoy(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      console.error("Error cargando sesiones de hoy:", err);
+      console.error("Error cargando sesiones:", err);
     } finally {
       setLoadingSesiones(false);
     }
@@ -454,6 +479,7 @@ export function AsistenciasPage() {
     setSesionSupervisada(ses);
     setDocenteAsistioInput(ses.docente_asistio ?? true);
     setObservacionAsistente(ses.observacion_general || "");
+    setBusquedaSupervision("");
     setLoadingAlumnos(true);
     setMensajeExitoSupervision("");
     try {
@@ -749,7 +775,15 @@ export function AsistenciasPage() {
       .finally(() => setLoading(false));
   };
 
-  useRealtimeRefresh({ modules: ["asistencias"], onRefresh: () => load(page) });
+  useRealtimeRefresh({
+    modules: ["asistencias"],
+    onRefresh: () => {
+      void cargarSesionesHoy();
+      if (tabActiva === "historial") load(page);
+      if (tabActiva === "licencias") void cargarLicencias();
+      if (tabActiva === "reporte") void loadReporte(reportePage);
+    },
+  });
 
   // ═══════════════════════════════════════════════════════════════════════════
   // PESTAÑA 4: REPORTE DE ASISTENCIA POR MATERIA / CARRERA
@@ -801,6 +835,46 @@ export function AsistenciasPage() {
     } finally {
       setLoadingReporte(false);
     }
+  };
+
+  const handleExportarReporteCsv = () => {
+    if (!reporteRows.length) return;
+    const headers = [
+      "Estudiante",
+      "C.I.",
+      "Código",
+      "Carrera",
+      "Asignatura",
+      "Total Sesiones",
+      "Presentes",
+      "Faltas",
+      "Licencias",
+      "% Asistencia",
+      "Estado",
+    ];
+    const rows = reporteRows.map((r) => [
+      `"${(r.nombre_completo || "").replace(/"/g, '""')}"`,
+      `"${(r.cedula_identidad || "").replace(/"/g, '""')}"`,
+      `"${(r.codigo_estudiante || "").replace(/"/g, '""')}"`,
+      `"${(r.carrera_nombre || "").replace(/"/g, '""')}"`,
+      `"${(r.asignatura_nombre || "").replace(/"/g, '""')}"`,
+      r.total_sesiones,
+      r.total_presentes,
+      r.total_faltas,
+      r.total_licencias,
+      `${(r.porcentaje_asistencia ?? 0).toFixed(1)}%`,
+      `"${(r.estado_estudiante || "Activo").replace(/"/g, '""')}"`,
+    ]);
+    const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `reporte_asistencia_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const exportarInformeOHistorial = async () => {
@@ -946,7 +1020,7 @@ export function AsistenciasPage() {
                   Control Presencial Diario
                 </span>
                 <h3 className="text-xl font-black text-slate-900 tracking-tight">
-                  Aulas y Sesiones de Hoy ({getTodayIso()})
+                  Aulas y Sesiones ({fechaSupervision === getTodayIso() ? `Hoy - ${fechaSupervision}` : fechaSupervision})
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Verificá si el docente asistió al aula y validá en 1 clic la asistencia de los estudiantes. Si el docente faltó, tomá la asistencia directamente.
@@ -954,14 +1028,42 @@ export function AsistenciasPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {/* Selector de Fecha */}
+                <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl text-xs">
+                  <Calendar size={14} className="text-[#dc661f]" />
+                  <input
+                    type="date"
+                    value={fechaSupervision}
+                    onChange={(e) => {
+                      const f = e.target.value;
+                      setFechaSupervision(f);
+                      void cargarSesionesHoy(f);
+                    }}
+                    className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer"
+                  />
+                  {fechaSupervision !== getTodayIso() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFechaSupervision(getTodayIso());
+                        void cargarSesionesHoy(getTodayIso());
+                      }}
+                      className="text-[10px] font-black text-[#dc661f] hover:underline cursor-pointer"
+                      title="Volver a la fecha de hoy"
+                    >
+                      Hoy
+                    </button>
+                  )}
+                </div>
+
                 <button
                   type="button"
-                  onClick={cargarSesionesHoy}
+                  onClick={() => cargarSesionesHoy()}
                   disabled={loadingSesiones}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
                 >
                   <Clock size={14} className={loadingSesiones ? "animate-spin" : ""} />
-                  <span>Actualizar Clases</span>
+                  <span>Actualizar</span>
                 </button>
 
                 <button
@@ -975,6 +1077,70 @@ export function AsistenciasPage() {
                 </button>
               </div>
             </div>
+          </div>
+
+          {/* Barra de KPIs Resumen del Día */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <button
+              type="button"
+              onClick={() => setFiltroEstadoHoy("TODOS")}
+              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                filtroEstadoHoy === "TODOS"
+                  ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                  : "bg-white text-slate-800 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              <span className="text-[10px] font-black uppercase tracking-wider block opacity-70">Total Clases</span>
+              <span className="text-2xl font-black">{kpisHoy.total}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFiltroEstadoHoy("CONFIRMADA")}
+              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                filtroEstadoHoy === "CONFIRMADA"
+                  ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                  : "bg-white text-slate-800 border-slate-200 hover:bg-emerald-50/50"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className={`text-[10px] font-black uppercase tracking-wider block ${filtroEstadoHoy === "CONFIRMADA" ? "text-white/80" : "text-emerald-600"}`}>Confirmadas</span>
+                <CheckCircle2 size={14} className={filtroEstadoHoy === "CONFIRMADA" ? "text-white" : "text-emerald-500"} />
+              </div>
+              <span className={`text-2xl font-black ${filtroEstadoHoy === "CONFIRMADA" ? "text-white" : "text-emerald-700"}`}>{kpisHoy.confirmadas}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFiltroEstadoHoy("PENDIENTE_CONFIRMACION")}
+              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                filtroEstadoHoy === "PENDIENTE_CONFIRMACION"
+                  ? "bg-amber-500 text-white border-amber-500 shadow-sm"
+                  : "bg-white text-slate-800 border-slate-200 hover:bg-amber-50/50"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className={`text-[10px] font-black uppercase tracking-wider block ${filtroEstadoHoy === "PENDIENTE_CONFIRMACION" ? "text-white/80" : "text-amber-600"}`}>Por Revisar</span>
+                <Clock size={14} className={filtroEstadoHoy === "PENDIENTE_CONFIRMACION" ? "text-white" : "text-amber-500"} />
+              </div>
+              <span className={`text-2xl font-black ${filtroEstadoHoy === "PENDIENTE_CONFIRMACION" ? "text-white" : "text-amber-700"}`}>{kpisHoy.porConfirmar}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFiltroEstadoHoy("CONFIRMADA_SIN_DOCENTE")}
+              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                filtroEstadoHoy === "CONFIRMADA_SIN_DOCENTE"
+                  ? "bg-rose-600 text-white border-rose-600 shadow-sm"
+                  : "bg-white text-slate-800 border-slate-200 hover:bg-rose-50/50"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className={`text-[10px] font-black uppercase tracking-wider block ${filtroEstadoHoy === "CONFIRMADA_SIN_DOCENTE" ? "text-white/80" : "text-rose-600"}`}>Docente Ausente</span>
+                <UserX size={14} className={filtroEstadoHoy === "CONFIRMADA_SIN_DOCENTE" ? "text-white" : "text-rose-500"} />
+              </div>
+              <span className={`text-2xl font-black ${filtroEstadoHoy === "CONFIRMADA_SIN_DOCENTE" ? "text-white" : "text-rose-700"}`}>{kpisHoy.ausentes}</span>
+            </button>
           </div>
 
           {/* Barra de Filtros Rápidos de Hoy */}
@@ -1721,6 +1887,16 @@ export function AsistenciasPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={handleExportarReporteCsv}
+                    disabled={reporteRows.length === 0}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                    title="Exportar reporte a Excel/CSV"
+                  >
+                    <Download size={13} />
+                    <span className="hidden sm:inline">Excel/CSV</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setReportePeriodoId("");
                       setReporteCarreraId("");
@@ -1921,15 +2097,37 @@ export function AsistenciasPage() {
                 </div>
               </div>
 
-              {/* Observación / Nota de la Asistente */}
-              <div>
-                <input
-                  type="text"
-                  value={observacionAsistente}
-                  onChange={(e) => setObservacionAsistente(e.target.value)}
-                  placeholder="Observación de la supervisión (ej: Docente llegó 15 min tarde, 2 alumnos llegaron con retraso)..."
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-400"
-                />
+              {/* Buscador interno + Observación de la Asistente */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <div className="relative">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={busquedaSupervision}
+                    onChange={(e) => setBusquedaSupervision(e.target.value)}
+                    placeholder="Filtrar estudiante por nombre o C.I..."
+                    className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-7 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-400"
+                  />
+                  {busquedaSupervision && (
+                    <button
+                      type="button"
+                      onClick={() => setBusquedaSupervision("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
+                      title="Limpiar búsqueda"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+                <div>
+                  <input
+                    type="text"
+                    value={observacionAsistente}
+                    onChange={(e) => setObservacionAsistente(e.target.value)}
+                    placeholder="Observación de la supervisión (opcional)..."
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-400"
+                  />
+                </div>
               </div>
             </div>
 
@@ -1946,6 +2144,10 @@ export function AsistenciasPage() {
                 <div className="py-12 text-center text-slate-400 text-sm">Cargando nómina del aula...</div>
               ) : alumnosSupervisados.length === 0 ? (
                 <div className="py-12 text-center text-slate-400 text-sm">No hay alumnos inscritos.</div>
+              ) : alumnosSupervisadosFiltrados.length === 0 ? (
+                <div className="py-12 text-center text-slate-400 text-sm">
+                  No se encontraron estudiantes para "{busquedaSupervision}".
+                </div>
               ) : (
                 <table className="w-full text-left text-xs">
                   <thead>
@@ -1957,7 +2159,7 @@ export function AsistenciasPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {alumnosSupervisados.map((a, idx) => {
+                    {alumnosSupervisadosFiltrados.map((a, idx) => {
                       const marca = rectificaciones[a.inscripcion_id] || 1;
                       return (
                         <tr key={a.inscripcion_id} className="hover:bg-slate-50/80 transition-colors">

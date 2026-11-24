@@ -82,6 +82,7 @@ export function MisMateriasDocentePage() {
   // ── Toma de Asistencia Rápida Docente ──
   const [modalAsistenciaAbierto, setModalAsistenciaAbierto] = useState(false);
   const [sesionHoy, setSesionHoy] = useState<SesionResumen | null>(null);
+  const [sesionInfoHoy, setSesionInfoHoy] = useState<SesionResumen | null>(null);
   const [alumnosAsistencia, setAlumnosAsistencia] = useState<AlumnoParaSesion[]>([]);
   const [cargandoSesion, setCargandoSesion] = useState(false);
   const [guardandoAsistencia, setGuardandoAsistencia] = useState(false);
@@ -162,10 +163,11 @@ export function MisMateriasDocentePage() {
     return asignaturas.find((a) => a.oferta_id === ofertaSeleccionadaId) || null;
   }, [asignaturas, ofertaSeleccionadaId]);
 
-  // Cargar estudiantes al seleccionar una oferta
+  // Cargar estudiantes y estado de sesión de hoy al seleccionar una oferta
   useEffect(() => {
     if (!ofertaSeleccionadaId) {
       setDetalleOferta(null);
+      setSesionInfoHoy(null);
       return;
     }
     let isMounted = true;
@@ -173,9 +175,13 @@ export function MisMateriasDocentePage() {
       setLoadingEstudiantes(true);
       setErrorEstudiantes("");
       try {
-        const det = await fetchEstudiantesOfertaDocente(ofertaSeleccionadaId);
+        const [det, ses] = await Promise.all([
+          fetchEstudiantesOfertaDocente(ofertaSeleccionadaId),
+          fetchSesionHoy(ofertaSeleccionadaId).catch(() => null),
+        ]);
         if (isMounted) {
           setDetalleOferta(det);
+          setSesionInfoHoy(ses);
         }
       } catch {
         if (isMounted) {
@@ -285,6 +291,7 @@ export function MisMateriasDocentePage() {
     try {
       const ses = await fetchSesionHoy(ofertaSeleccionadaId);
       setSesionHoy(ses);
+      setSesionInfoHoy(ses);
       const alumnos = await fetchAlumnosPorSesion(ses.id);
       setAlumnosAsistencia(alumnos);
 
@@ -331,6 +338,7 @@ export function MisMateriasDocentePage() {
       }));
       const sesActualizada = await guardarAsistenciaDocente(sesionHoy.id, items);
       setSesionHoy(sesActualizada);
+      setSesionInfoHoy(sesActualizada);
       setMensajeExitoAsistencia("¡Asistencia registrada con éxito! Quedó en estado Pendiente de Confirmación para la Asistente Académica.");
       setTimeout(() => {
         setModalAsistenciaAbierto(false);
@@ -662,13 +670,33 @@ export function MisMateriasDocentePage() {
 
                   {/* Botones de acción principales */}
                   <div className="flex flex-wrap items-center gap-2">
+                    {/* Badge de estado previo de la sesión de hoy */}
+                    {sesionInfoHoy && sesionInfoHoy.estado_sesion === "CONFIRMADA" ? (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-black shadow-2xs">
+                        <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+                        <span>Asistencia Confirmada por Supervisión</span>
+                      </div>
+                    ) : sesionInfoHoy && sesionInfoHoy.estado_sesion === "PENDIENTE_CONFIRMACION" ? (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs font-black shadow-2xs">
+                        <Clock size={15} className="text-amber-600 shrink-0" />
+                        <span>Lista Guardada · Pendiente de Supervisión</span>
+                      </div>
+                    ) : null}
+
                     {/* Botón Principal: Llamar Asistencia de Hoy */}
                     <button
                       type="button"
                       onClick={handleAbrirAsistenciaHoy}
                       disabled={cargandoSesion}
                       className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-white shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
-                      style={{ background: "#059669" }}
+                      style={{
+                        background:
+                          sesionInfoHoy?.estado_sesion === "CONFIRMADA"
+                            ? "#047857"
+                            : sesionInfoHoy?.estado_sesion === "PENDIENTE_CONFIRMACION"
+                            ? "#d97706"
+                            : "#059669",
+                      }}
                     >
                       {cargandoSesion ? (
                         <>
@@ -678,7 +706,13 @@ export function MisMateriasDocentePage() {
                       ) : (
                         <>
                           <ClipboardCheck size={16} />
-                          <span>Llamar Asistencia de Hoy</span>
+                          <span>
+                            {sesionInfoHoy?.estado_sesion === "CONFIRMADA"
+                              ? "Ver Asistencia Confirmada"
+                              : sesionInfoHoy?.estado_sesion === "PENDIENTE_CONFIRMACION"
+                              ? "Revisar Lista Guardada"
+                              : "Llamar Asistencia de Hoy"}
+                          </span>
                         </>
                       )}
                     </button>
