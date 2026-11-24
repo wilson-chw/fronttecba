@@ -440,6 +440,7 @@ export interface Asistencia {
   estudiante_id: number;
   estudiante_nombre: string;
   codigo_estudiante: string;
+  cedula_identidad?: string | null;
   asignatura_nombre: string;
   estado_asistencia_id: number | null;
   estado_asistencia: string | null;
@@ -458,8 +459,12 @@ export interface OfertaAsignaturaResumen {
   turno_nombre: string | null;
   grupo_id?: number | null;
   grupo_nombre?: string | null;
+  grupo_codigo?: string | null;
+  docente_nombre?: string | null;
   periodo_academico_id: number;
   periodo_nombre: string;
+  modalidad_academica_id?: number | null;
+  modalidad_nombre?: string | null;
   activo: boolean;
   codigo_en_carrera?: string | null;
 }
@@ -488,7 +493,38 @@ export interface SesionResumen {
   estado_sesion: string | null;
   observacion_general: string | null;
   asignatura_nombre: string | null;
+  carrera_id?: number | null;
+  carrera_nombre?: string | null;
+  periodo_academico_id?: number | null;
+  periodo_nombre?: string | null;
+  grupo_codigo?: string | null;
+  turno_nombre?: string | null;
   docente_nombre: string | null;
+  docente_asistio?: boolean;
+  verificado_por?: number | null;
+  verificado_por_nombre?: string | null;
+  verificado_en?: string | null;
+  conteo_presentes?: number;
+  conteo_faltas?: number;
+  conteo_retrasos?: number;
+  conteo_licencias?: number;
+  creado_por?: number | null;
+  creado_por_nombre?: string | null;
+}
+
+export interface ReporteAsistenciaAlumno {
+  estudiante_id: number;
+  nombre_completo: string;
+  cedula_identidad?: string | null;
+  codigo_estudiante?: string | null;
+  carrera_nombre?: string | null;
+  asignatura_nombre?: string | null;
+  total_sesiones: number;
+  total_presentes: number;
+  total_faltas: number;
+  total_licencias: number;
+  porcentaje_asistencia: number;
+  estado_estudiante?: string | null;
 }
 
 export interface AlumnoParaSesion {
@@ -501,6 +537,26 @@ export interface AlumnoParaSesion {
   estado_asistencia_id: number | null;
   estado_asistencia: string | null;
   detalle_id: number | null;
+  tiene_licencia?: boolean;
+  licencia_motivo?: string | null;
+  modificado_por_asistente?: boolean;
+  estado_original_docente_id?: number | null;
+  estado_original_docente?: string | null;
+}
+
+export interface LicenciaEstudiante {
+  id: number;
+  estudiante_id: number;
+  estudiante_nombre: string;
+  cedula_identidad?: string | null;
+  fecha_inicio: string;
+  fecha_fin: string;
+  motivo: string;
+  documento_adjunto?: string | null;
+  activo: boolean;
+  registrado_por?: number | null;
+  registrado_por_nombre?: string | null;
+  creado_en: string;
 }
 
 export interface EstadoAsistencia {

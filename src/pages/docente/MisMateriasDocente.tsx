@@ -15,14 +15,32 @@ import {
   Printer,
   Search,
   Users,
+  ClipboardCheck,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  Check,
+  X,
+  FileCheck,
+  UserX,
+  Lock,
 } from "lucide-react";
 import {
   fetchMisAsignaturas,
   fetchEstudiantesOfertaDocente,
   downloadPlanillaAsistenciaOfertaPdf,
+  fetchSesionHoy,
+  fetchAlumnosPorSesion,
+  guardarAsistenciaDocente,
 } from "../../api/client";
 import { PageHeader } from "../../components/PageHeader";
-import type { AsignaturaDocente, DetalleOfertaDocente, EstudianteOfertaDocente } from "../../types/api";
+import type {
+  AsignaturaDocente,
+  DetalleOfertaDocente,
+  EstudianteOfertaDocente,
+  AlumnoParaSesion,
+  SesionResumen,
+} from "../../types/api";
 
 const PRIMARY = "#dc661f";
 
@@ -60,6 +78,15 @@ export function MisMateriasDocentePage() {
   const [errorEstudiantes, setErrorEstudiantes] = useState("");
   const [busquedaEstudiante, setBusquedaEstudiante] = useState("");
   const [descargandoPdf, setDescargandoPdf] = useState(false);
+
+  // ── Toma de Asistencia Rápida Docente ──
+  const [modalAsistenciaAbierto, setModalAsistenciaAbierto] = useState(false);
+  const [sesionHoy, setSesionHoy] = useState<SesionResumen | null>(null);
+  const [alumnosAsistencia, setAlumnosAsistencia] = useState<AlumnoParaSesion[]>([]);
+  const [cargandoSesion, setCargandoSesion] = useState(false);
+  const [guardandoAsistencia, setGuardandoAsistencia] = useState(false);
+  const [mensajeExitoAsistencia, setMensajeExitoAsistencia] = useState("");
+  const [marcasAsistencia, setMarcasAsistencia] = useState<Record<number, number>>({});
 
   const cargarAsignaturas = async () => {
     setLoading(true);
@@ -249,6 +276,72 @@ export function MisMateriasDocentePage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  };
+
+  const handleAbrirAsistenciaHoy = async () => {
+    if (!ofertaSeleccionadaId) return;
+    setCargandoSesion(true);
+    setMensajeExitoAsistencia("");
+    try {
+      const ses = await fetchSesionHoy(ofertaSeleccionadaId);
+      setSesionHoy(ses);
+      const alumnos = await fetchAlumnosPorSesion(ses.id);
+      setAlumnosAsistencia(alumnos);
+
+      const inicial: Record<number, number> = {};
+      alumnos.forEach((a) => {
+        if (a.tiene_licencia) {
+          inicial[a.inscripcion_id] = 4; // Licencia oficial protegida
+        } else if (a.estado_asistencia_id) {
+          inicial[a.inscripcion_id] = a.estado_asistencia_id;
+        } else {
+          inicial[a.inscripcion_id] = 1; // Presente por defecto
+        }
+      });
+      setMarcasAsistencia(inicial);
+      setModalAsistenciaAbierto(true);
+    } catch (err) {
+      console.error("Error abriendo sesión de hoy:", err);
+      alert("No se pudo iniciar la toma de asistencia para hoy. Verifica que el servidor esté activo.");
+    } finally {
+      setCargandoSesion(false);
+    }
+  };
+
+  const handleMarcarTodos = (estadoId: 1 | 2) => {
+    setMarcasAsistencia((prev) => {
+      const actual = { ...prev };
+      alumnosAsistencia.forEach((a) => {
+        if (!a.tiene_licencia) {
+          actual[a.inscripcion_id] = estadoId;
+        }
+      });
+      return actual;
+    });
+  };
+
+  const handleGuardarAsistenciaDocente = async () => {
+    if (!sesionHoy) return;
+    setGuardandoAsistencia(true);
+    try {
+      const items = alumnosAsistencia.map((a) => ({
+        inscripcion_id: a.inscripcion_id,
+        estudiante_id: a.estudiante_id,
+        estado_asistencia_id: marcasAsistencia[a.inscripcion_id] || 1,
+      }));
+      const sesActualizada = await guardarAsistenciaDocente(sesionHoy.id, items);
+      setSesionHoy(sesActualizada);
+      setMensajeExitoAsistencia("¡Asistencia registrada con éxito! Quedó en estado Pendiente de Confirmación para la Asistente Académica.");
+      setTimeout(() => {
+        setModalAsistenciaAbierto(false);
+        setMensajeExitoAsistencia("");
+      }, 1500);
+    } catch (err) {
+      console.error("Error al guardar asistencia:", err);
+      alert("Hubo un error al guardar la asistencia.");
+    } finally {
+      setGuardandoAsistencia(false);
+    }
   };
 
   return (
@@ -569,7 +662,28 @@ export function MisMateriasDocentePage() {
 
                   {/* Botones de acción principales */}
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* Botón Principal: Descargar Planilla de Asistencia PDF */}
+                    {/* Botón Principal: Llamar Asistencia de Hoy */}
+                    <button
+                      type="button"
+                      onClick={handleAbrirAsistenciaHoy}
+                      disabled={cargandoSesion}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-white shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                      style={{ background: "#059669" }}
+                    >
+                      {cargandoSesion ? (
+                        <>
+                          <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                          <span>Cargando Sesión...</span>
+                        </>
+                      ) : (
+                        <>
+                          <ClipboardCheck size={16} />
+                          <span>Llamar Asistencia de Hoy</span>
+                        </>
+                      )}
+                    </button>
+
+                    {/* Botón Descargar Planilla de Asistencia PDF */}
                     <button
                       type="button"
                       onClick={handleDescargarPlanillaPdf}
@@ -828,6 +942,268 @@ export function MisMateriasDocentePage() {
             </div>
           )}
         </>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL: TOMA RÁPIDA DE ASISTENCIA DEL DOCENTE                              */}
+      {/* ========================================================================= */}
+      {modalAsistenciaAbierto && sesionHoy && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !guardandoAsistencia) setModalAsistenciaAbierto(false);
+          }}
+        >
+          <div className="w-full max-w-4xl rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150">
+            {/* Cabecera del Modal */}
+            <div className="p-5 sm:p-6 bg-slate-900 text-white flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider">
+                    {asignaturaActiva?.asignatura_codigo || "MATERIA"}
+                  </span>
+                  <span className="text-slate-400 text-xs">·</span>
+                  <span className="text-xs text-slate-300 font-bold">
+                    Fecha: {sesionHoy.fecha_clase}
+                  </span>
+                  {sesionHoy.estado_sesion === "CONFIRMADA" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/30 text-emerald-300 px-2.5 py-0.5 text-[10px] font-bold">
+                      <CheckCircle2 size={12} /> Confirmada por Asistente Académica
+                    </span>
+                  ) : sesionHoy.estado_sesion === "CONFIRMADA_SIN_DOCENTE" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/30 text-rose-300 px-2.5 py-0.5 text-[10px] font-bold">
+                      <UserX size={12} /> Tomada por Asistente (Docente Ausente)
+                    </span>
+                  ) : sesionHoy.estado_sesion === "PENDIENTE_CONFIRMACION" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/30 text-amber-300 px-2.5 py-0.5 text-[10px] font-bold">
+                      <Clock size={12} /> Lista Guardada (Pendiente Confirmación Asistente)
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/30 text-blue-300 px-2.5 py-0.5 text-[10px] font-bold">
+                      <ClipboardCheck size={12} /> Nueva Sesión
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                  Llamar Lista: {asignaturaActiva?.asignatura_nombre}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Paralelo: <strong>{asignaturaActiva?.grupo_nombre || "Único"}</strong> · Turno: <strong>{asignaturaActiva?.turno_nombre || "Regular"}</strong>
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => !guardandoAsistencia && setModalAsistenciaAbierto(false)}
+                className="rounded-full p-2 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Barra de Acciones Rápidas y Contadores */}
+            {(() => {
+              const sesionBloqueada = Boolean(
+                sesionHoy?.estado_sesion && sesionHoy.estado_sesion !== "ABIERTA"
+              );
+              return (
+                <>
+                  <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    {/* Contadores en vivo */}
+                    <div className="flex items-center gap-3 font-bold">
+                      <span className="text-slate-500">
+                        Total: <strong className="text-slate-800">{alumnosAsistencia.length}</strong>
+                      </span>
+                      <span className="text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-md">
+                        Presentes: <strong>{Object.values(marcasAsistencia).filter((v) => v === 1).length}</strong>
+                      </span>
+                      <span className="text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded-md">
+                        Faltas: <strong>{Object.values(marcasAsistencia).filter((v) => v === 2).length}</strong>
+                      </span>
+                      {alumnosAsistencia.some((a) => a.tiene_licencia) && (
+                        <span className="text-blue-700 bg-blue-100/80 px-2 py-0.5 rounded-md">
+                          Licencias: <strong>{alumnosAsistencia.filter((a) => a.tiene_licencia).length}</strong>
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Botones de acción masiva */}
+                    {!sesionBloqueada && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleMarcarTodos(1)}
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
+                        >
+                          <Check size={13} />
+                          <span>Todos Presentes</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMarcarTodos(2)}
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                        >
+                          <X size={13} />
+                          <span>Todos Falta</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {sesionBloqueada && (
+                    <div className="p-3 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-2">
+                      <Lock size={16} className="text-amber-600 shrink-0" />
+                      <span>
+                        Esta lista ya fue registrada (Estado: {sesionHoy?.estado_sesion === "PENDIENTE_CONFIRMACION" ? "Pendiente de Confirmación por Asistencia" : "Confirmada"}). No se pueden modificar las marcas porque ya fue enviada.
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Mensaje de éxito si aplica */}
+                  {mensajeExitoAsistencia && (
+                    <div className="p-3 bg-emerald-50 border-b border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2 animate-in fade-in">
+                      <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                      <span>{mensajeExitoAsistencia}</span>
+                    </div>
+                  )}
+
+                  {/* Nómina de Estudiantes para Pasar Lista */}
+                  <div className="flex-1 overflow-y-auto p-4 sm:p-6 divide-y divide-slate-100">
+                    {alumnosAsistencia.length === 0 ? (
+                      <div className="py-12 text-center text-slate-400 text-sm">
+                        No hay estudiantes inscritos en esta materia.
+                      </div>
+                    ) : (
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-400">
+                            <th className="py-2.5 px-3 w-10 text-center">#</th>
+                            <th className="py-2.5 px-3">Estudiante</th>
+                            <th className="py-2.5 px-3 w-32">C.I.</th>
+                            <th className="py-2.5 px-3 text-right">Marcación</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {alumnosAsistencia.map((a, idx) => {
+                            const marca = marcasAsistencia[a.inscripcion_id] || 1;
+                            return (
+                              <tr key={a.inscripcion_id} className="hover:bg-slate-50/80 transition-colors">
+                                <td className="py-3 px-3 text-center text-slate-400 font-bold">{idx + 1}</td>
+                                <td className="py-3 px-3">
+                                  <span className="font-extrabold text-slate-900 block text-sm">
+                                    {a.nombre_completo}
+                                  </span>
+                                  {a.codigo_estudiante && (
+                                    <span className="text-[10px] text-slate-400 font-mono">
+                                      Código: {a.codigo_estudiante}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3 font-mono font-bold text-slate-700">
+                                  {a.cedula_identidad || "—"}
+                                </td>
+                                <td className="py-3 px-3 text-right">
+                                  {a.tiene_licencia ? (
+                                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs font-black shadow-2xs">
+                                      <FileCheck size={14} />
+                                      <span>LICENCIA OFICIAL</span>
+                                      {a.licencia_motivo && (
+                                        <span className="font-normal text-blue-600 hidden sm:inline">
+                                          ({a.licencia_motivo})
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="inline-flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                                      <button
+                                        type="button"
+                                        disabled={sesionBloqueada}
+                                        onClick={() =>
+                                          setMarcasAsistencia((p) => ({ ...p, [a.inscripcion_id]: 1 }))
+                                        }
+                                        className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                                          sesionBloqueada ? "cursor-not-allowed opacity-80" : "cursor-pointer"
+                                        } ${
+                                          marca === 1
+                                            ? "bg-emerald-600 text-white shadow-xs"
+                                            : "text-slate-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                        }`}
+                                      >
+                                        <Check size={13} />
+                                        <span>Presente</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        disabled={sesionBloqueada}
+                                        onClick={() =>
+                                          setMarcasAsistencia((p) => ({ ...p, [a.inscripcion_id]: 2 }))
+                                        }
+                                        className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                                          sesionBloqueada ? "cursor-not-allowed opacity-80" : "cursor-pointer"
+                                        } ${
+                                          marca === 2
+                                            ? "bg-rose-600 text-white shadow-xs"
+                                            : "text-slate-600 hover:text-rose-700 hover:bg-rose-50"
+                                        }`}
+                                      >
+                                        <X size={13} />
+                                        <span>Falta</span>
+                                      </button>
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+
+                  {/* Pie del Modal con Guardado */}
+                  <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setModalAsistenciaAbierto(false)}
+                      disabled={guardandoAsistencia}
+                      className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
+                    >
+                      Cerrar
+                    </button>
+
+                    {sesionBloqueada ? (
+                      <div className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-slate-500 bg-slate-200 border border-slate-300">
+                        <Lock size={15} />
+                        <span>Lista Ya Registrada</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleGuardarAsistenciaDocente}
+                        disabled={guardandoAsistencia || alumnosAsistencia.length === 0}
+                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-white shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                        style={{ background: PRIMARY }}
+                      >
+                        {guardandoAsistencia ? (
+                          <>
+                            <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                            <span>Guardando Asistencia...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 size={16} />
+                            <span>Guardar Asistencia de Hoy</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
       )}
     </section>
   );

@@ -148,7 +148,7 @@ export function AppRouter() {
             <Route path="/secretaria/matriculaciones" element={<MatriculacionesPage />} />
             <Route path="/secretaria/horarios"        element={<AsignacionHorariosPage />} />
             <Route path="/secretaria/panel-alumnos"   element={<PanelAlumnosPage />} />
-            <Route path="/secretaria/asistencias"     element={<AsistenciasSecretariaPage />} />
+            <Route path="/secretaria/asistencias"     element={<AsistenciasPage />} />
             <Route path="/secretaria/calificaciones"  element={<CalificacionesPage />} />
             <Route path="/secretaria/reporte-abandono" element={<ReporteAbandonoPage />} />
           </Route>

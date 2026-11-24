@@ -27,6 +27,7 @@ import type {
   ImportacionResultado,
   InscritoEnOferta,
   Estudiante,
+  LicenciaEstudiante,
   LoginPayload,
   Matriculacion,
   Modalidad,
@@ -47,6 +48,7 @@ import type {
   SesionResumen,
   TokenResponse,
   Usuario,
+  ReporteAsistenciaAlumno,
 } from "../types/api";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api/v1";
@@ -953,6 +955,61 @@ export async function fetchSesionesPorOferta(
 export async function fetchAlumnosPorSesion(sesion_id: number): Promise<AlumnoParaSesion[]> {
   const { data } = await api.get<AlumnoParaSesion[]>(`/sesiones/${sesion_id}/alumnos`);
   return Array.isArray(data) ? data : [];
+}
+
+export async function fetchSesionHoy(oferta_asignatura_id: number): Promise<SesionResumen> {
+  const { data } = await api.get<SesionResumen>("/sesiones/hoy", {
+    params: { oferta_asignatura_id },
+  });
+  return data;
+}
+
+export async function guardarAsistenciaDocente(
+  sesion_id: number,
+  items: { inscripcion_id: number; estudiante_id: number; estado_asistencia_id: number; observacion?: string | null }[],
+  observacion_general?: string | null,
+): Promise<SesionResumen> {
+  const { data } = await api.post<SesionResumen>(`/sesiones/${sesion_id}/guardar-docente`, {
+    items,
+    observacion_general,
+  });
+  return data;
+}
+
+export async function confirmarAsistenciaAsistente(
+  sesion_id: number,
+  payload: {
+    docente_asistio: boolean;
+    observacion_asistente?: string | null;
+    rectificaciones?: { inscripcion_id: number; estudiante_id: number; nuevo_estado_id: number; observacion?: string | null }[];
+  },
+): Promise<SesionResumen> {
+  const { data } = await api.post<SesionResumen>(`/sesiones/${sesion_id}/confirmar-asistente`, {
+    docente_asistio: payload.docente_asistio,
+    observacion_asistente: payload.observacion_asistente,
+    rectificaciones: payload.rectificaciones || [],
+  });
+  return data;
+}
+
+export async function fetchLicencias(params?: { estudiante_id?: number; fecha?: string }): Promise<LicenciaEstudiante[]> {
+  const { data } = await api.get<LicenciaEstudiante[]>("/sesiones/licencias", { params });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function crearLicencia(payload: {
+  estudiante_id: number;
+  fecha_inicio: string;
+  fecha_fin: string;
+  motivo: string;
+  documento_adjunto?: string | null;
+}): Promise<LicenciaEstudiante> {
+  const { data } = await api.post<LicenciaEstudiante>("/sesiones/licencias", payload);
+  return data;
+}
+
+export async function anularLicencia(licencia_id: number): Promise<void> {
+  await api.delete(`/sesiones/licencias/${licencia_id}`);
 }
 
 export async function fetchEstadosAsistencia(): Promise<EstadoAsistencia[]> {
@@ -3102,5 +3159,27 @@ export async function fetchDetalleTurnoCaja(turnoId: number): Promise<TurnoCajaL
 export async function descargarActaArqueoPdf(turnoId: number): Promise<Blob> {
   const { data } = await api.get<Blob>(`/cajera/turnos/${turnoId}/acta-pdf`, { responseType: "blob" });
   return data;
+}
+
+export async function fetchReporteAsistencias(params: {
+  page?: number;
+  page_size?: number;
+  carrera_id?: number | null;
+  oferta_asignatura_id?: number | null;
+  periodo_academico_id?: number | null;
+  solo_en_riesgo?: boolean;
+  umbral_riesgo?: number;
+}): Promise<{ items: ReporteAsistenciaAlumno[]; meta: { page: number; page_size: number; total: number; total_pages: number } }> {
+  const q: Record<string, string | number | boolean> = {
+    page: params.page ?? 1,
+    page_size: params.page_size ?? 25,
+  };
+  if (params.carrera_id) q.carrera_id = params.carrera_id;
+  if (params.oferta_asignatura_id) q.oferta_asignatura_id = params.oferta_asignatura_id;
+  if (params.periodo_academico_id) q.periodo_academico_id = params.periodo_academico_id;
+  if (params.solo_en_riesgo) q.solo_en_riesgo = true;
+  if (params.umbral_riesgo != null) q.umbral_riesgo = params.umbral_riesgo;
+  const { data } = await api.get("/asistencias/reporte", { params: q });
+  return data as { items: ReporteAsistenciaAlumno[]; meta: { page: number; page_size: number; total: number; total_pages: number } };
 }
 
