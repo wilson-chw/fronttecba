@@ -2997,6 +2997,83 @@ export async function fetchMiKardex(): Promise<EstudianteKardexData> {
   return data;
 }
 
+// ── Horario del Estudiante ─────────────────────────────────────────────
+export interface EstudianteHorarioBloque {
+  id: number;
+  oferta_id: number;
+  asignatura_id: number;
+  asignatura_codigo: string;
+  asignatura_nombre: string;
+  docente_id?: number | null;
+  docente_nombre: string;
+  dia_semana: number;
+  dia_nombre: string;
+  hora_inicio: string;
+  hora_fin: string;
+  duracion_horas: number;
+  turno?: string;
+  grupo?: string;
+}
+
+export interface EstudianteHorarioMateria {
+  oferta_id: number;
+  asignatura_id: number;
+  codigo: string;
+  nombre: string;
+  carrera_nombre?: string;
+  docente_nombre: string;
+  turno: string;
+  grupo: string;
+  estado_inscripcion: string;
+  horarios: string[];
+  horas_semanales: number;
+}
+
+export interface EstudianteHorarioResumen {
+  materias_inscritas: number;
+  horas_semanales: number;
+  dias_clases: number;
+}
+
+export interface PeriodoDisponibleItem {
+  id: number;
+  nombre: string;
+  gestion: string | number;
+}
+
+export interface EstudianteHorarioData {
+  estudiante: {
+    id: number;
+    nombre_completo?: string | null;
+    codigo_estudiante?: string | null;
+    cedula_identidad?: string | null;
+    carrera_nombre?: string | null;
+    facultad_nombre?: string | null;
+    gestion?: string | number | null;
+    periodo_nombre?: string | null;
+    periodo_id?: number | null;
+    turno_nombre?: string | null;
+    grupo_nombre?: string | null;
+    foto_url?: string | null;
+  };
+  resumen: EstudianteHorarioResumen;
+  periodos_disponibles: PeriodoDisponibleItem[];
+  periodo_activo_id: number | null;
+  horario_semanal: EstudianteHorarioBloque[];
+  materias: EstudianteHorarioMateria[];
+}
+
+export async function fetchMiHorarioEstudiante(periodoAcademicoId?: number): Promise<EstudianteHorarioData> {
+  const params = periodoAcademicoId ? { periodo_academico_id: periodoAcademicoId } : {};
+  const { data } = await api.get<EstudianteHorarioData>("/estudiantes/mi-horario", { params });
+  return data;
+}
+
+export async function fetchMateriaDetalle(ofertaId: number): Promise<EstudianteHorarioMateria> {
+  const { data } = await api.get<EstudianteHorarioMateria>(`/estudiantes/materias/${ofertaId}/detalle`);
+  return data;
+}
+
 // ── Turnos de Caja y Arqueo ──────────────────────────────────────────
 export interface TurnoCajaActual {
   id: number;
