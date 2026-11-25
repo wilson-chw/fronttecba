@@ -13,8 +13,8 @@ El sistema **SGETECBA** presenta una base arquitectónica sólida y moderna para
 Estado consolidado por módulos:
 - Los módulos de **Marketing**, **Contabilidad/Cajera (Operativa)** y **Asistente Académico / Asistencias** poseen un grado de desarrollo completo e integración real con PostgreSQL.
 - El **Portal del Docente** cuenta con visor de horarios, explorador de estudiantes, descarga de planillas oficiales en PDF y el nuevo **módulo de toma de asistencia diaria en aula** con guardado seguro y bloqueo automático contra modificaciones no autorizadas.
-- El **Portal Asistente Académico** incorpora la **Supervisión de Aulas en Vivo**, verificación presencial de docentes, rectificación inmediata de marcas estudiantiles (presente a falta/retraso), apertura de aula directa por docente ausente, gestión oficial de licencias/permisos y el nuevo tablero de **Reportes de Asistencia por Materia**.
-- El **Portal del Estudiante** cuenta con autenticación directa con credenciales CI/código, dashboard completo con métricas en tiempo real y módulo de perfil con edición de datos y carga de fotografía.
+- El **Portal Asistente Académico** incorpora la **Supervisión de Aulas en Vivo**, verificación presencial de docentes, rectificación inmediata de marcas estudiantiles (presente a falta/retraso), apertura de aula directa por docente ausente, gestión oficial de licencias/permisos y el tablero unificado de **Reportes de Asistencia por Materia** con exportación a Excel/CSV.
+- El **Portal del Estudiante** cuenta con autenticación directa con credenciales CI/código, dashboard completo con métricas en tiempo real, módulo de perfil con edición de datos y carga de fotografía, visor oficial de **Kardex Académico con descarga PDF** y el nuevo **Horario Semanal Interactivo**.
 
 ---
 
@@ -22,13 +22,13 @@ Estado consolidado por módulos:
 
 | Portal | Estado Global | Funcionalidades Requeridas | Implementadas 🟩 | Parciales 🟨 | Pendientes 🟥 | % Avance Real |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1. Portal del Estudiante** | 🟩 Avanzado | 7 | 3 | 4 | 0 | **71.4%** |
+| **1. Portal del Estudiante** | 🟩 Avanzado | 7 | 4 | 3 | 0 | **78.6%** |
 | **2. Portal del Docente** | 🟨 Parcial / Operativo | 9 | 3 | 3 | 3 | **50.0%** |
 | **3. Portal Asistente Académico** | 🟩 Completo / Avanzado | 17 | 12 | 3 | 2 | **79.4%** |
 | **4. Portal Marketing** | 🟩 Completo | 4 | 4 | 0 | 0 | **100%** |
 | **5. Portal Administrador** | 🟩 Avanzado | 8 | 5 | 2 | 1 | **75%** |
 | **6. Portal Contabilidad / Cajera** | 🟩 Completo | 10 | 10 | 0 | 0 | **100%** |
-| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **37** | **12** | **6** | **78.2%** |
+| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **38** | **11** | **6** | **79.1%** |
 
 ---
 
@@ -44,16 +44,16 @@ Estado consolidado por módulos:
 
 ### 3.1. Portal del Estudiante
 
-> **Diagnóstico General:** El Portal del Estudiante ha alcanzado un alto nivel de madurez operativa tras la incorporación del módulo **Mi Perfil** (`MiPerfil.tsx`) y el rediseño integral del **Dashboard Estudiantil** (`PortalEstudiante.tsx`), ambos conectados a endpoints reales de backend (`/estudiantes/dashboard` y `/estudiantes/mi-perfil`). El alumno cuenta con visualización de datos personales con edición en vivo (teléfono, correo, dirección), carga de fotografía de perfil, tarjetas de métricas en tiempo real (materias, promedio, % asistencia, saldo pendiente), panel de rendimiento académico, visor de próximas clases, últimas calificaciones y bandeja de notificaciones institucionales.
+> **Diagnóstico General:** El Portal del Estudiante ha alcanzado un alto nivel de madurez operativa tras la incorporación del módulo **Mi Perfil** (`MiPerfil.tsx`), el visor de **Kardex Académico** con descarga en PDF (`MiKardex.tsx`), el nuevo módulo de **Mi Horario Semanal** (`MiHorario.tsx`) y el rediseño integral del **Dashboard Estudiantil** (`PortalEstudiante.tsx`), todos conectados a endpoints reales de backend (`/estudiantes/dashboard`, `/estudiantes/mi-perfil`, `/estudiantes/mi-kardex` y `/estudiantes/mi-horario`). El alumno cuenta con visualización de datos personales con edición en vivo, fotografía de perfil, calendario interactivo de clases por materias, descarga oficial de notas y panel de notificaciones institucionales.
 
 | N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
 | :---: | :--- | :---: | :--- | :--- |
-| 1.1 | Visualización de su Kardex e información del estudiante | 🟩 [✓] | `MiPerfil.tsx`, `PortalEstudiante.tsx`, `estudiantes.py` (`/mi-perfil`) | **Completo:** Módulo dedicado `/estudiantes/perfil` con ficha completa: datos personales con edición en vivo, información académica (facultad, carrera, turno, grupo, matrícula), subida de foto de perfil y ficha financiera. |
-| 1.2 | Visualización de calificaciones parciales y finales | 🟨 [~] | `PortalEstudiante.tsx`, `estudiantes.py` (`/dashboard`) | **Avanzado:** Sección *"Últimas Calificaciones"* conectada en el dashboard principal mostrando materia, tipo de evaluación, nota y estado. |
+| 1.1 | Visualización de su Kardex e información del estudiante | 🟩 [✓] | `MiPerfil.tsx`, `MiKardex.tsx`, `estudiantes.py` (`/mi-perfil`, `/mi-kardex`) | **Completo:** Módulo de perfil `/estudiantes/perfil` con ficha personal y financiera, y módulo dedicado `/estudiantes/kardex` con desglose histórico de materias aprobadas/reprobadas, porcentajes de avance y descarga oficial en PDF (`/mi-kardex/pdf`). |
+| 1.2 | Visualización de calificaciones parciales y finales | 🟨 [~] | `PortalEstudiante.tsx`, `MiKardex.tsx`, `estudiantes.py` | **Avanzado:** Visualización de notas finales en Kardex y últimas calificaciones en Dashboard. Queda pendiente crear la pantalla dedicada `/estudiantes/calificaciones` para el desglose específico de parciales en curso. |
 | 1.3 | Visualización de rendimiento académico según notas de docentes | 🟩 [✓] | `PortalEstudiante.tsx`, `estudiantes.py` (`/dashboard`) | **Completo:** Sección *"Mi Rendimiento Académico"* en dashboard con indicador de promedio actual, meta institucional, escala cualitativa y tendencia histórica. |
-| 1.4 | Visualización del horario semanal de clases | 🟨 [~] | `PortalEstudiante.tsx`, `estudiantes.py` (`/dashboard`) | **Avanzado:** Sección *"Próximas Clases"* que lista horario, asignatura y aula asignada para el día. |
-| 1.5 | Registro y consulta de asistencias acumuladas por materia | 🟨 [~] | `PortalEstudiante.tsx`, `estudiantes.py` (`/dashboard`) | **Avanzado:** Tarjeta KPI destacada de *Asistencia General* (%) con cálculo en vivo y tendencia porcentual en el dashboard. |
-| 1.6 | Consulta del estado de cuenta financiero y cronograma de vencimientos | 🟨 [~] | `PortalEstudiante.tsx`, `MiPerfil.tsx`, `cajera.py` | **Avanzado:** Tarjeta KPI de *Saldo Pendiente* con alerta visual de cuotas y bloque de información de cuenta/beca en el perfil del estudiante. |
+| 1.4 | Visualización del horario semanal de clases | 🟩 [✓] | `MiHorario.tsx`, `estudiantes.py` (`/mi-horario`) | **Completo:** Módulo dedicado `/estudiantes/horario` con calendario semanal interactivo (Lunes a Sábado), código cromático suave por materia, selector de período, modal con detalle de docente/paralelo/aula y tarjetas resumen (materias, horas semanales y días). |
+| 1.5 | Registro y consulta de asistencias acumuladas por materia | 🟨 [~] | `PortalEstudiante.tsx`, `estudiantes.py` (`/dashboard`) | **Avanzado:** Tarjeta KPI destacada de *Asistencia General* (%) con cálculo en vivo y tendencia porcentual en el dashboard. Pendiente crear vista de desglose por materia `/estudiantes/asistencias`. |
+| 1.6 | Consulta del estado de cuenta financiero y cronograma de vencimientos | 🟨 [~] | `PortalEstudiante.tsx`, `MiPerfil.tsx`, `cajera.py` | **Avanzado:** Tarjeta KPI de *Saldo Pendiente* con alerta visual de cuotas y bloque de información de cuenta/beca en el perfil del estudiante. Pendiente vista detallada `/estudiantes/cuenta`. |
 | 1.7 | Notificaciones y avisos sobre cambios de horario, vencimientos y avisos | 🟩 [✓] | `PortalEstudiante.tsx`, `EstudianteLayout.tsx` | **Completo:** Panel de *"Notificaciones Recientes"* con tarjetas temáticas de avisos y campana en el header superior con indicador dinámico de avisos no leídos. |
 
 ---
@@ -221,14 +221,17 @@ Para alcanzar el 100% de los requerimientos especificados por la institución, s
 3. Incorporar la importación/exportación de actas de notas en Excel para los docentes.
 4. Agregar el flujo de cierre y bloqueo definitivo de actas para Secretaría/Admin.
 
-### Fase 3: Portal del Estudiante (Prioridad Media-Alta)
-1. Crear el rol `ROLE_ESTUDIANTE` en backend y asociar `usuario_id` en la tabla `estudiantes`.
-2. Generar credenciales de acceso para los alumnos (ej: usuario = código de estudiante o CI).
-3. Desarrollar `EstudianteLayout.tsx` con las vistas de:
-   - Mi Kardex e información personal.
-   - Mi Horario semanal.
-   - Mis Calificaciones y asistencia por materia.
-   - Estado de Cuenta financiero y cuotas pendientes.
+### Fase 3: Portal del Estudiante (Prioridad Media-Alta - Avance: 78.6%)
+1. ~~Crear el rol `ROLE_ESTUDIANTE` en backend y autenticación directa por C.I. / código.~~ *(Completado al 100%)*
+2. ~~Desarrollar `EstudianteLayout.tsx` y navegación institucional.~~ *(Completado al 100%)*
+3. ~~Implementar Dashboard del Estudiante (`PortalEstudiante.tsx`) con métricas en vivo, rendimiento y próximas clases.~~ *(Completado al 100%)*
+4. ~~Implementar módulo de Mi Perfil (`MiPerfil.tsx`) con edición de datos personales, fotografía y ficha financiera.~~ *(Completado al 100%)*
+5. ~~Implementar módulo de Mi Kardex (`MiKardex.tsx`) con historial completo de materias, filtros de gestión y descarga oficial en PDF.~~ *(Completado al 100%)*
+6. ~~Implementar módulo de Mi Horario (`MiHorario.tsx`) con calendario semanal interactivo, materias codificadas por color, selector de período y tarjetas de resumen.~~ *(Completado al 100% el 25/Nov/2026)*
+7. Desarrollar las vistas dedicadas pendientes de la barra de navegación:
+   - `/estudiantes/calificaciones`: Desglose detallado de notas por parciales e hitos en curso.
+   - `/estudiantes/asistencias`: Detalle histórico de faltas, licencias y retrasos materia por materia.
+   - `/estudiantes/cuenta`: Cronograma de vencimientos de cuotas, recibos de caja y estado financiero extendido.
 
 ### Fase 4: Completitud de Caja y Reportes Especiales (Prioridad Media)
 1. ~~Implementar la tabla y endpoints de **Apertura y Cierre de Turno de Caja** (saldo inicial, saldo final, arqueo y reporte de cuadre).~~ (Completado al 100%)
@@ -241,6 +244,39 @@ Para alcanzar el 100% de los requerimientos especificados por la institución, s
 ## 8. Bitácora de Avances, Mejoras y Funcionalidades Adicionales Implementadas
 
 En esta sección se documentan de forma cronológica y técnica todos los avances, nuevas características y mejoras implementadas en la plataforma para facilitar su posterior documentación oficial:
+
+### 📅 Sesión: 25 de Noviembre de 2026
+
+#### 1. Módulo Oficial de Horario Semanal Interactivo del Estudiante (Portal Estudiante - Módulo 1.4)
+- **Objetivo:** Brindar a los alumnos una experiencia completa, clara y en tiempo real para consultar su calendario semanal de clases, distribución por días y bloques de horas, docentes a cargo, aulas físicas asignadas y materias inscritas por período académico.
+- **Cambios realizados:**
+  - **Backend (`backend/app/api/v1/routes/estudiantes.py`):**
+    - Implementación del endpoint oficial `GET /api/v1/estudiantes/mi-horario` (y su ruta alternativa `/horario`) que consulta las asignaturas vigentes en las que está inscrito el estudiante autenticado a través de `sgetecba.inscripciones`, relacionando `sgetecba.ofertas_asignaturas`, `sgetecba.horario_clases`, `sgetecba.docentes`, `sgetecba.turnos` y `sgetecba.grupos`.
+    - Normalización y cálculo automático de duración en horas por bloque semanal, días con clases activos y ordenamiento cronológico.
+    - Endpoint auxiliar `GET /api/v1/estudiantes/materias/{oferta_id}/detalle` para inspección rápida de información extendida de la materia.
+  - **Cliente API Frontend (`frontend/src/api/client.ts`):**
+    - Interfaces TypeScript `EstudianteHorarioData`, `EstudianteHorarioBloque`, `EstudianteHorarioMateria`, `EstudianteHorarioResumen`.
+    - Funciones exportadas: `fetchMiHorarioEstudiante(periodoAcademicoId?)` y `fetchMateriaDetalle(ofertaId)`.
+  - **Componente Visual (`frontend/src/pages/estudiante/MiHorario.tsx`):**
+    - Interfaz interactiva y moderna con dos modos de visualización:
+      1. **Vista de Calendario Semanal:** Columnas de Lunes a Sábado con bloques visuales codificados con una paleta cromática suave (`PALETA_MATERIAS`) para distinguir cada materia, mostrando horario, nombre de la asignatura, docente, aula y turno.
+      2. **Vista de Tarjetas de Asignaturas:** Listado detallado de cada materia con horas semanales, horarios agrupados y docente.
+    - **Selector de Período Académico:** Menú desplegable para alternar entre diferentes períodos académicos inscritos.
+    - **Tarjetas de KPIs en Tiempo Real:** Total de materias inscritas, total de horas de clases por semana y cantidad de días de asistencia.
+    - **Modal de Detalle de Materia:** Ventana emergente con información institucional completa de la materia seleccionada al hacer clic sobre un bloque horario.
+  - **Enrutamiento y Navegación (`AppRouter.tsx`, `EstudianteLayout.tsx`):**
+    - Ruta `/estudiantes/horario` registrada con `RolGuard([ROLE_ESTUDIANTE, ROLE_ADMIN])` dentro de `EstudianteLayout`.
+    - Integrada con el botón *"Mi horario"* (ícono `CalendarDays`) de la barra lateral.
+  - **Pruebas Automatizadas (`backend/tests/test_estudiantes_horario.py`):**
+    - Suite de 4 pruebas unitarias que validan: rechazo a llamadas no autenticadas (401), respuesta exitosa con estructura correcta para estudiantes regulares, respuesta sin errores para estudiantes sin horarios registrados, y resolución robusta del perfil por identificador (`sub`) en caso de discrepancias de ID.
+- **Archivos impactados:**
+  - `backend/app/api/v1/routes/estudiantes.py`
+  - `backend/tests/test_estudiantes_horario.py`
+  - `frontend/src/api/client.ts`
+  - `frontend/src/pages/estudiante/MiHorario.tsx`
+  - `frontend/src/routes/AppRouter.tsx`
+
+---
 
 ### 📅 Sesión: 24 de Noviembre de 2026
 
