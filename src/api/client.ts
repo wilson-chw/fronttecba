@@ -3260,3 +3260,180 @@ export async function fetchReporteAsistencias(params: {
   return data as { items: ReporteAsistenciaAlumno[]; meta: { page: number; page_size: number; total: number; total_pages: number } };
 }
 
+// ── Mi Estado de Cuenta Estudiante ────────────────────────────────────
+export interface EstudianteEstadoCuentaHeader {
+  id: number;
+  nombres: string;
+  apellido_paterno?: string | null;
+  apellido_materno?: string | null;
+  nombre_completo: string;
+  codigo_estudiante?: string | null;
+  cedula_identidad?: string | null;
+  carrera_id?: number | null;
+  carrera_nombre?: string | null;
+  facultad_id?: number | null;
+  facultad_nombre?: string | null;
+  periodo_nombre?: string | null;
+  gestion?: number | null;
+  foto_url?: string | null;
+}
+
+export interface ResumenPlanData {
+  total_plan: number;
+  total_pagado: number;
+  saldo_pendiente: number;
+  descuento_aplicado: number;
+  monto_original: number;
+  monto_final: number;
+  porcentaje_pagado: number;
+  estado: string;
+  estado_display: string;
+}
+
+export interface DetalleCuentaData {
+  plan_id?: number | null;
+  nombre_plan: string;
+  carrera: string;
+  periodo: string;
+  total_colegiatura: number;
+  total_inicial: number;
+  anticipo_aplicado: number;
+  monto_original: number;
+  descuentos_aplicados: number;
+  monto_final: number;
+  total_pagado: number;
+  saldo_pendiente: number;
+  estado: string;
+  observacion?: string | null;
+}
+
+export interface ReciboAsociadoItem {
+  pago_id: number;
+  numero_recibo: string;
+  monto: number;
+  fecha_pago?: string | null;
+  metodo_pago: string;
+  grupo_comprobante?: string | null;
+}
+
+export interface CuotaItemData {
+  id: number;
+  nro_cuota: number;
+  tipo: string;
+  concepto: string;
+  fecha_vencimiento: string;
+  monto_original: number;
+  descuento_aplicado: number;
+  monto_final: number;
+  monto_pagado: number;
+  saldo_pendiente: number;
+  estado: "PAGADO" | "PENDIENTE" | "VENCIDO" | string;
+  recibos?: ReciboAsociadoItem[];
+}
+
+export interface PagoHistorialData {
+  id: number;
+  numero_recibo: string;
+  fecha_pago: string;
+  concepto: string;
+  descripcion: string;
+  monto: number;
+  metodo_pago: string;
+  estado: string;
+  grupo_comprobante?: string | null;
+  plan_item_id?: number | null;
+  nro_cuota?: number | null;
+}
+
+export interface BecaBeneficioItem {
+  id: number;
+  tipo_beca: string;
+  codigo?: string | null;
+  descripcion?: string | null;
+  porcentaje_descuento: number;
+  monto_descontado: number;
+  estado: string;
+  condicion?: string | null;
+}
+
+export interface BecaDescuentoData {
+  tiene_beneficio: boolean;
+  beneficios: BecaBeneficioItem[];
+  monto_original: number;
+  descuento_aplicado: number;
+  monto_final: number;
+}
+
+export interface OtroIngresoTransaccion {
+  id: number;
+  numero_recibo: string;
+  fecha: string;
+  concepto: string;
+  descripcion: string;
+  monto: number;
+  metodo_pago: string;
+  estado: string;
+  grupo_comprobante?: string | null;
+}
+
+export interface ConceptoCatalogoItem {
+  id: number;
+  codigo: string;
+  nombre: string;
+  monto_default: number;
+  descripcion?: string | null;
+  carreras_aplicables?: string | null;
+}
+
+export interface OtrosIngresosData {
+  tiene_otros_ingresos: boolean;
+  transacciones: OtroIngresoTransaccion[];
+  conceptos_catalogo: ConceptoCatalogoItem[];
+}
+
+export interface EstudianteEstadoCuentaData {
+  estudiante: EstudianteEstadoCuentaHeader;
+  gestiones_disponibles: number[];
+  gestion_activa: number;
+  tiene_plan: boolean;
+  resumen_plan: ResumenPlanData;
+  detalle_cuenta: DetalleCuentaData;
+  cronograma_cuotas: CuotaItemData[];
+  historial_pagos: PagoHistorialData[];
+  becas_descuentos: BecaDescuentoData;
+  otros_ingresos: OtrosIngresosData;
+}
+
+export interface ReciboDetalleData {
+  pago_id: number;
+  numero_recibo: string;
+  nombre_estudiante: string;
+  codigo_estudiante: string;
+  cedula_identidad: string;
+  carrera: string;
+  fecha_pago: string;
+  metodo_pago: string;
+  concepto: string;
+  descripcion: string;
+  monto: number;
+  estado: string;
+  grupo_comprobante?: string | null;
+  observacion?: string | null;
+}
+
+export async function fetchMiEstadoCuenta(gestion?: number): Promise<EstudianteEstadoCuentaData> {
+  const params = gestion ? { gestion } : {};
+  const { data } = await api.get<EstudianteEstadoCuentaData>("/estudiantes/estado-cuenta", { params });
+  return data;
+}
+
+export async function fetchReciboDetalle(pagoId: number): Promise<ReciboDetalleData> {
+  const { data } = await api.get<ReciboDetalleData>(`/estudiantes/recibos/${pagoId}/detalle`);
+  return data;
+}
+
+export async function descargarReciboPdf(pagoId: number): Promise<Blob> {
+  const { data } = await api.get<Blob>(`/estudiantes/recibos/${pagoId}/pdf`, { responseType: "blob" });
+  return data;
+}
+

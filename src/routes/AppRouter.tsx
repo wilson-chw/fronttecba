@@ -24,6 +24,7 @@ import { PortalEstudiantePage } from "../pages/estudiante/PortalEstudiante";
 import { MiPerfilPage } from "../pages/estudiante/MiPerfil";
 import { MiKardex as MiKardexPage } from "../pages/estudiante/MiKardex";
 import { MiHorario as MiHorarioPage } from "../pages/estudiante/MiHorario";
+import { MiEstadoCuenta as MiEstadoCuentaPage } from "../pages/estudiante/MiEstadoCuenta";
 import { AsignaturasPage } from "../pages/Asignaturas";
 import { AsistenciasPage } from "../pages/Asistencias";
 import { CarrerasPage } from "../pages/Carreras";
@@ -123,6 +124,7 @@ export function AppRouter() {
             <Route path="/estudiantes/perfil" element={<MiPerfilPage />} />
             <Route path="/estudiantes/kardex" element={<MiKardexPage />} />
             <Route path="/estudiantes/horario" element={<MiHorarioPage />} />
+            <Route path="/estudiantes/cuenta" element={<MiEstadoCuentaPage />} />
           </Route>
         </Route>
 
