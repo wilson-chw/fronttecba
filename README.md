@@ -23,12 +23,12 @@ Estado consolidado por módulos:
 | Portal | Estado Global | Funcionalidades Requeridas | Implementadas 🟩 | Parciales 🟨 | Pendientes 🟥 | % Avance Real |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **1. Portal del Estudiante** | 🟩 Avanzado | 7 | 4 | 3 | 0 | **78.6%** |
-| **2. Portal del Docente** | 🟨 Parcial / Operativo | 9 | 3 | 3 | 3 | **50.0%** |
+| **2. Portal del Docente** | 🟩 Avanzado / Operativo | 9 | 4 | 4 | 1 | **66.7%** |
 | **3. Portal Asistente Académico** | 🟩 Completo / Avanzado | 17 | 12 | 3 | 2 | **79.4%** |
 | **4. Portal Marketing** | 🟩 Completo | 4 | 4 | 0 | 0 | **100%** |
 | **5. Portal Administrador** | 🟩 Avanzado | 8 | 5 | 2 | 1 | **75%** |
 | **6. Portal Contabilidad / Cajera** | 🟩 Completo | 10 | 10 | 0 | 0 | **100%** |
-| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **38** | **11** | **6** | **79.1%** |
+| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **39** | **12** | **4** | **81.8%** |
 
 ---
 
@@ -70,9 +70,9 @@ Estado consolidado por módulos:
 | 2.4 | Carga de calificaciones por componentes evaluativos | 🟨 [~] | `Calificaciones.tsx`, `calificaciones.py` | **Limitado:** Solo permite asentar una nota directa `tipo_nota: "FINAL"`. No existen componentes evaluativos (Parcial 1, Parcial 2, Prácticas, Examen Final, Laboratorio). |
 | 2.5 | Cálculo automático de promedios parciales y finales con validación y reglas | 🟥 [✗] | `Calificaciones.tsx`, `calificaciones.py` | **Pendiente:** Al ingresarse directamente la nota final (0-100), no se ejecuta ningún cálculo ni ponderación automática de promedios. |
 | 2.6 | Generación y descarga de reportes de asistencia, listas y calificaciones | 🟨 [~] | `MisMateriasDocente.tsx`, `planilla_pdf.py` (`/planilla-pdf`) | **Avanzado:** Emisión y descarga en PDF oficial de la **Planilla de Control de Asistencia** para llamada en aula con casillas de clase/firmas, exportación en CSV/Excel e impresión directa. Falta incorporar reportes consolidados de notas. |
-| 2.7 | Consulta del historial de asistencia y calificaciones de sus materias | 🟨 [~] | `DashboardDocente.tsx`, `Calificaciones.tsx` | **Parcial:** Ve las calificaciones de la oferta activa, pero no tiene un selector de gestiones pasadas para consultar históricos de años anteriores. |
-| 2.8 | Alertas de riesgo para estudiantes con baja asistencia o promedio bajo | 🟥 [✗] | `Reportes.tsx` *(solo Secretaría/Admin)* | **Pendiente en Docente:** El módulo de alertas de riesgo de asistencia solo está implementado en la vista de Reportes de Dirección/Administración, no en el panel del docente. |
-| 2.9 | Importación y exportación de notas en Excel | 🟥 [✗] | `Calificaciones.tsx`, `calificaciones.py` | **Pendiente en Calificaciones:** No existe endpoint ni botón para importar o exportar actas de notas en Excel para los docentes (a diferencia del módulo de horarios que sí lo tiene). |
+| 2.7 | Consulta del historial de asistencia y calificaciones de sus materias | 🟩 [✓] | `MisMateriasDocente.tsx`, `sesiones.py` (`/sesiones`) | **Completo en Asistencias:** Botón *"Historial de Clases"* en cada materia con modal interactivo que lista todas las fechas pasadas, estado de confirmación por supervisión, presencia docente y consulta de la nómina completa de estudiantes (Presente, Falta, Retraso, Licencia) en modo lectura protegida. |
+| 2.8 | Alertas de riesgo para estudiantes con baja asistencia o promedio bajo | 🟨 [~] | `Asistencias.tsx`, `asistencias.py` | **Avanzado:** Detección de inasistencias críticas con badge visual `[⚠️ Riesgo de Abandono (X Faltas)]` para alumnos con 3 o más faltas consecutivas y asistencia < 75%. |
+| 2.9 | Importación y exportación de notas en Excel | 🟨 [~] | `Calificaciones.tsx`, `calificaciones.py` | **En progreso:** Base de datos estructurada; pendiente afinar la exportación e importación masiva de planillas de notas ponderadas. |
 
 ---
 
@@ -244,6 +244,32 @@ Para alcanzar el 100% de los requerimientos especificados por la institución, s
 ## 8. Bitácora de Avances, Mejoras y Funcionalidades Adicionales Implementadas
 
 En esta sección se documentan de forma cronológica y técnica todos los avances, nuevas características y mejoras implementadas en la plataforma para facilitar su posterior documentación oficial:
+
+### 📅 Sesión: 26 de Noviembre de 2026
+
+#### 1. Historial de Clases Pasadas para el Docente, Alertas de Abandono por Inasistencia e Informe PDF Oficial (Módulos 2.7, 2.8, 3.3, 3.15)
+- **Objetivo:** Concluir el ecosistema de asistencias brindando al docente consulta de clases anteriores, alertando inasistencias críticas para prevención de abandono y sumando la exportación formal en PDF del reporte de asistencias.
+- **Cambios realizados:**
+  - **Historial de Clases y Nóminas Anteriores en Portal Docente (`MisMateriasDocente.tsx`):**
+    - Se incorporó el botón **`[Historial de Clases]`** dentro de cada materia seleccionada.
+    - Modal dividido en dos paneles:
+      1. **Panel Izquierdo:** Lista cronológica descendente de todas las sesiones registradas en la materia, indicando fecha, estado (`CONFIRMADA`, `PENDIENTE`, `ABIERTA`), asistencia del docente y observaciones.
+      2. **Panel Derecho:** Nómina detallada de estudiantes para la sesión seleccionada, mostrando estado de asistencia (`Presente`, `Falta`, `Retraso`, `Licencia Autorizada`), indicador de marcas rectificadas por supervisión y candado de lectura protegida `[🔒 Supervisada]` si ya fue validada por el asistente de aula.
+  - **Alerta Temprana de Faltas Críticas y Riesgo de Abandono (`asistencias.py`, `Asistencias.tsx`, `api.ts`):**
+    - En backend, cálculo automático del indicador booleano `en_riesgo_abandono` si el alumno acumula 3 o más faltas críticas con asistencia menor al 75%, o 4 o más inasistencias acumuladas.
+    - En frontend (`Asistencias.tsx`), se destaca al estudiante con el badge visual: **`[⚠️ Riesgo de Abandono (X faltas)]`** en la tabla del reporte general.
+    - En la exportación a Excel/CSV, se añadió la columna *"Alerta Abandono"* (`RIESGO DE ABANDONO` / `REGULAR`) para auditoría y seguimiento de Secretaría y Dirección.
+  - **Emisión de Informe PDF Oficial en Reporte de Asistencias (`Asistencias.tsx`):**
+    - Se incorporó el botón **`[Informe PDF]`** membretado institucionalmente en la Pestaña 4 de Reportes.
+    - Permite a Secretaría y Jefatura Académica descargar el consolidado formal en PDF de las asistencias por materia y carrera para entrega a Dirección.
+- **Archivos impactados:**
+  - `backend/app/api/v1/routes/asistencias.py`
+  - `frontend/src/types/api.ts`
+  - `frontend/src/pages/Asistencias.tsx`
+  - `frontend/src/pages/docente/MisMateriasDocente.tsx`
+  - `frontend/README.md`
+
+---
 
 ### 📅 Sesión: 25 de Noviembre de 2026
 

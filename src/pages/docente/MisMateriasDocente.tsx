@@ -24,12 +24,14 @@ import {
   FileCheck,
   UserX,
   Lock,
+  Eye,
 } from "lucide-react";
 import {
   fetchMisAsignaturas,
   fetchEstudiantesOfertaDocente,
   downloadPlanillaAsistenciaOfertaPdf,
   fetchSesionHoy,
+  fetchSesionesPorOferta,
   fetchAlumnosPorSesion,
   guardarAsistenciaDocente,
 } from "../../api/client";
@@ -88,6 +90,14 @@ export function MisMateriasDocentePage() {
   const [guardandoAsistencia, setGuardandoAsistencia] = useState(false);
   const [mensajeExitoAsistencia, setMensajeExitoAsistencia] = useState("");
   const [marcasAsistencia, setMarcasAsistencia] = useState<Record<number, number>>({});
+
+  // ── Historial de Clases Pasadas Docente ──
+  const [modalHistorialAbierto, setModalHistorialAbierto] = useState(false);
+  const [sesionesHistorial, setSesionesHistorial] = useState<SesionResumen[]>([]);
+  const [cargandoHistorial, setCargandoHistorial] = useState(false);
+  const [sesionDetalleSeleccionada, setSesionDetalleSeleccionada] = useState<SesionResumen | null>(null);
+  const [alumnosSesionDetalle, setAlumnosSesionDetalle] = useState<AlumnoParaSesion[]>([]);
+  const [cargandoAlumnosDetalle, setCargandoAlumnosDetalle] = useState(false);
 
   const cargarAsignaturas = async () => {
     setLoading(true);
@@ -349,6 +359,40 @@ export function MisMateriasDocentePage() {
       alert("Hubo un error al guardar la asistencia.");
     } finally {
       setGuardandoAsistencia(false);
+    }
+  };
+
+  const handleAbrirHistorial = async () => {
+    if (!ofertaSeleccionadaId) return;
+    setModalHistorialAbierto(true);
+    setCargandoHistorial(true);
+    setSesionDetalleSeleccionada(null);
+    setAlumnosSesionDetalle([]);
+    try {
+      const data = await fetchSesionesPorOferta(ofertaSeleccionadaId);
+      const ordenadas = [...data].sort((a, b) => (b.fecha_clase || "").localeCompare(a.fecha_clase || ""));
+      setSesionesHistorial(ordenadas);
+      if (ordenadas.length > 0) {
+        void handleSeleccionarSesionDetalle(ordenadas[0]);
+      }
+    } catch (err) {
+      console.error("Error al cargar historial de sesiones:", err);
+      alert("No se pudo cargar el historial de clases de la materia.");
+    } finally {
+      setCargandoHistorial(false);
+    }
+  };
+
+  const handleSeleccionarSesionDetalle = async (ses: SesionResumen) => {
+    setSesionDetalleSeleccionada(ses);
+    setCargandoAlumnosDetalle(true);
+    try {
+      const alumnos = await fetchAlumnosPorSesion(ses.id);
+      setAlumnosSesionDetalle(alumnos);
+    } catch (err) {
+      console.error("Error al cargar nómina de sesión:", err);
+    } finally {
+      setCargandoAlumnosDetalle(false);
     }
   };
 
@@ -736,6 +780,17 @@ export function MisMateriasDocentePage() {
                           <span>Planilla de Asistencia (PDF)</span>
                         </>
                       )}
+                    </button>
+
+                    {/* Botón Historial de Clases Pasadas */}
+                    <button
+                      type="button"
+                      onClick={handleAbrirHistorial}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-slate-700 bg-white hover:bg-slate-50 transition-all border border-slate-200 cursor-pointer shadow-2xs hover:border-[#dc661f]"
+                      title="Consultar registro de clases y asistencias anteriores"
+                    >
+                      <Calendar size={15} className="text-[#dc661f]" />
+                      <span>Historial de Clases</span>
                     </button>
 
                     <button
@@ -1236,6 +1291,215 @@ export function MisMateriasDocentePage() {
                 </>
               );
             })()}
+          </div>
+        </div>
+      )}
+
+      {/* ── Modal Historial de Clases Pasadas ── */}
+      {modalHistorialAbierto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs">
+          <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
+            {/* Header del Modal */}
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-2xl bg-orange-100/80 text-[#dc661f]">
+                  <Calendar size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+                    Historial de Clases y Asistencias
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium">
+                    {asignaturaActiva?.asignatura_nombre} · {asignaturaActiva?.carrera_nombre} · Grupo {asignaturaActiva?.grupo_nombre || "A"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalHistorialAbierto(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Contenido dividido: Lista de Sesiones a la izquierda + Detalle a la derecha */}
+            <div className="flex-1 overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-0">
+              {/* Columna Izquierda: Lista de Sesiones */}
+              <div className="md:col-span-5 border-r border-slate-200 overflow-y-auto p-4 space-y-2 bg-slate-50/50">
+                <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 block px-1">
+                  Sesiones Registradas ({sesionesHistorial.length})
+                </span>
+                {cargandoHistorial ? (
+                  <div className="py-12 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
+                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+                    <span>Cargando sesiones...</span>
+                  </div>
+                ) : sesionesHistorial.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-slate-400">
+                    No hay clases registradas aún para esta materia.
+                  </div>
+                ) : (
+                  sesionesHistorial.map((ses) => {
+                    const isSelected = sesionDetalleSeleccionada?.id === ses.id;
+                    const isConf = ses.estado_sesion === "CONFIRMADA";
+                    const isPend = ses.estado_sesion === "PENDIENTE_CONFIRMACION";
+                    return (
+                      <button
+                        key={ses.id}
+                        type="button"
+                        onClick={() => void handleSeleccionarSesionDetalle(ses)}
+                        className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer ${
+                          isSelected
+                            ? "bg-white border-[#dc661f] shadow-sm ring-2 ring-orange-200/50"
+                            : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="font-extrabold text-xs text-slate-900">
+                            {ses.fecha_clase}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                              isConf
+                                ? "bg-emerald-100 text-emerald-800"
+                                : isPend
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {isConf ? "CONFIRMADA" : isPend ? "PENDIENTE" : ses.estado_sesion || "ABIERTA"}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 font-semibold">
+                          <span>
+                            Docente: {ses.docente_asistio === false ? "❌ Ausente" : "✓ Presente"}
+                          </span>
+                          <span className="text-[#dc661f] font-bold">Ver nómina →</span>
+                        </div>
+                        {ses.observacion_general && (
+                          <p className="mt-1 text-[11px] text-slate-400 italic truncate">
+                            "{ses.observacion_general}"
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Columna Derecha: Nómina de Estudiantes de la Sesión */}
+              <div className="md:col-span-7 flex flex-col overflow-hidden bg-white">
+                {sesionDetalleSeleccionada ? (
+                  <>
+                    <div className="p-3.5 bg-slate-100/70 border-b border-slate-200 flex items-center justify-between">
+                      <div>
+                        <span className="text-xs font-black text-slate-800">
+                          Nómina de Clase: {sesionDetalleSeleccionada.fecha_clase}
+                        </span>
+                        <span className="text-[11px] text-slate-500 block">
+                          Total alumnos en sesión: {alumnosSesionDetalle.length}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`px-2.5 py-1 rounded-xl text-xs font-black inline-flex items-center gap-1 ${
+                            sesionDetalleSeleccionada.estado_sesion === "CONFIRMADA"
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "bg-amber-50 text-amber-700 border border-amber-200"
+                          }`}
+                        >
+                          <Lock size={12} />
+                          <span>
+                            {sesionDetalleSeleccionada.estado_sesion === "CONFIRMADA"
+                              ? "Supervisada"
+                              : "Pendiente"}
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-4 divide-y divide-slate-100">
+                      {cargandoAlumnosDetalle ? (
+                        <div className="py-12 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
+                          <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+                          <span>Cargando estudiantes...</span>
+                        </div>
+                      ) : alumnosSesionDetalle.length === 0 ? (
+                        <div className="py-12 text-center text-xs text-slate-400">
+                          No se encontraron registros de estudiantes para esta sesión.
+                        </div>
+                      ) : (
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                              <th className="py-2 px-2">#</th>
+                              <th className="py-2 px-2">Estudiante</th>
+                              <th className="py-2 px-2">C.I.</th>
+                              <th className="py-2 px-2 text-right">Asistencia</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {alumnosSesionDetalle.map((a, idx) => {
+                              const estId = a.estado_asistencia_id;
+                              return (
+                                <tr key={a.inscripcion_id} className="hover:bg-slate-50 transition-colors">
+                                  <td className="py-2.5 px-2 text-slate-400 font-bold">{idx + 1}</td>
+                                  <td className="py-2.5 px-2 font-bold text-slate-800">
+                                    {a.nombre_completo}
+                                    {a.modificado_por_asistente && (
+                                      <span className="block text-[9px] text-amber-600 font-extrabold">
+                                        Rectificado por supervisión
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-2 font-mono text-slate-500">{a.cedula_identidad || "—"}</td>
+                                  <td className="py-2.5 px-2 text-right">
+                                    {a.tiene_licencia ? (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-black border border-blue-200">
+                                        <FileCheck size={11} /> Licencia
+                                      </span>
+                                    ) : estId === 1 ? (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-black border border-emerald-200">
+                                        <Check size={11} /> Presente
+                                      </span>
+                                    ) : estId === 3 ? (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-[11px] font-black border border-amber-200">
+                                        <Clock size={11} /> Retraso
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-black border border-rose-200">
+                                        <X size={11} /> Falta
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex-1 flex flex-col items-center justify-center p-8 text-slate-400 text-xs">
+                    <Calendar size={32} className="text-slate-300 mb-2" />
+                    <span>Selecciona una fecha de la izquierda para ver el registro.</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer del Modal */}
+            <div className="p-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setModalHistorialAbierto(false)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -525,6 +525,7 @@ export interface ReporteAsistenciaAlumno {
   total_licencias: number;
   porcentaje_asistencia: number;
   estado_estudiante?: string | null;
+  en_riesgo_abandono?: boolean;
 }
 
 export interface AlumnoParaSesion {

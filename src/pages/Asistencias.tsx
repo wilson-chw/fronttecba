@@ -837,6 +837,7 @@ export function AsistenciasPage() {
     }
   };
 
+  const [expReportePdf, setExpReportePdf] = useState(false);
   const handleExportarReporteCsv = () => {
     if (!reporteRows.length) return;
     const headers = [
@@ -850,6 +851,7 @@ export function AsistenciasPage() {
       "Faltas",
       "Licencias",
       "% Asistencia",
+      "Alerta Abandono",
       "Estado",
     ];
     const rows = reporteRows.map((r) => [
@@ -863,6 +865,7 @@ export function AsistenciasPage() {
       r.total_faltas,
       r.total_licencias,
       `${(r.porcentaje_asistencia ?? 0).toFixed(1)}%`,
+      (r.en_riesgo_abandono || (r.total_faltas >= 3 && (r.porcentaje_asistencia ?? 0) < 75)) ? "RIESGO DE ABANDONO" : "REGULAR",
       `"${(r.estado_estudiante || "Activo").replace(/"/g, '""')}"`,
     ]);
     const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\r\n");
@@ -875,6 +878,34 @@ export function AsistenciasPage() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportarReportePdf = async () => {
+    setExpReportePdf(true);
+    try {
+      let url = "";
+      let nombre = "informe_asistencia.pdf";
+      if (reporteOfertaId) {
+        url = buildLibroUrl("historial-libro", Number(reporteOfertaId));
+        nombre = `historial_asistencia_oferta_${reporteOfertaId}.pdf`;
+      } else {
+        url = buildPdfUrl({
+          oferta_asignatura_id: reporteOfertaId ? Number(reporteOfertaId) : undefined,
+        });
+        nombre = `informe_general_asistencias_${new Date().toISOString().slice(0, 10)}.pdf`;
+      }
+      const href = await descargarPdf(url);
+      if (!href) return;
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = nombre;
+      a.click();
+      URL.revokeObjectURL(href);
+    } catch {
+      alert("No se pudo generar el informe en PDF.");
+    } finally {
+      setExpReportePdf(false);
+    }
   };
 
   const exportarInformeOHistorial = async () => {
@@ -1897,6 +1928,16 @@ export function AsistenciasPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={handleExportarReportePdf}
+                    disabled={reporteRows.length === 0 || expReportePdf}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                    title="Descargar informe oficial en PDF"
+                  >
+                    {expReportePdf ? <Loader2 size={13} className="animate-spin text-rose-600" /> : <FileText size={13} />}
+                    <span className="hidden sm:inline">Informe PDF</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setReportePeriodoId("");
                       setReporteCarreraId("");
@@ -1963,7 +2004,15 @@ export function AsistenciasPage() {
                           : "text-rose-700 bg-rose-50 border-rose-200";
                       return (
                         <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
-                          <td className="py-2.5 px-3 font-extrabold text-slate-900 whitespace-nowrap">{r.nombre_completo}</td>
+                          <td className="py-2.5 px-3 font-extrabold text-slate-900 whitespace-nowrap">
+                            <div>{r.nombre_completo}</div>
+                            {(r.en_riesgo_abandono || (r.total_faltas >= 3 && pct < 75)) && (
+                              <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 text-[10px] font-black tracking-tight border border-rose-200 shadow-2xs">
+                                <AlertTriangle size={10} className="shrink-0 text-rose-600" />
+                                <span>Riesgo de Abandono ({r.total_faltas} faltas)</span>
+                              </span>
+                            )}
+                          </td>
                           <td className="py-2.5 px-3 font-mono text-slate-500">{r.cedula_identidad || "—"}</td>
                           <td className="py-2.5 px-3 text-slate-600 font-medium max-w-[140px] truncate">{r.carrera_nombre}</td>
                           <td className="py-2.5 px-3 text-slate-700 font-semibold max-w-[160px] truncate">{r.asignatura_nombre}</td>
