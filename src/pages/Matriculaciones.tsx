@@ -331,6 +331,22 @@ export function MatriculacionesPage() {
     setStep(2);
   };
 
+  const autoSeleccionarHorarios = (materiaIds: number[]) => {
+    setSelectedHorarioIds((prev) => {
+      const next = new Set(prev);
+      for (const id of materiaIds) {
+        const opciones = horariosPorMateria.get(id) ?? [];
+        if (opciones.length > 0) {
+          const yaTiene = opciones.some((o) => next.has(o.id));
+          if (!yaTiene) {
+            next.add(opciones[0].id);
+          }
+        }
+      }
+      return next;
+    });
+  };
+
   const avanzarAPaso3 = () => {
     setFormError(null);
     if (!career) {
@@ -352,6 +368,7 @@ export function MatriculacionesPage() {
       return;
     }
     setSelection(new Set(ids));
+    autoSeleccionarHorarios(ids);
     setStep(3);
   };
 
@@ -376,7 +393,11 @@ export function MatriculacionesPage() {
       else ids.forEach((id) => next.add(id));
       return next;
     });
-    if (todos) quitarHorariosDeMaterias(ids);
+    if (todos) {
+      quitarHorariosDeMaterias(ids);
+    } else {
+      autoSeleccionarHorarios(ids);
+    }
   };
 
   const toggleMateria = (materia: PensumItem) => {
@@ -388,7 +409,11 @@ export function MatriculacionesPage() {
       else next.add(id);
       return next;
     });
-    if (activa) quitarHorariosDeMaterias([id]);
+    if (activa) {
+      quitarHorariosDeMaterias([id]);
+    } else {
+      autoSeleccionarHorarios([id]);
+    }
   };
 
   const toggleHorario = (asignaturaId: number, horarioId: number) => {
@@ -594,6 +619,17 @@ export function MatriculacionesPage() {
       Array.from(valores.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
     return { turno: mayor(turnos), grupo: mayor(grupos) };
   }, [horariosPorMateria, selection, selectedHorarioIds]);
+
+  useEffect(() => {
+    if (step === 3 && selection.size > 0 && selectedHorarioIds.size === 0 && horariosPorMateria.size > 0) {
+      const auto = new Set<number>();
+      for (const id of selection) {
+        const opciones = horariosPorMateria.get(id) ?? [];
+        if (opciones.length > 0) auto.add(opciones[0].id);
+      }
+      if (auto.size > 0) setSelectedHorarioIds(auto);
+    }
+  }, [step, selection, horariosPorMateria, selectedHorarioIds.size]);
 
   return (
     <section className="space-y-4 pb-8">
@@ -811,9 +847,9 @@ export function MatriculacionesPage() {
 
       {/* ── Asistente de matrícula ─────────────────────────────────────────── */}
       {wizardOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-6">
-          <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-2 sm:p-4">
+          <div className="flex h-[94vh] max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl border border-slate-200">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
               <div>
                 <p className="pg-eyebrow">Matriculación</p>
                 <h2 className="text-[18px] font-semibold text-slate-900">
@@ -918,7 +954,7 @@ export function MatriculacionesPage() {
                   </div>
                 </div>
               ) : step === 1 ? (
-                <div className="mx-auto max-w-2xl space-y-4">
+                <div className="mx-auto w-full max-w-4xl space-y-5 py-2">
                   <div>
                     <label className="app-label">Buscar estudiante</label>
                     <div className="relative">
@@ -933,12 +969,12 @@ export function MatriculacionesPage() {
                         autoFocus
                       />
                       {showSuggest && suggestions.length > 0 && (
-                        <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                        <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-[500px] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-2xl divide-y divide-slate-100">
                           {suggestions.map((item) => (
                             <button
                               type="button"
                               key={item.id}
-                              className="flex w-full items-center gap-3 border-b border-slate-100 px-3 py-2.5 text-left last:border-0 hover:bg-slate-50"
+                              className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50"
                               onMouseDown={(event) => {
                                 event.preventDefault();
                                 elegirEstudiante(item);
@@ -1013,7 +1049,7 @@ export function MatriculacionesPage() {
                       value={careerQuery}
                       onChange={(event) => setCareerQuery(event.target.value)}
                     />
-                    <div className="max-h-[340px] space-y-2 overflow-y-auto pr-1">
+                    <div className="max-h-[50vh] space-y-2 overflow-y-auto pr-1">
                       {carrerasFiltradas.map((item) => {
                         const active = career?.id === item.id;
                         return (
@@ -1141,19 +1177,35 @@ export function MatriculacionesPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[11.5px] text-slate-500">
-                      <span className="font-semibold text-slate-900">{totalSeleccionadas}</span> materia{totalSeleccionadas !== 1 ? "s" : ""} seleccionada{totalSeleccionadas !== 1 ? "s" : ""}
-                    </p>
-                    <button
-                      type="button"
-                      className="text-[10.5px] font-semibold text-slate-500 hover:text-slate-800"
-                      onClick={limpiarSeleccion}
-                    >
-                      Ninguna
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <p className="text-[11.5px] text-slate-500">
+                        <span className="font-semibold text-slate-900">{totalSeleccionadas}</span> materia{totalSeleccionadas !== 1 ? "s" : ""} seleccionada{totalSeleccionadas !== 1 ? "s" : ""}
+                      </p>
+                      {selectedHorarioIds.size > 0 && (
+                        <span className="text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                          ✓ {selectedHorarioIds.size} horario{selectedHorarioIds.size === 1 ? "" : "s"} asignado{selectedHorarioIds.size === 1 ? "" : "s"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        className="text-[11px] font-medium text-[#dc661f] hover:underline"
+                        onClick={() => autoSeleccionarHorarios(Array.from(selection))}
+                      >
+                        Auto-asignar horarios establecidos
+                      </button>
+                      <button
+                        type="button"
+                        className="text-[10.5px] font-semibold text-slate-500 hover:text-slate-800"
+                        onClick={limpiarSeleccion}
+                      >
+                        Ninguna
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="max-h-[420px] overflow-y-auto pr-1">
+                  <div className="max-h-[55vh] overflow-y-auto pr-1">
                     {grupoSeleccionado ? (
                       <div className="overflow-hidden rounded-lg border border-slate-200">
                         <div className="flex items-center gap-2 bg-slate-50/60 px-3 py-2">
