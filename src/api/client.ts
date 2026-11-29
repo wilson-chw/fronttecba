@@ -370,6 +370,195 @@ export async function downloadFichaInscripcionPdf(estudianteId: number, codigo?:
   window.URL.revokeObjectURL(url);
 }
 
+// ── DASHBOARD ACADÉMICO ────────────────────────────────────────────────────────
+export interface DashboardAcademicoFiltrosData {
+  modalidades: Array<{ id: number; codigo: string; nombre: string }>;
+  periodos: Array<{ id: number; codigo: string; nombre: string; modalidad_academica_id: number; actual: boolean; modalidad_nombre?: string }>;
+  carreras: Array<{ id: number; codigo: string; nombre: string }>;
+}
+
+export interface DashboardAcademicoKPIs {
+  total_inscritos: number;
+  total_abandonos: number;
+  activos_al_cierre: number;
+  carreras_con_estudiantes: number;
+  variacion_inscritos_pct: number | null;
+  descripcion_variacion: string;
+}
+
+export interface DashboardAcademicoCarreraItem {
+  carrera_id: number;
+  carrera_nombre: string;
+  total_estudiantes: number;
+}
+
+export interface DashboardAcademicoEstadoItem {
+  estado: string;
+  cantidad: number;
+  porcentaje: number;
+  color: string;
+}
+
+export interface DashboardAcademicoEvolucionItem {
+  periodo_id: number;
+  periodo_nombre: string;
+  periodo_codigo: string;
+  modalidad: string;
+  matriculados: number;
+  abandonos: number;
+  activos: number;
+}
+
+export interface DashboardAcademicoResumenData {
+  generado_en: string;
+  kpis: DashboardAcademicoKPIs;
+  estudiantes_por_carrera: DashboardAcademicoCarreraItem[];
+  distribucion_estado: DashboardAcademicoEstadoItem[];
+  evolucion: DashboardAcademicoEvolucionItem[];
+}
+
+export interface DashboardAcademicoEstudianteItem {
+  estudiante_id: number;
+  nombre_completo: string;
+  codigo_estudiante: string | null;
+  cedula_identidad: string | null;
+  carrera_id: number;
+  carrera_nombre: string;
+  periodo_id: number;
+  periodo_nombre: string;
+  turno_nombre?: string | null;
+  numero_matricula?: string | null;
+  fecha_matricula?: string | null;
+  motivo_abandono?: string | null;
+  fecha_abandono?: string | null;
+  tipo_abandono?: string | null;
+  estado_cierre?: string | null;
+}
+
+export interface DashboardAcademicoEstudiantesResult {
+  items: DashboardAcademicoEstudianteItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export async function fetchDashboardAcademicoFiltros(): Promise<DashboardAcademicoFiltrosData> {
+  const { data } = await api.get<DashboardAcademicoFiltrosData>("/reportes/dashboard-academico/filtros");
+  return data;
+}
+
+export async function fetchDashboardAcademicoResumen(params?: {
+  modalidad_id?: number | null;
+  periodo_id?: number | null;
+  carrera_id?: number | null;
+}): Promise<DashboardAcademicoResumenData> {
+  const q: Record<string, unknown> = {};
+  if (params?.modalidad_id) q.modalidad_id = params.modalidad_id;
+  if (params?.periodo_id)   q.periodo_id   = params.periodo_id;
+  if (params?.carrera_id)   q.carrera_id   = params.carrera_id;
+  const { data } = await api.get<DashboardAcademicoResumenData>("/reportes/dashboard-academico/resumen", { params: q });
+  return data;
+}
+
+export interface DashboardAcademicoComparativaCarrera {
+  carrera_id: number;
+  carrera_nombre: string;
+  total_estudiantes: number;
+  activos: number;
+  abandonos: number;
+}
+
+export interface DashboardAcademicoComparativaResponse {
+  periodo_id?: number | null;
+  carreras: DashboardAcademicoComparativaCarrera[];
+}
+
+export async function fetchDashboardAcademicoComparativaPeriodo(
+  periodoId?: number | null
+): Promise<DashboardAcademicoComparativaResponse> {
+  const q: Record<string, unknown> = {};
+  if (periodoId) q.periodo_id = periodoId;
+  const { data } = await api.get<DashboardAcademicoComparativaResponse>(
+    "/reportes/dashboard-academico/comparativa-periodo",
+    { params: q }
+  );
+  return data;
+}
+
+export type TipoDashboardEstudiante =
+  | "inscritos"
+  | "abandonos"
+  | "activos"
+  | "congelados"
+  | "retirados"
+  | "inactivos"
+  | "licencias";
+
+export async function fetchDashboardAcademicoEstudiantes(params: {
+  tipo: TipoDashboardEstudiante;
+  modalidad_id?: number | null;
+  periodo_id?: number | null;
+  carrera_id?: number | null;
+  search?: string;
+  page?: number;
+  page_size?: number;
+}): Promise<DashboardAcademicoEstudiantesResult> {
+  const q: Record<string, unknown> = { tipo: params.tipo };
+  if (params.modalidad_id) q.modalidad_id = params.modalidad_id;
+  if (params.periodo_id)   q.periodo_id   = params.periodo_id;
+  if (params.carrera_id)   q.carrera_id   = params.carrera_id;
+  if (params.search)       q.search       = params.search;
+  if (params.page)         q.page         = params.page;
+  if (params.page_size)    q.page_size    = params.page_size;
+  const { data } = await api.get<DashboardAcademicoEstudiantesResult>("/reportes/dashboard-academico/estudiantes", { params: q });
+  return data;
+}
+
+export async function downloadDashboardAcademicoPdf(params: {
+  tipo: TipoDashboardEstudiante;
+  modalidad_id?: number | null;
+  periodo_id?: number | null;
+  carrera_id?: number | null;
+  search?: string;
+}): Promise<Blob> {
+  const q: Record<string, unknown> = { tipo: params.tipo };
+  if (params.modalidad_id) q.modalidad_id = params.modalidad_id;
+  if (params.periodo_id)   q.periodo_id   = params.periodo_id;
+  if (params.carrera_id)   q.carrera_id   = params.carrera_id;
+  if (params.search)       q.search       = params.search;
+  const { data } = await api.get<Blob>("/reportes/dashboard-academico/exportar-pdf", { params: q, responseType: "blob" });
+  return data;
+}
+
+export async function downloadDashboardAcademicoExcel(params: {
+  tipo: TipoDashboardEstudiante;
+  modalidad_id?: number | null;
+  periodo_id?: number | null;
+  carrera_id?: number | null;
+  search?: string;
+}): Promise<Blob> {
+  const q: Record<string, unknown> = { tipo: params.tipo };
+  if (params.modalidad_id) q.modalidad_id = params.modalidad_id;
+  if (params.periodo_id)   q.periodo_id   = params.periodo_id;
+  if (params.carrera_id)   q.carrera_id   = params.carrera_id;
+  if (params.search)       q.search       = params.search;
+  const { data } = await api.get<Blob>("/reportes/dashboard-academico/exportar-excel", { params: q, responseType: "blob" });
+  return data;
+}
+
+export async function downloadReporteAsistenciasPdf(params?: {
+  periodo_id?: number | null;
+  carrera_id?: number | null;
+}): Promise<Blob> {
+  const q: Record<string, unknown> = {};
+  if (params?.periodo_id) q.periodo_id = params.periodo_id;
+  if (params?.carrera_id) q.carrera_id = params.carrera_id;
+  const { data } = await api.get<Blob>("/reportes/asistencias/pdf", { params: q, responseType: "blob" });
+  return data;
+}
+
+
 export async function updateEstudiante(id: number, data: {
   cedula_identidad?: string | null;
   emision_ci?: string | null;
@@ -421,6 +610,20 @@ export async function cambiarEstadoEstudiante(estudianteId: number, estadoEstudi
   const { data } = await api.patch<Estudiante>(`/estudiantes/${estudianteId}/estado`, {
     estado_estudiante_id: estadoEstudianteId,
   });
+  return data;
+}
+
+export interface RegistrarAbandonoPayload {
+  estudiante_id: number;
+  inscripcion_id?: number | null;
+  motivo_abandono_id?: number | null;
+  fecha_abandono: string;
+  observacion?: string | null;
+  tipo_abandono?: "MATERIA" | "INSTITUCIONAL";
+}
+
+export async function registrarAbandonoEstudiante(payload: RegistrarAbandonoPayload): Promise<any> {
+  const { data } = await api.post("/abandonos", payload);
   return data;
 }
 
@@ -1676,6 +1879,7 @@ export async function downloadHorarioClasesPdf(params: {
   link.remove();
   window.URL.revokeObjectURL(url);
 }
+
 
 export async function updatePensumCodigo(
   asignatura_id: number,

@@ -28,6 +28,7 @@ const PAGE_META: Array<{ prefix: string; group: string; title: string }> = [
   { prefix: "/admin/asistencias",      group: "Operación",  title: "Asistencias" },
   { prefix: "/admin/calificaciones",   group: "Operación",  title: "Calificaciones" },
   { prefix: "/admin/reporte-abandono", group: "Operación",  title: "Reporte de abandono" },
+  { prefix: "/admin/estado-estudiante", group: "Operación", title: "Estado de estudiante" },
   { prefix: "/admin/reportes",         group: "Análisis",   title: "Reportes" },
   { prefix: "/admin/ofertas",          group: "Académico",  title: "Ofertas académicas" },
   { prefix: "/admin/niveles",          group: "Académico",  title: "Niveles académicos" },

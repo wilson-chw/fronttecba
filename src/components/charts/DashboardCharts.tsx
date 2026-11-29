@@ -670,13 +670,6 @@ export function TopMateriasChart({ items }: TopMateriasChartProps) {
           </div>
         ) : (
           <div className="space-y-3">
-            <defs>
-              <linearGradient id="purpleGradient" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#8b5cf6" />
-                <stop offset="100%" stopColor="#6d28d9" />
-              </linearGradient>
-            </defs>
-
             {items.map((m) => {
               const pct = (m.total_inscripciones / scaleMax) * 100;
               const nombreCorto = toTitleCase(m.nombre);

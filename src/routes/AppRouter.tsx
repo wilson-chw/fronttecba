@@ -68,6 +68,7 @@ import { HistorialPagosPlanCajeraPage } from "../pages/cajera/HistorialPagosPlan
 import { ReporteMorosidadPage } from "../pages/cajera/ReporteMorosidadPage";
 import { TurnosCajaPage } from "../pages/cajera/TurnosCajaPage";
 import { ReporteAbandonoPage } from "../pages/ReporteAbandono";
+import { EstadoEstudiantePage } from "../pages/EstadoEstudiante";
 
 function ProtectedRoute() {
   const { isAuthenticated } = useAuth();
@@ -155,6 +156,7 @@ export function AppRouter() {
             <Route path="/secretaria/asistencias"     element={<AsistenciasPage />} />
             <Route path="/secretaria/calificaciones"  element={<CalificacionesPage />} />
             <Route path="/secretaria/reporte-abandono" element={<ReporteAbandonoPage />} />
+            <Route path="/secretaria/estado-estudiante" element={<EstadoEstudiantePage />} />
           </Route>
         </Route>
 
@@ -218,6 +220,7 @@ export function AppRouter() {
             <Route path="/admin/panel-alumnos"     element={<PanelAlumnosPage />} />
             <Route path="/admin/asistencias"       element={<AsistenciasPage />} />
             <Route path="/admin/reporte-abandono"  element={<ReporteAbandonoPage />} />
+            <Route path="/admin/estado-estudiante" element={<EstadoEstudiantePage />} />
           </Route>
 
           <Route element={<RolGuard allowed={[ROLE_ADMIN]} />}>

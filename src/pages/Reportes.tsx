@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, Loader2, AlertTriangle, FileText, Users, BookOpen, GraduationCap } from "lucide-react";
+import { Download, Loader2, AlertTriangle, FileText, Users, BookOpen, GraduationCap, LayoutDashboard, Info } from "lucide-react";
 import {
   fetchGerencialCarreras,
   fetchGerencialModalidades,
   fetchReporteFacultad,
+  downloadReporteAsistenciasPdf,
   downloadReporteMatriculacionesPdf,
   downloadReportePadronPdf,
   downloadReporteMallaPdf,
@@ -11,6 +12,7 @@ import {
   fetchPeriodosLista,
 } from "../api/client";
 import { PageHeader } from "../components/PageHeader";
+import { DashboardAcademico } from "../components/DashboardAcademico";
 import type { GerencialCarrera, GerencialModalidad, Carrera, PeriodoAcademico } from "../types/api";
 
 // ── paleta ────────────────────────────────────────────────────────────────────
@@ -85,6 +87,72 @@ const labelStyle: React.CSSProperties = {
   marginBottom: 6,
 };
 const SPIN = "@keyframes spin { from { transform:rotate(0deg) } to { transform:rotate(360deg) } }";
+
+function ReporteInfoBanner({
+  badge,
+  titulo,
+  descripcion,
+  icon: Icon = Info,
+}: {
+  badge: string;
+  titulo: string;
+  descripcion: string;
+  icon?: React.ElementType;
+}) {
+  return (
+    <div
+      style={{
+        background: "linear-gradient(135deg, #1e3a5f 0%, #2b4c7e 100%)",
+        borderRadius: 16,
+        padding: "18px 22px",
+        color: "#fff",
+        display: "flex",
+        alignItems: "flex-start",
+        gap: 16,
+        marginBottom: 20,
+        boxShadow: "0 4px 14px rgba(30, 58, 95, 0.12)",
+      }}
+    >
+      <div
+        style={{
+          background: "rgba(255,255,255,0.12)",
+          borderRadius: 12,
+          padding: 10,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          marginTop: 2,
+        }}
+      >
+        <Icon size={22} color="#f8fafc" />
+      </div>
+      <div style={{ flex: 1 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 800,
+              letterSpacing: "0.15em",
+              textTransform: "uppercase",
+              background: PRIMARY,
+              color: "#fff",
+              padding: "2px 8px",
+              borderRadius: 20,
+            }}
+          >
+            {badge}
+          </span>
+          <h2 style={{ margin: 0, fontSize: 15, fontWeight: 900, color: "#fff" }}>
+            {titulo}
+          </h2>
+        </div>
+        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: "#e2e8f0" }}>
+          {descripcion}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 function Badge({ children, color = "#f1f5f9", text = "#475569" }: { children: React.ReactNode; color?: string; text?: string }) {
   return (
@@ -186,6 +254,13 @@ function TabGerencial() {
 
   return (
     <div>
+      <ReporteInfoBanner
+        badge="Análisis Estratégico"
+        titulo="¿Para qué sirve el Reporte Gerencial?"
+        descripcion="Permite a la dirección evaluar la participación estudiantil por modalidad académica (Semestral, Anual, Modular) y analizar la oferta de carreras y materias activas a nivel global para la toma de decisiones institucionales."
+        icon={GraduationCap}
+      />
+
       {/* KPIs institucionales */}
       <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(150px,1fr))", marginBottom: 28 }}>
         <Stat label="Estudiantes únicos"  value={totalEst.toLocaleString("es-PY")} />
@@ -341,6 +416,7 @@ function TabAsistencias({ carreras, periodos }: { carreras: Carrera[]; periodos:
   const [carreraId,  setCarreraId]  = useState<number | "">("");
   const [periodoId,  setPeriodoId]  = useState<number | "">("");
   const [loading,    setLoading]    = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [error,      setError]      = useState("");
   const [reporte,    setReporte]    = useState<ReporteFacultadData | null>(null);
 
@@ -359,6 +435,21 @@ function TabAsistencias({ carreras, periodos }: { carreras: Carrera[]; periodos:
     }
   };
 
+  const descargarPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const blob = await downloadReporteAsistenciasPdf({
+        carrera_id: carreraId ? Number(carreraId) : null,
+        periodo_id: periodoId ? Number(periodoId) : null,
+      });
+      await triggerDownload(blob, "reporte_asistencias_institucional.pdf");
+    } catch {
+      alert("No se pudo generar el PDF del reporte de asistencias.");
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   const nivelColor = (nivel: string) => {
     if (nivel === "CRITICO")     return { bg: "#fee2e2", text: "#991b1b", border: "#fecaca" };
     if (nivel === "EMERGENCIA")  return { bg: "#ffedd5", text: "#9a3412", border: "#fed7aa" };
@@ -368,6 +459,13 @@ function TabAsistencias({ carreras, periodos }: { carreras: Carrera[]; periodos:
 
   return (
     <div>
+      <ReporteInfoBanner
+        badge="Control de Aula"
+        titulo="¿Para qué sirve el Reporte de Asistencias?"
+        descripcion="Herramienta de alerta temprana para detectar estudiantes con alto porcentaje de inasistencias en aula (> 30%), supervisar sesiones impartidas por materia y descargar el informe oficial consolidado en PDF."
+        icon={AlertTriangle}
+      />
+
       {/* filtros */}
       <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(200px,1fr))", marginBottom: 20 }}>
         <div style={cardStyle}>
@@ -384,14 +482,14 @@ function TabAsistencias({ carreras, periodos }: { carreras: Carrera[]; periodos:
             {periodos.map(p => <option key={p.id} value={p.id}>{p.nombre}{p.actual ? " ✓" : ""}</option>)}
           </select>
         </div>
-        <div style={{ ...cardStyle, display: "flex", alignItems: "flex-end" }}>
+        <div style={{ ...cardStyle, display: "flex", gap: 10, alignItems: "flex-end" }}>
           <button
             type="button"
             onClick={() => void generar()}
             disabled={loading}
             style={{
-              width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-              padding: "12px 20px", borderRadius: 12, fontSize: 13, fontWeight: 800,
+              flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+              padding: "12px 16px", borderRadius: 12, fontSize: 13, fontWeight: 800,
               border: "none", cursor: loading ? "not-allowed" : "pointer",
               background: loading ? "#e2e8f0" : PRIMARY,
               color: loading ? "#94a3b8" : "#fff",
@@ -400,6 +498,26 @@ function TabAsistencias({ carreras, periodos }: { carreras: Carrera[]; periodos:
             {loading
               ? <><Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> Generando...</>
               : <><AlertTriangle size={15} /> Generar reporte</>
+            }
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void descargarPdf()}
+            disabled={downloadingPdf}
+            title="Descargar reporte institucional consolidado en PDF"
+            style={{
+              display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+              padding: "12px 18px", borderRadius: 12, fontSize: 13, fontWeight: 800,
+              border: "none", cursor: downloadingPdf ? "not-allowed" : "pointer",
+              background: downloadingPdf ? "#cbd5e1" : AZUL,
+              color: "#fff",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {downloadingPdf
+              ? <><Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> PDF...</>
+              : <><Download size={15} /> Descargar PDF</>
             }
           </button>
         </div>
@@ -570,6 +688,12 @@ function TabMatriculaciones({ carreras, periodos }: { carreras: Carrera[]; perio
 
   return (
     <div>
+      <ReporteInfoBanner
+        badge="Auditoría Académica"
+        titulo="¿Para qué sirve el Reporte de Matriculaciones?"
+        descripcion="Registro cronológico y detallado de cada materia inscrita por alumno, facilitando auditorías de inscripción, verificación de códigos institucionales y exportación de nóminas completas en formato PDF."
+        icon={BookOpen}
+      />
       <div style={{ ...cardStyle, marginBottom: 20 }}>
         <p style={{ margin: "0 0 16px", fontSize: 13, fontWeight: 700, color: "#0f172a" }}>
           Generá un PDF con la lista de inscripciones aplicando los filtros que necesites.
@@ -657,6 +781,12 @@ function TabPadron() {
 
   return (
     <div>
+      <ReporteInfoBanner
+        badge="Directorio Estudiantil"
+        titulo="¿Para qué sirve el Padrón de Estudiantes?"
+        descripcion="Directorio y censo general de todos los estudiantes registrados (activos e inactivos) con cédula de identidad, teléfonos y correos electrónicos para trámites administrativos, secretaría y fiscalización oficial."
+        icon={Users}
+      />
       <div style={cardStyle}>
         <p style={{ margin: "0 0 16px", fontSize: 13, fontWeight: 700, color: "#0f172a" }}>
           Listado completo de estudiantes en formato PDF para archivo o impresión.
@@ -728,6 +858,12 @@ function TabMalla({ carreras }: { carreras: Carrera[] }) {
 
   return (
     <div>
+      <ReporteInfoBanner
+        badge="Pensum Académico"
+        titulo="¿Para qué sirve la Malla Curricular?"
+        descripcion="Consulta y emisión del pensum oficial de materias de cada carrera técnica, estructurado por semestres o años con carga horaria y requisitos académicos institucionales para su descarga en PDF."
+        icon={FileText}
+      />
       <div style={cardStyle}>
         <p style={{ margin: "0 0 16px", fontSize: 13, fontWeight: 700, color: "#0f172a" }}>
           Generá la malla curricular de una carrera (materias del período activo) en PDF.
@@ -771,18 +907,19 @@ function TabMalla({ carreras }: { carreras: Carrera[] }) {
 }
 
 // ── COMPONENTE PRINCIPAL ──────────────────────────────────────────────────────
-type Tab = "gerencial" | "asistencias" | "matriculaciones" | "padron" | "malla";
+type Tab = "dashboard" | "gerencial" | "asistencias" | "matriculaciones" | "padron" | "malla";
 
 const TABS: { key: Tab; label: string; icon: React.ElementType }[] = [
-  { key: "gerencial",      label: "Gerencial",      icon: GraduationCap },
-  { key: "asistencias",    label: "Asistencias",    icon: AlertTriangle  },
-  { key: "matriculaciones",label: "Matriculaciones", icon: BookOpen       },
-  { key: "padron",         label: "Padrón",          icon: Users          },
-  { key: "malla",          label: "Malla curricular",icon: FileText       },
+  { key: "dashboard",      label: "Dashboard académico", icon: LayoutDashboard },
+  { key: "gerencial",      label: "Gerencial",           icon: GraduationCap   },
+  { key: "asistencias",    label: "Asistencias",         icon: AlertTriangle    },
+  { key: "matriculaciones",label: "Matriculaciones",     icon: BookOpen         },
+  { key: "padron",         label: "Padrón",              icon: Users            },
+  { key: "malla",          label: "Malla curricular",    icon: FileText         },
 ];
 
 export function ReportesPage() {
-  const [tab,      setTab]      = useState<Tab>("gerencial");
+  const [tab,      setTab]      = useState<Tab>("dashboard");
   const [carreras, setCarreras] = useState<Carrera[]>([]);
   const [periodos, setPeriodos] = useState<PeriodoAcademico[]>([]);
   const loadedRef = useRef(false);
@@ -800,7 +937,7 @@ export function ReportesPage() {
       <PageHeader
         eyebrow="Dirección"
         title="Reportes institucionales"
-        description="Asistencias, matrículas, padrón y malla curricular."
+        description="Dashboard académico, asistencias, matrículas, padrón y malla curricular."
       />
 
       {/* Tabs */}
@@ -828,6 +965,7 @@ export function ReportesPage() {
         })}
       </div>
 
+      {tab === "dashboard"       && <DashboardAcademico />}
       {tab === "gerencial"       && <TabGerencial />}
       {tab === "asistencias"     && <TabAsistencias carreras={carreras} periodos={periodos} />}
       {tab === "matriculaciones" && <TabMatriculaciones carreras={carreras} periodos={periodos} />}
