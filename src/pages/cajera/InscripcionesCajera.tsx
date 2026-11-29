@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  CheckCircle2,
   X as XIcon,
 } from "lucide-react";
 import { PageHeader } from "../../components/PageHeader";
@@ -24,17 +25,9 @@ export function InscripcionesCajeraPage() {
   const [loading, setLoading] = useState(false);
   const [estudiantes, setEstudiantes] = useState<EstudianteInscripto[]>([]);
   const [viewStudent, setViewStudent] = useState<EstudianteInscripto | null>(null);
+  const [filtroPlan, setFiltroPlan] = useState<"todos" | "con_plan" | "sin_plan">("todos");
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 10;
-
-  // Reset page when search changes
-  useEffect(() => { setPage(1); }, [searchTerm]);
-
-  const totalPages = Math.max(1, Math.ceil(estudiantes.length / PAGE_SIZE));
-  const paginatedEstudiantes = useMemo(
-    () => estudiantes.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-    [estudiantes, page]
-  );
 
   useEffect(() => {
     let active = true;
@@ -57,15 +50,47 @@ export function InscripcionesCajeraPage() {
     };
   }, [searchTerm]);
 
+  // Contadores para filtros
+  const conteoConPlan = useMemo(
+    () => estudiantes.filter((e) => Boolean(e.tiene_plan_pago)).length,
+    [estudiantes]
+  );
+  const conteoSinPlan = useMemo(
+    () => estudiantes.filter((e) => !e.tiene_plan_pago).length,
+    [estudiantes]
+  );
+
+  // Filtrado por estado de plan
+  const estudiantesFiltrados = useMemo(() => {
+    if (filtroPlan === "con_plan") {
+      return estudiantes.filter((e) => Boolean(e.tiene_plan_pago));
+    }
+    if (filtroPlan === "sin_plan") {
+      return estudiantes.filter((e) => !e.tiene_plan_pago);
+    }
+    return estudiantes;
+  }, [estudiantes, filtroPlan]);
+
+  // Reset page when search or filtroPlan changes
+  useEffect(() => {
+    setPage(1);
+  }, [searchTerm, filtroPlan]);
+
+  const totalPages = Math.max(1, Math.ceil(estudiantesFiltrados.length / PAGE_SIZE));
+  const paginatedEstudiantes = useMemo(
+    () => estudiantesFiltrados.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [estudiantesFiltrados, page]
+  );
+
   return (
     <section className="space-y-6">
       <PageHeader
         eyebrow="Caja & Planes TECBA"
         title="Generar plan de pago"
-        description="Seleccioná un estudiante inscripto para revisar sus materias y generar su plan de pago."
+        description="Seleccioná un estudiante inscripto para revisar sus materias, consultar si ya tiene plan de pago o generar uno nuevo."
       />
 
-      {/* ── Barra de búsqueda + acceso rápido ───────────────────────────────── */}
+      {/* ── Barra de búsqueda + filtros rápidos ────────────────────────────── */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="relative flex-1">
@@ -96,12 +121,57 @@ export function InscripcionesCajeraPage() {
             <button
               type="button"
               onClick={() => navigate("/cajera/plan-pago")}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm shadow-emerald-200 transition-all hover:bg-emerald-700 hover:shadow-md"
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm shadow-emerald-200 transition-all hover:bg-emerald-700 hover:shadow-md active:scale-95"
             >
               <CreditCard className="h-4 w-4" />
               Registrar Plan de Pago
             </button>
           </div>
+        </div>
+
+        {/* Filtros rápidos por estado de plan */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1">
+            Filtrar por plan:
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setFiltroPlan("todos")}
+            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              filtroPlan === "todos"
+                ? "bg-slate-800 text-white shadow-sm"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+            }`}
+          >
+            Todos ({estudiantes.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFiltroPlan("con_plan")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              filtroPlan === "con_plan"
+                ? "bg-emerald-600 text-white shadow-sm"
+                : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
+            }`}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Con Plan ({conteoConPlan})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFiltroPlan("sin_plan")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              filtroPlan === "sin_plan"
+                ? "bg-orange-600 text-white shadow-sm"
+                : "bg-orange-50 text-orange-700 hover:bg-orange-100 border border-orange-200"
+            }`}
+          >
+            <CreditCard className="h-3.5 w-3.5" />
+            Sin Plan ({conteoSinPlan})
+          </button>
         </div>
       </div>
 
@@ -109,11 +179,11 @@ export function InscripcionesCajeraPage() {
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         {/* Encabezado */}
         <div className="hidden md:grid md:grid-cols-12 gap-2 px-5 py-3 bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
-          <div className="col-span-4">Estudiante</div>
+          <div className="col-span-3">Estudiante</div>
           <div className="col-span-2">C.I.</div>
           <div className="col-span-3">Carreras</div>
           <div className="col-span-1 text-center">Materias</div>
-          <div className="col-span-2 text-center">Acción</div>
+          <div className="col-span-3 text-center">Plan de Pago / Acción</div>
         </div>
 
         {/* Filas */}
@@ -123,11 +193,15 @@ export function InscripcionesCajeraPage() {
               <div className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent mb-3" />
               <p className="text-sm">Cargando estudiantes inscriptos...</p>
             </div>
-          ) : estudiantes.length === 0 ? (
+          ) : estudiantesFiltrados.length === 0 ? (
             <div className="flex flex-col items-center justify-center p-12 text-slate-500">
               <User className="h-10 w-10 text-slate-300 mb-3" />
-              <p className="text-sm font-semibold">No se encontraron estudiantes inscriptos</p>
-              <p className="text-xs text-slate-400 mt-1">Intente con otro CI o nombre.</p>
+              <p className="text-sm font-semibold">No se encontraron estudiantes</p>
+              <p className="text-xs text-slate-400 mt-1">
+                {filtroPlan !== "todos"
+                  ? "Pruebe cambiando el filtro de plan de pago."
+                  : "Intente con otro CI o nombre."}
+              </p>
             </div>
           ) : (
             paginatedEstudiantes.map((est) => {
@@ -136,15 +210,15 @@ export function InscripcionesCajeraPage() {
               return (
                 <div
                   key={est.estudiante_id}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-2 px-5 py-4 items-center hover:bg-slate-50/70 transition-colors"
+                  className="grid grid-cols-1 md:grid-cols-12 gap-2 px-5 py-3.5 items-center hover:bg-slate-50/70 transition-colors"
                 >
                   {/* Nombre */}
-                  <div className="col-span-4 flex items-center gap-3">
+                  <div className="col-span-3 flex items-center gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-600">
                       {est.nombre_completo.substring(0, 2).toUpperCase()}
                     </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-800 leading-snug">
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-bold text-slate-800 leading-snug truncate" title={est.nombre_completo}>
                         {est.nombre_completo}
                       </h4>
                       {est.codigo_estudiante && (
@@ -187,12 +261,41 @@ export function InscripcionesCajeraPage() {
                     </span>
                   </div>
 
-                  {/* Acción: solo ojo para ver detalle */}
-                  <div className="col-span-2 text-center">
+                  {/* Acción / Botón de Plan de Pago */}
+                  <div className="col-span-3 flex items-center justify-center gap-2">
+                    {est.tiene_plan_pago ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (est.plan_pago_id) {
+                            navigate(`/cajera/pagos-plan/${est.plan_pago_id}`);
+                          } else {
+                            navigate(`/cajera/pagos-plan?ci=${est.cedula_identidad}`);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-100 hover:border-emerald-400 active:scale-95"
+                        title={`Estudiante con plan de pago (${est.plan_pago_estado || "ACTIVO"}). Clic para ver cuotas.`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                        <span>Con Plan</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/cajera/plan-pago?ci=${est.cedula_identidad}`)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm shadow-orange-500/20 transition hover:bg-orange-700 active:scale-95"
+                        title="Estudiante sin plan de pago. Clic para generar su plan."
+                      >
+                        <CreditCard className="h-3.5 w-3.5 shrink-0" />
+                        <span>Generar Plan</span>
+                      </button>
+                    )}
+
+                    {/* Botón Ver Materias */}
                     <button
                       type="button"
                       onClick={() => setViewStudent(est)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-all hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-all hover:bg-slate-100 hover:border-slate-300 hover:text-slate-700 active:scale-95"
                       title="Ver materias inscritas"
                     >
                       <Eye className="h-4 w-4" />
@@ -205,14 +308,14 @@ export function InscripcionesCajeraPage() {
         </div>
 
         {/* ── Paginación ──────────────────────────────────────────────────── */}
-        {estudiantes.length > 0 && (
+        {estudiantesFiltrados.length > 0 && (
           <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 bg-slate-50/60">
             <span className="text-xs text-slate-500">
               Mostrando{" "}
               <strong className="text-slate-700">
-                {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, estudiantes.length)}
+                {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, estudiantesFiltrados.length)}
               </strong>{" "}
-              de <strong className="text-slate-700">{estudiantes.length}</strong> estudiantes
+              de <strong className="text-slate-700">{estudiantesFiltrados.length}</strong> estudiantes
             </span>
 
             <div className="flex items-center gap-1.5">
@@ -278,10 +381,23 @@ export function InscripcionesCajeraPage() {
                   {viewStudent.nombre_completo.substring(0, 2).toUpperCase()}
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-800">
-                    {viewStudent.nombre_completo}
-                  </h3>
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-bold text-slate-800">
+                      {viewStudent.nombre_completo}
+                    </h3>
+                    {viewStudent.tiene_plan_pago ? (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Con Plan
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-orange-50 border border-orange-200 px-2 py-0.5 text-[10px] font-bold text-orange-700">
+                        <CreditCard className="h-3 w-3" />
+                        Sin Plan
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
                     <span className="font-semibold text-slate-700">
                       C.I.: {viewStudent.cedula_identidad || "S/CI"}
                     </span>
@@ -371,7 +487,35 @@ export function InscripcionesCajeraPage() {
             </div>
 
             {/* Footer */}
-            <div className="border-t border-slate-100 px-6 py-3 flex justify-end">
+            <div className="border-t border-slate-100 px-6 py-3 flex items-center justify-between">
+              <div>
+                {viewStudent.tiene_plan_pago ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (viewStudent.plan_pago_id) {
+                        navigate(`/cajera/pagos-plan/${viewStudent.plan_pago_id}`);
+                      } else {
+                        navigate(`/cajera/pagos-plan?ci=${viewStudent.cedula_identidad}`);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition active:scale-95"
+                  >
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                    Ver Plan de Pagos
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/cajera/plan-pago?ci=${viewStudent.cedula_identidad}`)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-orange-500/20 hover:bg-orange-700 transition active:scale-95"
+                  >
+                    <CreditCard className="h-4 w-4" />
+                    Generar Plan de Pago
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => setViewStudent(null)}

@@ -25,7 +25,7 @@ const navItems = [
   { label: "Búsqueda de plan",    path: "/cajera/pagos-plan",      icon: Search          },
   { label: "Reporte Morosidad",   path: "/cajera/morosidad",       icon: AlertTriangle   },
   { label: "Modalidad de cobro",  path: "/cajera/modalidad-cobro", icon: CreditCard      },
-  { label: "Reportes",            path: "/cajera/reportes",        icon: FileBarChart    },
+  { label: "Finalización de Gestión", path: "/cajera/reportes",   icon: FileBarChart    },
 ];
 
 function getInitials(name: string) {

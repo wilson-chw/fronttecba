@@ -1,6 +1,6 @@
 # AUDITORÍA COMPLETA DEL SISTEMA ACADÉMICO Y FINANCIERO (SGETECBA)
 
-**Fecha de auditoría y última actualización:** 24 de Noviembre de 2026  
+**Fecha de auditoría y última actualización:** 29 de Noviembre de 2026  
 **Tipo de auditoría:** Inspección técnica estática integral (Frontend, Backend, Base de Datos, Autenticación, Seguridad y Flujos de Negocio)  
 **Entorno auditado:** Código fuente del repositorio `Sistema_SGE_TECBA` (FastAPI + SQLAlchemy 2 + PostgreSQL + React 18 + TypeScript + Vite + Tailwind CSS)
 
@@ -12,9 +12,9 @@ El sistema **SGETECBA** presenta una base arquitectónica sólida y moderna para
 
 Estado consolidado por módulos:
 - Los módulos de **Marketing**, **Contabilidad/Cajera (Operativa)** y **Asistente Académico / Asistencias** poseen un grado de desarrollo completo e integración real con PostgreSQL.
-- El **Portal del Docente** cuenta con visor de horarios, explorador de estudiantes, descarga de planillas oficiales en PDF y el nuevo **módulo de toma de asistencia diaria en aula** con guardado seguro y bloqueo automático contra modificaciones no autorizadas.
-- El **Portal Asistente Académico** incorpora la **Supervisión de Aulas en Vivo**, verificación presencial de docentes, rectificación inmediata de marcas estudiantiles (presente a falta/retraso), apertura de aula directa por docente ausente, gestión oficial de licencias/permisos y el tablero unificado de **Reportes de Asistencia por Materia** con exportación a Excel/CSV.
-- El **Portal del Estudiante** cuenta con autenticación directa con credenciales CI/código, dashboard completo con métricas en tiempo real, módulo de perfil con edición de datos y carga de fotografía, visor oficial de **Kardex Académico con descarga PDF** y el nuevo **Horario Semanal Interactivo**.
+- El **Portal del Docente** cuenta con visor de horarios, explorador de estudiantes con tarjetas por carrera/nivel, descarga de planillas oficiales en PDF, consulta de historial de clases pasadas y el **módulo de toma de asistencia diaria en aula** con guardado seguro y bloqueo automático contra modificaciones no autorizadas.
+- El **Portal Asistente Académico y Secretaría** incorpora la **Supervisión de Aulas en Vivo**, verificación presencial de docentes, rectificación inmediata de marcas estudiantiles, apertura de aula directa por docente ausente, gestión oficial de licencias/permisos, el nuevo módulo de **Estado de Estudiante** (`EstadoEstudiante.tsx`) para tramitar formalmente congelamientos, abandonos, retiros y licencias con carta digital, el **Dashboard Académico Gerencial** (`DashboardAcademico.tsx`) con métricas en tiempo real de retención y deserción por gestión/carrera con exportación a Excel formal, y el nuevo **Reporte Institucional de Asistencias en PDF** consolidado.
+- El **Portal del Estudiante** cuenta con autenticación directa con credenciales CI/código, dashboard completo con métricas en tiempo real, módulo de perfil con edición de datos y carga de fotografía, visor oficial de **Kardex Académico con descarga PDF** y el **Horario Semanal Interactivo**.
 
 ---
 
@@ -24,11 +24,11 @@ Estado consolidado por módulos:
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **1. Portal del Estudiante** | 🟩 Avanzado | 7 | 4 | 3 | 0 | **78.6%** |
 | **2. Portal del Docente** | 🟩 Avanzado / Operativo | 9 | 4 | 4 | 1 | **66.7%** |
-| **3. Portal Asistente Académico** | 🟩 Completo / Avanzado | 17 | 12 | 3 | 2 | **79.4%** |
+| **3. Portal Asistente Académico** | 🟩 Completo / Avanzado | 17 | 13 | 2 | 2 | **82.4%** |
 | **4. Portal Marketing** | 🟩 Completo | 4 | 4 | 0 | 0 | **100%** |
-| **5. Portal Administrador** | 🟩 Avanzado | 8 | 5 | 2 | 1 | **75%** |
+| **5. Portal Administrador** | 🟩 Avanzado | 8 | 6 | 2 | 0 | **87.5%** |
 | **6. Portal Contabilidad / Cajera** | 🟩 Completo | 10 | 10 | 0 | 0 | **100%** |
-| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **39** | **12** | **4** | **81.8%** |
+| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **41** | **11** | **3** | **84.5%** |
 
 ---
 
@@ -90,11 +90,11 @@ Estado consolidado por módulos:
 | 3.6 | Programación de horarios con asignación de materias, días, horas, grupos y períodos | 🟩 [✓] | `AsignacionHorarios.tsx`, `horario_clases.py` | **Completo:** Asistente paso a paso (Período -> Carrera -> Turno -> Horarios). Soporta grilla semanal interactiva y carga masiva por Excel con plantillas validadas. |
 | 3.7 | Validación automática de cruces de horarios durante la matriculación | 🟨 [~] | `matriculaciones.py` | **Parcial:** Valida que el horario corresponda a la carrera, período y nivel, pero **no calcula ni rechaza cruces de horas/días** entre materias seleccionadas por el alumno simultáneamente. |
 | 3.8 | Asignación y distribución de docentes a materias por período | 🟩 [✓] | `AsignacionHorarios.tsx`, `PlanificacionMalla.tsx`, `oferta_asignaturas.py` | **Completo:** Permite asignar y desasignar docentes titulares y de apoyo a cada materia y paralelo ofertado. |
-| 3.9 | Registro y gestión de matriculaciones por carrera y período | 🟩 [✓] | `Matriculaciones.tsx`, `matriculaciones.py` | **Completo:** Búsqueda del estudiante, selección de materias ofertadas según pensum/malla, registro de matrícula e inscripción simultánea. |
+| 3.9 | Registro y gestión de matriculaciones por carrera y período | 🟩 [✓] | `Matriculaciones.tsx`, `matriculaciones.py` | **Completo:** Modal ampliado de alta capacidad (`94vh` / `max-w-6xl`), búsqueda rápida de estudiantes con dropdown extendido (`max-h-[500px]`), preselección y auto-asignación inteligente de horarios establecidos (incluso con docente pendiente de asignación), asignación robusta de ofertas en backend y emisión de Programación Estudiantil en PDF. |
 | 3.10 | Gestión de aulas y grupos académicos, disponibilidad y capacidad | 🟨 [~] | `Grupos.tsx`, `grupos.py` | **Parcial:** Los **grupos/paralelos** están completamente implementados. Sin embargo, las **aulas físicas no existen como catálogo** en la BD (solo es un campo de texto libre `aula` en `horario_clases`) y no hay control de capacidad ni disponibilidad de infraestructura. |
-| 3.11 | Generación de reportes académicos con diferentes criterios de búsqueda | 🟩 [✓] | `Reportes.tsx`, `reportes.py` | **Completo:** Reportes gerenciales por modalidad, carrera, estados académicos y matriculaciones con múltiples filtros. |
-| 3.12 | Seguimiento y control de la situación académica de los estudiantes | 🟩 [✓] | `PanelAlumnos.tsx`, `historial_academico.py` | **Completo:** Permite clasificar y consultar estudiantes nuevos vs antiguos, con y sin materias, estado de matrícula y horario asignado. |
-| 3.13 | Generación de reportes de abandono y deserción estudiantil | 🟩 [✓] | `ReporteAbandono.tsx`, `abandonos.py` | **Completo:** Registro de causas de abandono (económico, laboral, académico, personal), gráficos de deserción por carrera y exportación a PDF/CSV. |
+| 3.11 | Generación de reportes académicos con diferentes criterios de búsqueda | 🟩 [✓] | `Reportes.tsx`, `DashboardAcademico.tsx`, `reportes.py` | **Completo:** Nuevo **Dashboard Académico Gerencial** con gráficos Recharts interactivos y KPIs de retención, reporte gerencial por modalidad y carrera, reportes de matriculaciones, emisión del nuevo **Reporte Institucional de Asistencias en PDF** consolidado (`/reportes/asistencias/pdf`) y exportación a Excel formal con branding TECBA. |
+| 3.12 | Seguimiento y control de la situación académica de los estudiantes | 🟩 [✓] | `PanelAlumnos.tsx`, `EstadoEstudiante.tsx`, `historial_academico.py` | **Completo:** Clasificación de estudiantes nuevos vs regulares, con y sin materias, y nuevo módulo operativo **Estado de Estudiante** (`EstadoEstudiante.tsx`) para tramitar formalmente cambios de situación (Congelado, Abandono, Retirado, Inactivo, Licencia) con cartas de respaldo y fechas de vigencia. |
+| 3.13 | Generación de reportes de abandono y deserción estudiantil | 🟩 [✓] | `ReporteAbandono.tsx`, `EstadoEstudiante.tsx`, `DashboardAcademico.tsx`, `abandonos.py` | **Completo:** Registro de causas de abandono, trámite formal de deserción institucional con carta digital, tablero gerencial de tasas de retención/deserción con gráficos Recharts y exportación a PDF/CSV/Excel. |
 | 3.14 | Panel de informes y reportes destinados al área de Comunicación | 🟥 [✗] | *Inexistente* | No existe submódulo ni reportes formateados para el departamento de Comunicación/Relaciones Públicas. |
 | 3.15 | Panel de informes y reportes destinados al área Académica | 🟩 [✓] | `Asistencias.tsx` (Pestaña Reporte), `Reportes.tsx`, `asistencias.py` (`/asistencias/reporte`) | **Completo:** Pestaña dedicada "Reporte de Asistencia por Materia" con indicadores de porcentaje de asistencia, umbral configurable de alumnos en riesgo (<75%), totales de presentes, faltas y licencias, y reportes gerenciales en `Reportes.tsx`. |
 | 3.16 | Panel de informes y reportes para Dirección Departamental de Educación (DDE) | 🟥 [✗] | *Inexistente* | No existen formatos de reporte adaptados a las normas y planillas oficiales de la DDE (Ministerio de Educación). |
@@ -126,10 +126,10 @@ Estado consolidado por módulos:
 | 5.2 | Gestión de usuarios, roles, permisos, contraseñas y sesiones activas | 🟨 [~] | `Usuarios.tsx`, `usuarios.py` | **Parcial:** CRUD de usuarios, reseteo de contraseñas, activación/suspensión y asignación de roles 100% funcionales. **Falta:** Monitoreo y revocación de **sesiones activas concurrentes** (usa JWT sin tracking de tokens activos en BD). |
 | 5.3 | Administración de facultades, carreras, asignaturas y planes de estudio | 🟩 [✓] | `Facultades.tsx`, `Carreras.tsx`, `Asignaturas.tsx`, `Mallas.tsx` | **Completo:** Control integral de facultades, planes de estudio (pensum por nivel/semestre/año) y vinculación a mallas oficiales. |
 | 5.4 | Configuración de gestiones académicas, períodos, horarios, aulas y paralelos | 🟨 [~] | `Periodos.tsx`, `AsignacionHorarios.tsx`, `Grupos.tsx`, `ConfiguracionCatalogos.tsx`, `periodos_academicos.py` | **Parcial:** Períodos, horarios, turnos y grupos/paralelos 100% operativos. Incluye flujo formal de "Finalizar Ciclo" con transición segura de estudiantes inscriptos a *Pendiente de Matrícula* protegiendo abandonos e historial. **Falta:** Módulo de administración de **Aulas** con capacidades y disponibilidad. |
-| 5.5 | Registro y actualización de datos de estudiantes y docentes | 🟩 [✓] | `Estudiantes.tsx`, `Docentes.tsx`, `docentes.py`, `estudiantes.py` | **Completo:** CRUD completo de estudiantes y docentes. Incluye gestión del ciclo de vida estudiantil con el nuevo estado *Pendiente de Matrícula*, cambio rápido de estado directo en tabla, selección múltiple para cambios en lote y modal de conversión masiva global (origen → destino). |
+| 5.5 | Registro y actualización de datos de estudiantes y docentes | 🟩 [✓] | `Estudiantes.tsx`, `EstadoEstudiante.tsx`, `Docentes.tsx`, `docentes.py`, `estudiantes.py` | **Completo:** CRUD completo de estudiantes y docentes. Incluye gestión del ciclo de vida estudiantil (Pendiente de Matrícula, Regular, Beca), cambios de estado en lote, y nuevo módulo operativo **Estado de Estudiante** (`EstadoEstudiante.tsx`) para formalizar congelamientos, abandonos, retiros y licencias con respaldo digital. |
 | 5.6 | Asignación de docentes a materias y paralelos con control de carga horaria | 🟨 [~] | `Docentes.tsx`, `AsignacionHorarios.tsx` | **Parcial:** Asignación de docentes a ofertas y cálculo visual de horas asignadas en `Docentes.tsx`. **Falta:** Control restrictivo y bloqueo automático por límite de carga horaria contratada. |
 | 5.7 | Consulta y supervisión de actas de calificaciones, cierres y aprobación | 🟨 [~] | `CalificacionesAdmin.tsx`, `calificaciones.py` | **Parcial:** Consulta notas y porcentajes de aprobación por materia y alumno. **Falta:** Flujo formal de "Cierre/Bloqueo de Acta" y firma de actas oficiales. |
-| 5.8 | Generación y descarga de reportes académicos (estudiantes, inscripciones, asistencia, notas) | 🟨 [~] | `Reportes.tsx`, `reportes.py` | **Parcial:** Genera reportes PDF de padrón de estudiantes, matriculaciones e inasistencias. **Falta:** Generación y descarga de reportes de **calificaciones**. |
+| 5.8 | Generación y descarga de reportes académicos (estudiantes, inscripciones, asistencia, notas) | 🟨 [~] | `Reportes.tsx`, `DashboardAcademico.tsx`, `reportes.py` | **Avanzado:** Genera reportes PDF de padrón de estudiantes, matriculaciones, **Informe Institucional de Asistencias en PDF** consolidado y exportación formal a Excel del Dashboard Académico. **Falta:** Generación y descarga de reportes consolidados de **calificaciones**. |
 
 ---
 
@@ -244,6 +244,155 @@ Para alcanzar el 100% de los requerimientos especificados por la institución, s
 ## 8. Bitácora de Avances, Mejoras y Funcionalidades Adicionales Implementadas
 
 En esta sección se documentan de forma cronológica y técnica todos los avances, nuevas características y mejoras implementadas en la plataforma para facilitar su posterior documentación oficial:
+
+### 📅 Sesión: 29 de Noviembre de 2026
+
+#### 1. Sistema de Finalización de Gestión y Cierre Financiero Definitivo (`ReportesCajeraPage.tsx`, `CajeraLayout.tsx`, `cajera.py`)
+- **Objetivo:** Coordinar el cierre de ciclo entre Dirección Académica y Administración de Cajas, congelando de manera irreversible las métricas contables, recaudación por carreras, turnos, grupos y la nómina oficial de deudores.
+- **Cambios realizados:**
+  - **Base de Datos (`cierres_gestion_caja`):**
+    - Tabla con restricciones de unicidad por período académico para resguardar la fotografía contable inmutable (`fecha_cierre`, `cerrado_por_id`, `total_ingresos_recaudados`, `total_proyectado`, `total_deuda_pendiente`, `porcentaje_cobranza`, balances de carreras, turnos, grupos y `deudores_snapshot` en formato JSONB).
+  - **Backend (`cajera.py`):**
+    - `GET /api/v1/cajera/cierres-gestion/periodos`: Lista todos los períodos académicos indicando si están concluidos por académico y si requieren cierre financiero en cajas.
+    - `GET /api/v1/cajera/cierres-gestion/{periodo_id}/reporte`: Devuelve el balance consolidado (snapshot fijo si ya fue cerrado, o cálculo en vivo si está en curso).
+    - `POST /api/v1/cajera/cierres-gestion/{periodo_id}/cerrar`: Ejecuta el cierre definitivo irreversible con persistencia contable y emisión de eventos en tiempo real (SSE).
+  - **Frontend (`ReportesCajeraPage.tsx` & `CajeraLayout.tsx`):**
+    - Renombrado del módulo en la barra de navegación a **"Finalización de Gestión"**.
+    - Banner institucional de alerta y acción rápida cuando un período académico ha sido finalizado por Dirección Académica pero tiene pendiente el cierre financiero.
+    - Selector interactivo de períodos con badges de estado (`Vigente`, `Cierre Fijo`, `Requiere Cierre`).
+    - KPIs clave: Total Recaudado, Eficacia de Cobranza (%), Saldo por Cobrar vs Proyectado, Estudiantes al Día vs Con Deuda / Abandonos / Congelados, y balance de Carrera con Mayor y Menor Ingreso.
+    - Gráficos con Recharts: BarChart de Recaudado vs Deuda por carrera y Gráfico de Dona para la distribución de estados de estudiantes.
+    - Pestañas con la nómina detallada de deudores (con buscador, filtro por carrera y exportación a CSV), rendimiento por carreras y desglose por turnos y grupos.
+    - Modal de confirmación con advertencia de irreversibilidad antes de ejecutar el cierre permanente.
+
+#### 2. Control Institucional de Bloqueo de Matrícula por Deuda Financiera Previa (`Matriculaciones.tsx`, `cajera.py`, `client.ts`)
+- **Objetivo:** Prevenir que estudiantes con deudas pendientes de gestiones anteriores o en curso puedan matricularse sin haber regularizado previamente su situación en Caja.
+- **Cambios realizados:**
+  - **Backend (`cajera.py`):**
+    - `GET /api/v1/cajera/estudiantes/{estudiante_id}/verificar-deuda`: Analiza los planes de pago y cuotas pendientes del estudiante, discriminando deudas anteriores y montos adeudados.
+  - **Frontend (`Matriculaciones.tsx`):**
+    - Verificación automática en el Paso 1 al seleccionar un estudiante.
+    - Si el estudiante registra saldo impago (`saldo > 0`), se despliega una alerta roja con el detalle de cuotas y montos adeudados, deshabilitando el botón de avance a la selección de materias.
+    - Si el estudiante está al día, se muestra la confirmación de habilitación financiera para continuar con la matriculación regular.
+
+#### 3. Indicador y Acciones Directas de Plan de Pago en Lista de Inscriptos (`InscripcionesCajera.tsx`, `cajera.py`, `client.ts`)
+- **Objetivo:** Permitir a las cajeras identificar inmediatamente si cada estudiante inscripto cuenta o no con plan de pago registrado, y brindar una acción directa para consultar su plan o generarlo de inmediato.
+- **Cambios realizados:**
+  - **Backend (`cajera.py`):**
+    - Se optimizó la consulta `get_estudiantes_inscriptos` incorporando un `LEFT JOIN LATERAL` hacia `planes_pago_estudiante` para retornar en la respuesta `tiene_plan_pago`, `plan_pago_id`, `plan_pago_estado`, `plan_pago_saldo` y `plan_pago_total`.
+  - **Frontend (`InscripcionesCajera.tsx`):**
+    - **Botón en Columna Acción:**
+      - Si el estudiante **tiene plan**: botón verde institucional **[Con Plan]** que lleva directamente a consultar sus cuotas y cobros (`/cajera/pagos-plan/:planId`).
+      - Si el estudiante **no tiene plan**: botón naranja institucional **[Generar Plan]** que navega a la pantalla de generación (`/cajera/plan-pago?ci=...`) con el estudiante preseleccionado de forma automática.
+    - **Filtros Rápidos Superiores:** Botones de segmentación para ver `Todos (N)`, `Con Plan (N)` y `Sin Plan (N)`.
+    - **Modal de Materias:** Indicador de estado de plan y botón de acción directa en el pie del diálogo.
+
+#### 4. Generación y Descarga de Informe Oficial en PDF Previo al Cierre de Ciclo Académico (`AsignacionHorarios.tsx`, `periodos_academicos.py`, `reporte_cierre_gestion_pdf.py`, `client.ts`)
+- **Objetivo:** Permitir a las autoridades académicas descargar y auditar un informe oficial consolidado en PDF con gráficas estadísticas, desglose de alumnos por carrera, turno, grupo, abandonos y congelamientos antes de confirmar el cierre irreversible del ciclo.
+- **Cambios realizados:**
+  - **Servicio PDF (`reporte_cierre_gestion_pdf.py`):**
+    - **Corrección de colisión en cabecera:** Se limitó el ancho del logotipo a `max_width=120pt` y se recalcularon los anchos de columnas para garantizar separación física total entre el logo institucional y los títulos `TECNOLÓGICO BOLIVIANO ALEMÁN - TECBA` e `INFORME OFICIAL DE CIERRE DE CICLO ACADÉMICO`.
+    - **Corrección de colisiones en gráficos estadísticos:** Se eliminaron las etiquetas circulares desbordadas del gráfico de pastel (*Pie Chart*) y se implementó una **leyenda lateral estructurada** con recuadros de color y porcentajes exactos (`Inscritos`, `Abandonos`, `Congelados`), evitando cualquier solapamiento con los títulos.
+    - **Agrupación Jerárquica por Carrera en la Tabla 2:** Se reestructuró la tabla de distribución por turno y grupo: en lugar de repetir la carrera en cada fila, ahora se presenta **agrupada por carrera académica** con fila de encabezado de carrera (`Subtotal est.`) y sub-filas de turnos y grupos/paralelos identadas, normalizando "Sin Grupo" o "Sin Turno" a "Por asignar".
+    - Cuadro resumen de métricas clave (Total Población, Inscritos Activos que pasarán a Pendiente de Matrícula, Abandonos resguardados, Congelados, % Tasa de Retención).
+    - Certificación legal y casillas oficiales de firma (Dirección Académica, Coordinación y Auditoría).
+  - **Backend (`periodos_academicos.py`):**
+    - `GET /api/v1/periodos-academicos/{periodo_id}/reporte-cierre-pdf`: Genera y descarga el PDF en línea (`Informe_Cierre_Gestion_[CODIGO].pdf`).
+    - `GET /api/v1/periodos-academicos/{periodo_id}/resumen-cierre`: Enriquecido para devolver el desglose analítico de carreras, turnos y grupos.
+  - **Frontend (`AsignacionHorarios.tsx`):**
+    - En el modal **Finalizar Ciclo Académico**, se integró un banner destacado y botones de acción **`[📥 Descargar Reporte PDF]`** para auditar el ciclo antes de cerrar.
+
+#### 5. Corrección Integral de Visualización y Asignación de Horarios sin Docente en Matrícula y Programación Estudiantil (`Matriculaciones.tsx`, `matriculaciones.py`, `common.py`, `client.ts`)
+- **Objetivo:** Garantizar que todas las materias con horario establecido en "Períodos y Horarios" (incluso si aún no tienen docente asignado) se muestren y asignen normalmente en la matriculación, reflejando su horario oficial en la boleta PDF "PROGRAMACIÓN ESTUDIANTIL" (sin mostrar información de docentes, únicamente el horario de las asignaturas).
+- **Problema detectado:**
+  - En asignaturas con horarios planificados sin docente (ej: *Tipografía* en Mañana Grupo A, Viernes 10:15–11:45), al matricular no se filtraba por turno preferente y se seleccionaba una opción de otro turno ordenada primero por día de la semana (ej. Lunes Tarde), o quedaban desmarcadas enviando `horario_ids: []`.
+  - En backend, la inserción de matrícula dejaba `turno_id` y `grupo_id` en `NULL`, lo que provocaba que en la boleta PDF saliera `POR ASIGNAR`.
+- **Cambios realizados:**
+  - **Frontend (`Matriculaciones.tsx` & `client.ts`):**
+    - En el **Paso 2**, se incorporó el selector de **Turno preferente de cursada** (`Mañana`, `Tarde`, `Noche`), cargado dinámicamente desde el catálogo institucional.
+    - En el **Paso 3**, se agregaron botones de segmentación rápida por Turno (`[Todos]`, `[Mañana]`, `[Tarde]`, `[Noche]`) y el botón `[⚡ Re-asignar horarios establecidos]`.
+    - `autoSeleccionarHorarios` optimizado: prioriza el turno elegido por el administrador, previene la mezcla de turnos y auto-asigna horarios establecidos aunque no tengan docente asignado.
+    - Resuelta la condición de carrera: al cargarse la planificación asíncrona, se auto-seleccionan los horarios de inmediato.
+    - En la boleta de programación estudiantil y en la vista de materias no se exige ni se visualiza el docente, respetando el requerimiento institucional.
+  - **Backend (`matriculaciones.py` & `common.py`):**
+    - Schema `MatriculacionInscribir` actualizado para admitir `turno_id` y `grupo_id`.
+    - `inscribir_matricula`: Asigna y persiste `turno_id` y `grupo_id` en la tabla `sgetecba.matriculaciones` y actualiza la ficha del estudiante.
+    - Búsqueda inteligente de oferta: Si una materia no lleva selección manual, se enlaza directamente a la oferta activa del turno/grupo con horario planificado (incluso si no tiene docente asignado), eliminando caídas indebidas a ofertas base sin turno.
+    - `_build_kardex_data`: Fallback robusto que resuelve horarios y turnos de materias preexistentes contra la planificación del período, garantizando que el PDF oficial muestre el formato completo (ej: `MAÑANA-A 10:15–11:45`) y nunca "POR ASIGNAR".
+    - Vista preliminar en 4 tarjetas métricas (Inscritos, Abandonos, Congelados, Total) y desglose por carreras dentro del diálogo.
+
+---
+
+### 📅 Sesión: 28 de Noviembre de 2026
+
+#### 1. Nuevo Dashboard Académico Gerencial con Recharts y Exportación a Excel (`DashboardAcademico.tsx`, `reportes.py`)
+- **Objetivo:** Dotar a Dirección y Administración de una herramienta analítica integral de alto nivel para evaluar el comportamiento de la matrícula, tasas de retención vs deserción y seguimiento de cohortes estudiantiles por gestión académica.
+- **Cambios realizados:**
+  - **Componente Visual de Alto Impacto (`DashboardAcademico.tsx` - 2,254 líneas):**
+    - Integrado como pestaña principal en `Reportes.tsx` (`/admin/reportes`).
+    - Adición de la librería `recharts` para gráficos interactivos de barras, áreas y tendencias.
+    - **KPIs Estratégicos en Tiempo Real:** Total Inscriptos, Activos al Cierre, Deserciones / Abandonos, Estudiantes Congelados, Retirados y Licencias Temporales.
+    - Indicador de **Tasa de Retención Institucional** y **Tasa de Deserción** con comparativas interanuales o por períodos.
+    - Filtros dinámicos por Gestión Académica, Período, Carrera y Modalidad (Semestral / Anual / Modular).
+    - Desglose detallado por carrera con modal interactivo de nóminas de estudiantes según su estado.
+  - **Exportación Formal a Excel Membretado (`reportes.py`):**
+    - Endpoint `GET /api/v1/reportes/dashboard-academico/export-excel`.
+    - Generación con `openpyxl` aplicando la identidad visual institucional de TECBA: cabeceras azul marino `#1E3A5F`, acentos naranja `#DC661F`, bordes suaves y autoajuste de celdas.
+- **Archivos impactados:** `frontend/src/components/DashboardAcademico.tsx`, `frontend/src/pages/Reportes.tsx`, `frontend/package.json`, `backend/app/api/v1/routes/reportes.py`.
+
+---
+
+#### 2. Módulo Operativo de Trámite de Estados de Estudiantes (`EstadoEstudiante.tsx`)
+- **Objetivo:** Proporcionar a Secretaría y Dirección un módulo especializado para registrar y formalizar solicitudes de cambio de estado académico de los estudiantes con respaldo documental.
+- **Cambios realizados:**
+  - **Nueva Página Operativa (`EstadoEstudiante.tsx` - 758 líneas):**
+    - Rutas registradas en `AppRouter.tsx`: `/admin/estado-estudiante` y `/secretaria/estado-estudiante`.
+    - Enlace directo en el menú lateral `Sidebar.tsx` con ícono `UserCheck`.
+    - **Buscador en Tiempo Real:** Selección de estudiante por nombre, código o cédula con previsualización de su carnet, carrera y materias matriculadas en el ciclo vigente.
+    - **Catálogo de Estados Formales Disponibles:**
+      - 🔵 *Congela (Congelado)*: Pausa temporal de semestre o carrera.
+      - 🔴 *Abandono Institucional*: Deserción o retiro no formalizado.
+      - 🟠 *Retirado*: Retiro voluntario formal con carta oficial.
+      - ⚪ *Inactivo (Faltas)*: Inasistencias prolongadas o mora.
+      - 🟣 *Licencia Temporal*: Permiso aprobado por secretaría/dirección.
+    - **Formulario de Respaldo Institucional:** Registro de motivo detallado, campo para subir archivo digital de la carta/justificación y fecha oficial de efectividad.
+  - **Integración con Backend:**
+    - Consume `cambiarEstadoEstudiante()` y `registrarAbandonoEstudiante()` para impactar atómicamente la base de datos relacional y actualizar la condición del alumno en el ciclo.
+- **Archivos impactados:** `frontend/src/pages/EstadoEstudiante.tsx`, `frontend/src/routes/AppRouter.tsx`, `frontend/src/components/Sidebar.tsx`, `frontend/src/layouts/AdminLayout.tsx`, `frontend/src/layouts/SecretariaLayout.tsx`, `frontend/src/api/client.ts`.
+
+---
+
+#### 3. Reporte Institucional Consolidado de Asistencias en PDF y Banners Informativos (`reportes.py`, `Reportes.tsx`)
+- **Objetivo:** Facilitar la emisión de informes consolidados de asistencia para auditoría directiva y guiar al personal administrativo en el uso de los reportes.
+- **Cambios realizados:**
+  - **Generación de Informe de Asistencias en PDF (`/reportes/asistencias/pdf`):**
+    - Emisión en PDF con membrete oficial TECBA, resumen por materias, horas semanales, sesiones ejecutadas, asistencias acumuladas y nómina de estudiantes en riesgo (> 30% faltas).
+    - Botón `[Descargar PDF]` integrado en la pestaña de Asistencias de `Reportes.tsx`.
+  - **Banners Explicativos de Ayuda (`ReporteInfoBanner`):**
+    - Incorporación de banners contextuales en cada pestaña de `Reportes.tsx` (*Gerencial*, *Asistencias*, *Matriculaciones*, *Padrón*, *Malla Curricular*) detallando su objetivo y utilidad práctica.
+- **Archivos impactados:** `backend/app/api/v1/routes/reportes.py`, `frontend/src/pages/Reportes.tsx`, `frontend/src/api/client.ts`.
+
+---
+
+### 📅 Sesión: 27 de Noviembre de 2026
+
+#### 1. Rediseño Espacial del Modal de Matrícula y Preselección Inteligente de Horarios (`Matriculaciones.tsx`, `matriculaciones.py`)
+- **Objetivo:** Resolver el espacio de visualización de estudiantes en el asistente de matrícula y garantizar que los horarios establecidos en Períodos y Horarios se preseleccionen y asignen automáticamente sin caer en ofertas base vacías ("POR ASIGNAR").
+- **Cambios realizados:**
+  - **Ampliación de Dimensiones del Modal:**
+    - Altura vertical expandida a `h-[94vh] max-h-[96vh]` y anchura extendida a `max-w-6xl` con contenedor de búsqueda ampliado a `max-w-4xl`.
+    - Dropdown de sugerencias de estudiantes ampliado de `max-h-64` a **`max-h-[500px]`**, con espaciado cómodo (`px-4 py-3`), bordes divisorios y sombra pronunciada para navegar fácilmente nóminas numerosas.
+  - **Preselección y Auto-asignación Inteligente de Horarios:**
+    - Al seleccionar carrera y nivel (Paso 3), el sistema preselecciona y marca de forma automática los horarios planificados de cada materia (incluyendo materias con horario definido pero con docente pendiente de asignación, ej. Tipografía `Viernes 10:15–11:45`).
+    - Botón de acción rápida `Auto-asignar horarios establecidos` e indicador de estado `[✓ X horarios asignados]`.
+  - **Asignación Robusta en Backend:**
+    - En `POST /matriculaciones/inscribir`, si una materia no lleva horario marcado manualmente, busca y vincula la oferta planificada del período que coincida con el turno/grupo mayoritario de la matrícula, evitando ofertas base sin turno ni grupo.
+  - **Kardex / Programación Estudiantil PDF:**
+    - Resolución automática de horarios planificados en `_build_kardex_data` y confirmación estricta de que el PDF únicamente despliega materias, turnos y horarios de clases sin nombres de docentes.
+    - Corrección y actualización de las inscripciones del estudiante Luis Miguel Condori Laura con sus 7 materias asignadas al turno Mañana - Grupo A.
+- **Archivos impactados:** `frontend/src/pages/Matriculaciones.tsx`, `backend/app/api/v1/routes/matriculaciones.py`.
+
+---
 
 ### 📅 Sesión: 26 de Noviembre de 2026
 

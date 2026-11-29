@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  AlertTriangle,
   BookOpen,
   CheckCircle2,
   ChevronRight,
@@ -25,22 +26,26 @@ import {
   fetchCarrerasLista,
   fetchEstadosInscripcion,
   fetchEstudiantesDropdown,
+  fetchGrupos,
   fetchPensum,
   fetchPlanificacion,
   fetchPeriodosLista,
+  fetchTurnos,
   inscribirMatricula,
   updateMatriculacion,
+  verificarDeudaEstudiante,
   type CarreraActivaItem,
   type EstudianteDropdownItem,
   type InscribirMatriculaResponse,
   type PensumItem,
+  type VerificarDeudaEstudianteData,
 } from "../api/client";
 import { PageHeader } from "../components/PageHeader";
 import { PaginationControls } from "../components/PaginationControls";
 import { Toast } from "../components/Toast";
 import { useRealtimeRefresh } from "../realtime/useRealtimeRefresh";
 import { useToast } from "../hooks/useToast";
-import type { Carrera, Matriculacion, PageMeta, PeriodoAcademico, PlanificacionMateria } from "../types/api";
+import type { Carrera, CatalogoItem, Matriculacion, PageMeta, PeriodoAcademico, PlanificacionMateria } from "../types/api";
 import { formatFecha } from "../utils/format";
 
 const DIAS = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
@@ -129,6 +134,10 @@ export function MatriculacionesPage() {
   const [career, setCareer] = useState<CarreraActivaItem | null>(null);
   const [careerQuery, setCareerQuery] = useState("");
   const [periodId, setPeriodId] = useState<number | "">("");
+  const [turnoId, setTurnoId] = useState<number | "">("");
+  const [grupoId, setGrupoId] = useState<number | "">("");
+  const [turnos, setTurnos] = useState<CatalogoItem[]>([]);
+  const [grupos, setGrupos] = useState<CatalogoItem[]>([]);
   const [pensumGroups, setPensumGroups] = useState<GrupoPensum[]>([]);
   const [selectedLevelId, setSelectedLevelId] = useState<number | null>(null);
   const [selection, setSelection] = useState<Set<number>>(new Set());
@@ -139,6 +148,8 @@ export function MatriculacionesPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [result, setResult] = useState<InscribirMatriculaResponse | null>(null);
+  const [deudaInfo, setDeudaInfo] = useState<VerificarDeudaEstudianteData | null>(null);
+  const [verificandoDeuda, setVerificandoDeuda] = useState(false);
 
   const [editItem, setEditItem] = useState<Matriculacion | null>(null);
   const [editEstado, setEditEstado] = useState<number | "">("");
@@ -187,16 +198,23 @@ export function MatriculacionesPage() {
   useEffect(() => {
     const cargar = async () => {
       try {
-        const [estadosData, carrerasData, periodosData, activasData] = await Promise.all([
+        const [estadosData, carrerasData, periodosData, activasData, turnosData, gruposData] = await Promise.all([
           fetchEstadosInscripcion(),
           fetchCarrerasLista(),
           fetchPeriodosLista(),
           fetchCarrerasActivas(),
+          fetchTurnos().catch(() => []),
+          fetchGrupos().catch(() => []),
         ]);
         setEstados(estadosData);
         setCarreras(carrerasData);
         setPeriodos(periodosData);
         setCareers(activasData);
+        setTurnos(turnosData);
+        setGrupos(gruposData);
+        if (turnosData.length > 0 && turnoId === "") {
+          setTurnoId(turnosData[0].id);
+        }
         const actual = periodosData.find((periodo) => periodo.actual) ?? periodosData[0];
         if (actual) setPeriodId(actual.id);
       } catch {
@@ -267,6 +285,18 @@ export function MatriculacionesPage() {
     setSelectedLevelId(null);
     setResult(null);
     setFormError(null);
+    setDeudaInfo(null);
+    setVerificandoDeuda(true);
+    verificarDeudaEstudiante(item.id)
+      .then((res) => {
+        setDeudaInfo(res);
+      })
+      .catch((err) => {
+        console.error("Error al verificar deuda del estudiante:", err);
+      })
+      .finally(() => {
+        setVerificandoDeuda(false);
+      });
   };
 
   const cargarPensum = async (item: CarreraActivaItem) => {
@@ -311,6 +341,8 @@ export function MatriculacionesPage() {
     setSelectedLevelId(null);
     setResult(null);
     setFormError(null);
+    setDeudaInfo(null);
+    setVerificandoDeuda(false);
     const actual = periodos.find((periodo) => periodo.actual) ?? periodos[0];
     if (actual) setPeriodId(actual.id);
   };
@@ -320,6 +352,8 @@ export function MatriculacionesPage() {
     setSelectedHorarioIds(new Set());
     setResult(null);
     setFormError(null);
+    setDeudaInfo(null);
+    setVerificandoDeuda(false);
   };
 
   const avanzarAPaso2 = () => {
@@ -328,18 +362,35 @@ export function MatriculacionesPage() {
       setFormError("Seleccioná un estudiante para continuar.");
       return;
     }
+    if (deudaInfo && deudaInfo.tiene_deuda) {
+      setFormError(
+        `El estudiante registra una deuda pendiente de Bs. ${deudaInfo.total_deuda.toFixed(2)}. Debe acudir a Administración de Cajas a regularizar sus pagos para poder inscribirse.`
+      );
+      return;
+    }
     setStep(2);
   };
 
-  const autoSeleccionarHorarios = (materiaIds: number[]) => {
+  const autoSeleccionarHorarios = (materiaIds: number[], preferTurnoId?: number | "") => {
     setSelectedHorarioIds((prev) => {
       const next = new Set(prev);
+      const targetTurno = preferTurnoId !== undefined && preferTurnoId !== ""
+        ? Number(preferTurnoId)
+        : (turnoId !== "" ? Number(turnoId) : null);
       for (const id of materiaIds) {
         const opciones = horariosPorMateria.get(id) ?? [];
         if (opciones.length > 0) {
-          const yaTiene = opciones.some((o) => next.has(o.id));
-          if (!yaTiene) {
-            next.add(opciones[0].id);
+          // Si hay turno preferido, buscar la opción de ese turno primero (con o sin docente)
+          let elegida = targetTurno ? opciones.find((o) => o.turno_id === targetTurno) : null;
+          if (!elegida) {
+            elegida = opciones[0];
+          }
+          if (elegida) {
+            // Limpiar otras opciones de esta misma materia para evitar choques
+            for (const o of opciones) {
+              next.delete(o.id);
+            }
+            next.add(elegida.id);
           }
         }
       }
@@ -450,6 +501,8 @@ export function MatriculacionesPage() {
         periodo_academico_id: Number(periodId),
         asignatura_ids: Array.from(selection),
         nivel_academico_id: selectedLevelId,
+        turno_id: turnoId !== "" ? Number(turnoId) : null,
+        grupo_id: grupoId !== "" ? Number(grupoId) : null,
         selecciones: Array.from(selection).map((asignaturaId) => ({
           asignatura_id: asignaturaId,
           horario_ids: (horariosPorMateria.get(asignaturaId) ?? [])
@@ -619,6 +672,12 @@ export function MatriculacionesPage() {
       Array.from(valores.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
     return { turno: mayor(turnos), grupo: mayor(grupos) };
   }, [horariosPorMateria, selection, selectedHorarioIds]);
+
+  useEffect(() => {
+    if (step === 3 && selection.size > 0 && planificacion.length > 0 && selectedHorarioIds.size === 0) {
+      autoSeleccionarHorarios(Array.from(selection));
+    }
+  }, [planificacion, step, selection]);
 
   useEffect(() => {
     if (step === 3 && selection.size > 0 && selectedHorarioIds.size === 0 && horariosPorMateria.size > 0) {
@@ -1022,6 +1081,44 @@ export function MatriculacionesPage() {
                           </div>
                         </div>
                       </div>
+
+                      {/* Estado Financiero en Caja */}
+                      {verificandoDeuda ? (
+                        <div className="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
+                          <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+                          <span>Consultando balance y estado de deudas en Caja...</span>
+                        </div>
+                      ) : deudaInfo && deudaInfo.tiene_deuda ? (
+                        <div className="mt-3 rounded-xl border border-red-300 bg-red-50 p-4 text-xs text-red-900 shadow-sm space-y-2.5">
+                          <div className="flex items-center gap-2 font-bold text-red-700">
+                            <AlertTriangle size={16} />
+                            <span>Bloqueo Financiero: Registro de Deuda Pendiente</span>
+                          </div>
+                          <p className="leading-relaxed">
+                            El estudiante registra una deuda pendiente total de{" "}
+                            <strong className="text-red-700 font-extrabold text-sm">
+                              Bs. {deudaInfo.total_deuda.toFixed(2)}
+                            </strong>
+                            {deudaInfo.tiene_deuda_anterior ? " (de gestiones anteriores)" : ""}.{" "}
+                            Por disposición institucional, debe apersonarse a <strong>Administración de Cajas</strong> a regularizar sus pagos antes de poder matricularse en este nuevo ciclo.
+                          </p>
+                          <div className="space-y-1.5 border-t border-red-200 pt-2 text-[11px]">
+                            {deudaInfo.detalles.map((d) => (
+                              <div key={d.plan_id} className="flex justify-between items-center rounded-lg bg-red-100/60 px-2.5 py-1 text-slate-800">
+                                <span className="font-medium">• {d.periodo_nombre} ({d.carrera_nombre})</span>
+                                <span className="font-bold text-red-700 font-mono">
+                                  Bs. {d.saldo.toFixed(2)} ({d.cuotas_adeudadas} cuota{d.cuotas_adeudadas !== 1 ? "s" : ""})
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : deudaInfo && !deudaInfo.tiene_deuda ? (
+                        <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-800 flex items-center gap-2">
+                          <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                          <span className="font-medium">Estado financiero al día en Caja: Habilitado para matriculación sin deuda previa.</span>
+                        </div>
+                      ) : null}
                     </div>
                   ) : (
                     <div className="app-empty rounded-lg border border-dashed border-slate-200">
@@ -1139,6 +1236,35 @@ export function MatriculacionesPage() {
                       )}
                     </div>
 
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <label className="app-label mb-0">Turno preferente de cursada</label>
+                        <span className="text-[10px] text-slate-400">Asignará los horarios de este turno</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {turnos.map((t) => {
+                          const active = turnoId === t.id;
+                          return (
+                            <button
+                              type="button"
+                              key={t.id}
+                              onClick={() => setTurnoId(t.id)}
+                              className={`rounded-lg border px-3 py-2 text-center text-xs font-semibold transition-colors ${
+                                active
+                                  ? "border-[#dc661f] bg-[#fdf1e9] text-[#dc661f]"
+                                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                              }`}
+                            >
+                              {t.nombre}
+                            </button>
+                          );
+                        })}
+                        {turnos.length === 0 && (
+                          <p className="col-span-3 text-[11px] text-slate-400">Cargando turnos...</p>
+                        )}
+                      </div>
+                    </div>
+
                     <div className="rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2.5">
                       <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-sky-700">Materias de la malla</p>
                       <p className="mt-1 text-[11px] leading-relaxed text-sky-800">
@@ -1176,33 +1302,72 @@ export function MatriculacionesPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <p className="text-[11.5px] text-slate-500">
-                        <span className="font-semibold text-slate-900">{totalSeleccionadas}</span> materia{totalSeleccionadas !== 1 ? "s" : ""} seleccionada{totalSeleccionadas !== 1 ? "s" : ""}
-                      </p>
-                      {selectedHorarioIds.size > 0 && (
-                        <span className="text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                          ✓ {selectedHorarioIds.size} horario{selectedHorarioIds.size === 1 ? "" : "s"} asignado{selectedHorarioIds.size === 1 ? "" : "s"}
-                        </span>
-                      )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10.5px] font-bold text-slate-500 uppercase tracking-wider mr-1">Turno:</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTurnoId("");
+                          autoSeleccionarHorarios(Array.from(selection), "");
+                        }}
+                        className={`px-2.5 py-1 text-[11px] rounded-md font-semibold transition ${
+                          turnoId === ""
+                            ? "bg-slate-800 text-white shadow-sm"
+                            : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        Todos
+                      </button>
+                      {turnos.map((t) => {
+                        const active = turnoId === t.id;
+                        return (
+                          <button
+                            type="button"
+                            key={t.id}
+                            onClick={() => {
+                              setTurnoId(t.id);
+                              autoSeleccionarHorarios(Array.from(selection), t.id);
+                            }}
+                            className={`px-2.5 py-1 text-[11px] rounded-md font-semibold transition ${
+                              active
+                                ? "bg-[#dc661f] text-white shadow-sm"
+                                : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            {t.nombre}
+                          </button>
+                        );
+                      })}
                     </div>
+
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        className="text-[11px] font-medium text-[#dc661f] hover:underline"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#dc661f] hover:underline"
                         onClick={() => autoSeleccionarHorarios(Array.from(selection))}
                       >
-                        Auto-asignar horarios establecidos
+                        ⚡ Re-asignar horarios establecidos
                       </button>
                       <button
                         type="button"
                         className="text-[10.5px] font-semibold text-slate-500 hover:text-slate-800"
                         onClick={limpiarSeleccion}
                       >
-                        Ninguna
+                        Limpiar
                       </button>
                     </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 px-1 text-[11.5px] text-slate-500">
+                    <p>
+                      <span className="font-semibold text-slate-900">{totalSeleccionadas}</span> materia{totalSeleccionadas !== 1 ? "s" : ""} seleccionada{totalSeleccionadas !== 1 ? "s" : ""}
+                    </p>
+                    {selectedHorarioIds.size > 0 && (
+                      <span className="text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                        ✓ {selectedHorarioIds.size} horario{selectedHorarioIds.size === 1 ? "" : "s"} asignado{selectedHorarioIds.size === 1 ? "" : "s"}
+                      </span>
+                    )}
                   </div>
 
                   <div className="max-h-[55vh] overflow-y-auto pr-1">
@@ -1360,7 +1525,12 @@ export function MatriculacionesPage() {
                     Cancelar
                   </button>
                   {step === 1 && (
-                    <button type="button" className="app-btn app-btn-primary" onClick={avanzarAPaso2}>
+                    <button
+                      type="button"
+                      className="app-btn app-btn-primary"
+                      onClick={avanzarAPaso2}
+                      disabled={verificandoDeuda || Boolean(deudaInfo?.tiene_deuda)}
+                    >
                       Siguiente <ChevronRight size={14} />
                     </button>
                   )}

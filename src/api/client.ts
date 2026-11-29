@@ -950,6 +950,8 @@ export type InscribirMatriculaPayload = {
   periodo_academico_id: number;
   asignatura_ids: number[];
   nivel_academico_id?: number | null;
+  turno_id?: number | null;
+  grupo_id?: number | null;
   fecha_matricula?: string | null;
   observacion?: string | null;
   selecciones?: { asignatura_id: number; horario_ids: number[] }[];
@@ -1391,6 +1393,22 @@ export async function limpiarTodosLosPeriodos(): Promise<{ ok: boolean; eliminad
   return res;
 }
 
+export interface CarreraCierreResumen {
+  carrera_nombre: string;
+  total: number;
+  inscritos: number;
+  abandonos: number;
+  congelados: number;
+  otros: number;
+}
+
+export interface TurnoGrupoCierreResumen {
+  carrera_nombre: string;
+  turno_nombre: string;
+  grupo_codigo: string;
+  total: number;
+}
+
 export interface ResumenCierrePeriodo {
   periodo_id: number;
   periodo_codigo: string;
@@ -1399,11 +1417,22 @@ export interface ResumenCierrePeriodo {
   actual: boolean;
   total_inscriptos: number;
   total_otros_estados: number;
+  total_abandonos?: number;
+  total_congelados?: number;
   total_estudiantes: number;
+  carreras?: CarreraCierreResumen[];
+  turnos_grupos?: TurnoGrupoCierreResumen[];
 }
 
 export async function fetchResumenCierrePeriodo(id: number): Promise<ResumenCierrePeriodo> {
   const { data } = await api.get<ResumenCierrePeriodo>(`/periodos-academicos/${id}/resumen-cierre`);
+  return data;
+}
+
+export async function descargarReporteCierrePeriodoPdf(id: number): Promise<Blob> {
+  const { data } = await api.get<Blob>(`/periodos-academicos/${id}/reporte-cierre-pdf`, {
+    responseType: "blob",
+  });
   return data;
 }
 
@@ -2233,6 +2262,11 @@ export interface EstudianteInscripto {
   total_carreras: number;
   total_materias: number;
   carreras: CarreraInscripta[];
+  tiene_plan_pago?: boolean;
+  plan_pago_id?: number | null;
+  plan_pago_estado?: string | null;
+  plan_pago_saldo?: number | null;
+  plan_pago_total?: number | null;
 }
 
 export interface RegistrarCobroPayload {
@@ -3640,4 +3674,137 @@ export async function descargarReciboPdf(pagoId: number): Promise<Blob> {
   const { data } = await api.get<Blob>(`/estudiantes/recibos/${pagoId}/pdf`, { responseType: "blob" });
   return data;
 }
+
+export interface PeriodoCierreInfo {
+  periodo_id: number;
+  nombre: string;
+  codigo: string;
+  activo: boolean;
+  actual: boolean;
+  academico_cerrado: boolean;
+  cierre_financiero: {
+    id: number;
+    fecha_cierre: string;
+    cerrado_por_id: number;
+    cerrado_por_nombre: string;
+    total_ingresos_recaudados: number;
+    porcentaje_cobranza: number;
+  } | null;
+  requiere_cierre_caja: boolean;
+}
+
+export interface ReporteCierreGestionData {
+  periodo: {
+    id: number;
+    nombre: string;
+    codigo: string;
+    activo: boolean;
+    actual: boolean;
+    academico_cerrado: boolean;
+  };
+  es_historico_fijo: boolean;
+  cierre_info: {
+    id: number;
+    fecha_cierre: string;
+    cerrado_por_id: number;
+    cerrado_por_nombre: string;
+    observacion?: string | null;
+  } | null;
+  resumen_general: {
+    total_ingresos_recaudados: number;
+    total_proyectado: number;
+    total_deuda_pendiente: number;
+    porcentaje_cobranza: number;
+    total_estudiantes_evaluados: number;
+    total_estudiantes_concluidos: number;
+    total_estudiantes_con_deuda: number;
+    total_estudiantes_abandono: number;
+    total_estudiantes_congelados: number;
+    carrera_mayor_ingreso: string;
+    carrera_menor_ingreso: string;
+  };
+  resumen_carreras: Array<{
+    carrera_id: number;
+    carrera_nombre: string;
+    total_estudiantes: number;
+    total_recaudado: number;
+    total_proyectado: number;
+    total_deuda: number;
+    porcentaje_cobranza: number;
+    al_dia_count: number;
+    deudores_count: number;
+  }>;
+  resumen_turnos: Array<{
+    turno_nombre: string;
+    total_estudiantes: number;
+    total_recaudado: number;
+    total_proyectado: number;
+    total_deuda: number;
+    porcentaje_cobranza: number;
+  }>;
+  resumen_grupos: Array<{
+    grupo_codigo: string;
+    total_estudiantes: number;
+    total_recaudado: number;
+    total_deuda: number;
+  }>;
+  deudores_snapshot: Array<{
+    plan_id: number;
+    estudiante_id: number;
+    nombre_completo: string;
+    codigo_estudiante: string;
+    cedula_identidad: string;
+    carrera_id: number;
+    carrera_nombre: string;
+    turno_nombre: string;
+    grupo_codigo: string;
+    total_plan: number;
+    total_pagado: number;
+    saldo: number;
+    cuotas_adeudadas: number;
+    estado_academico: string;
+  }>;
+}
+
+export interface VerificarDeudaEstudianteData {
+  estudiante_id: number;
+  tiene_deuda: boolean;
+  total_deuda: number;
+  tiene_deuda_anterior: boolean;
+  total_deuda_anterior: number;
+  detalles: Array<{
+    plan_id: number;
+    periodo_id: number;
+    periodo_nombre: string;
+    periodo_codigo: string;
+    periodo_actual: boolean;
+    carrera_nombre: string;
+    total_plan: number;
+    total_pagado: number;
+    saldo: number;
+    cuotas_adeudadas: number;
+    plan_estado: string;
+  }>;
+}
+
+export async function fetchPeriodosParaCierre(): Promise<PeriodoCierreInfo[]> {
+  const { data } = await api.get<PeriodoCierreInfo[]>("/cajera/cierres-gestion/periodos");
+  return data;
+}
+
+export async function fetchReporteCierreGestion(periodoId: number): Promise<ReporteCierreGestionData> {
+  const { data } = await api.get<ReporteCierreGestionData>(`/cajera/cierres-gestion/${periodoId}/reporte`);
+  return data;
+}
+
+export async function ejecutarCierreGestion(periodoId: number, observacion?: string): Promise<ReporteCierreGestionData> {
+  const { data } = await api.post<ReporteCierreGestionData>(`/cajera/cierres-gestion/${periodoId}/cerrar`, { observacion });
+  return data;
+}
+
+export async function verificarDeudaEstudiante(estudianteId: number): Promise<VerificarDeudaEstudianteData> {
+  const { data } = await api.get<VerificarDeudaEstudianteData>(`/cajera/estudiantes/${estudianteId}/verificar-deuda`);
+  return data;
+}
+
 

@@ -494,7 +494,7 @@ export function ReporteMorosidadPage() {
       <PageHeader
         eyebrow="Cobranzas & Contabilidad"
         title="Reporte de Estado de Pagos y Morosidad"
-        description="Seguimiento de cobros por período académico (semestrales, anuales o modulares), distribución de estudiantes por carrera y control de quiénes pagaron o deben cuotas antes y después del cierre de ciclo."
+        description="Seguimiento de cuotas vencidas, estudiantes al día, saldos pendientes y estado de cobranza institucional."
       />
 
       {/* ═══ TARJETA DEL PERÍODO ACADÉMICO SELECCIONADO ═══ */}

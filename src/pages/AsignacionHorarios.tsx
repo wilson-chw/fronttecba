@@ -59,6 +59,7 @@ import {
   limpiarTodosLosPeriodos,
   cerrarPeriodoAcademico,
   fetchResumenCierrePeriodo,
+  descargarReporteCierrePeriodoPdf,
   type ResumenCierrePeriodo,
   downloadHorarioClasesPdf,
   type CarreraActivaItem,
@@ -244,6 +245,30 @@ export function AsignacionHorariosPage() {
   const [cerrarReiniciarEstados, setCerrarReiniciarEstados] = useState(true);
   const [mensajeExitoCierre, setMensajeExitoCierre] = useState("");
   const [errorCierre, setErrorCierre] = useState("");
+  const [descargandoPdfCierre, setDescargandoPdfCierre] = useState(false);
+
+  const handleDescargarPdfCierre = async () => {
+    if (!modalCerrarPeriodo) return;
+    setDescargandoPdfCierre(true);
+    setErrorCierre("");
+    try {
+      const blob = await descargarReporteCierrePeriodoPdf(modalCerrarPeriodo.id);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const codigoLimpio = (modalCerrarPeriodo.codigo || "Periodo").replace(/\s+/g, "_");
+      a.download = `Informe_Cierre_Gestion_${codigoLimpio}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Error al descargar PDF de cierre:", err);
+      setErrorCierre("No se pudo generar o descargar el informe en PDF.");
+    } finally {
+      setDescargandoPdfCierre(false);
+    }
+  };
 
   const handleAbrirCerrarPeriodo = async (p: PeriodoAcademico) => {
     setModalCerrarPeriodo(p);
@@ -3099,7 +3124,7 @@ export function AsignacionHorariosPage() {
       {/* Modal de Finalización / Cierre de Ciclo Académico */}
       {modalCerrarPeriodo && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-slate-100">
+          <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-3xl bg-white p-6 shadow-2xl border border-slate-100 overflow-hidden">
             <div className="flex items-start justify-between border-b border-slate-100 pb-4">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
@@ -3125,37 +3150,132 @@ export function AsignacionHorariosPage() {
             </div>
 
             {cargandoResumenCierre ? (
-              <div className="py-10 text-center text-sm text-slate-500">
-                <Loader2 className="h-6 w-6 animate-spin mx-auto text-[#dc661f] mb-2" />
-                Consultando estudiantes del período...
+              <div className="py-12 text-center text-sm text-slate-500">
+                <Loader2 className="h-7 w-7 animate-spin mx-auto text-[#dc661f] mb-2" />
+                Consultando estudiantes, carreras y estado del período...
               </div>
             ) : (
-              <div className="mt-4 space-y-4">
-                {/* Métricas del período */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3.5">
-                    <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">
-                      Inscritos en este ciclo
+              <div className="mt-4 space-y-4 overflow-y-auto pr-1 flex-1">
+                {/* Banner de descarga de PDF previo al cierre */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50/60 p-4 shadow-2xs">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-500/20">
+                      <FileText className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-900">Informe Oficial de Cierre (PDF)</h4>
+                      <p className="text-[11px] text-slate-600 leading-snug">
+                        Descargue y revise el balance consolidado con gráficos, carreras, turnos y abandonos antes de cerrar.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDescargarPdfCierre()}
+                    disabled={descargandoPdfCierre}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm shadow-blue-500/20 hover:bg-blue-700 transition active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"
+                  >
+                    {descargandoPdfCierre ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Generando PDF...
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-3.5 w-3.5" />
+                        Descargar Reporte PDF
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Métricas del período en 4 tarjetas */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-center">
+                    <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">
+                      Inscritos
                     </span>
-                    <span className="text-2xl font-black text-emerald-900">
+                    <span className="text-xl font-black text-emerald-900">
                       {resumenCierre?.total_inscriptos ?? 0}
                     </span>
-                    <p className="text-[11px] text-emerald-700 mt-0.5">
-                      Pasarán a <em>Pendiente de Matrícula</em>
+                    <p className="text-[10px] text-emerald-700 mt-0.5">
+                      Pasan a Pend. Matrícula
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-                    <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block">
-                      Otros Estados Protegidos
+
+                  <div className="rounded-2xl border border-red-200 bg-red-50/70 p-3 text-center">
+                    <span className="text-[10px] font-bold text-red-800 uppercase tracking-wider block">
+                      Abandonos
                     </span>
-                    <span className="text-2xl font-black text-slate-700">
-                      {resumenCierre?.total_otros_estados ?? 0}
+                    <span className="text-xl font-black text-red-900">
+                      {resumenCierre?.total_abandonos ?? 0}
                     </span>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Abandono, Titulados, etc. (No se tocan)
+                    <p className="text-[10px] text-red-700 mt-0.5">
+                      Deserción resguardada
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3 text-center">
+                    <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider block">
+                      Congelados
+                    </span>
+                    <span className="text-xl font-black text-amber-900">
+                      {resumenCierre?.total_congelados ?? 0}
+                    </span>
+                    <p className="text-[10px] text-amber-700 mt-0.5">
+                      Licencias y reservas
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center">
+                    <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
+                      Total Alumnos
+                    </span>
+                    <span className="text-xl font-black text-slate-800">
+                      {resumenCierre?.total_estudiantes ?? 0}
+                    </span>
+                    <p className="text-[10px] text-slate-500 mt-0.5">
+                      Vinculados al período
                     </p>
                   </div>
                 </div>
+
+                {/* Balance Preliminar por Carreras */}
+                {resumenCierre?.carreras && resumenCierre.carreras.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 overflow-hidden">
+                    <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600 flex justify-between items-center">
+                      <span>Distribución por Carreras ({resumenCierre.carreras.length})</span>
+                      <span className="text-[10px] text-slate-400 font-normal">Inscritos / Abandonos / Congelados</span>
+                    </div>
+                    <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 text-xs">
+                      {resumenCierre.carreras.map((c) => (
+                        <div key={c.carrera_nombre} className="px-3.5 py-2 flex items-center justify-between hover:bg-slate-50/60 transition">
+                          <span className="font-semibold text-slate-800 truncate max-w-[220px]" title={c.carrera_nombre}>
+                            {c.carrera_nombre}
+                          </span>
+                          <div className="flex items-center gap-3 text-[11px]">
+                            <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-emerald-700 font-bold border border-emerald-200" title="Inscritos">
+                              {c.inscritos} ins.
+                            </span>
+                            {c.abandonos > 0 ? (
+                              <span className="rounded-md bg-red-50 px-1.5 py-0.5 text-red-700 font-bold border border-red-200" title="Abandonos">
+                                {c.abandonos} aba.
+                              </span>
+                            ) : null}
+                            {c.congelados > 0 ? (
+                              <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-amber-700 font-bold border border-amber-200" title="Congelados">
+                                {c.congelados} cong.
+                              </span>
+                            ) : null}
+                            <span className="text-slate-600 font-bold">
+                              Total: {c.total}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Caja explicativa de reglas de negocio */}
                 <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-900 leading-relaxed">
@@ -3165,19 +3285,19 @@ export function AsignacionHorariosPage() {
                   </p>
                   <ul className="list-disc list-inside space-y-1 text-[11px] text-amber-800 pl-1">
                     <li>
-                      <strong>Estudiantes Inscriptos ({resumenCierre?.total_inscriptos ?? 0}):</strong> Pasarán al estado <em>"Pendiente de Matrícula"</em> para que puedan renovar sus materias en el nuevo período.
+                      <strong>Estudiantes Inscriptos ({resumenCierre?.total_inscriptos ?? 0}):</strong> Pasarán al estado <em>"Pendiente de Matrícula"</em> para renovar sus materias en el siguiente ciclo.
                     </li>
                     <li>
-                      <strong>Estudiantes en Abandono:</strong> Se mantendrán intactos en <em>"Abandono"</em> para no alterar el historial de deserción.
+                      <strong>Estudiantes en Abandono ({resumenCierre?.total_abandonos ?? 0}):</strong> Se mantendrán intactos en <em>"Abandono"</em> para resguardar el historial de deserción.
                     </li>
                     <li>
-                      <strong>Historial Académico:</strong> Las calificaciones, asistencias y registros de matrícula de este ciclo quedan sellados y guardados de forma permanente.
+                      <strong>Historial Académico:</strong> Las calificaciones, asistencias y materias de este ciclo quedan selladas y consolidadas de forma permanente.
                     </li>
                   </ul>
                 </div>
 
                 {/* Opciones de cierre */}
-                <div className="space-y-2 pt-1 border-t border-slate-100">
+                <div className="space-y-2 pt-2 border-t border-slate-100">
                   <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
                     <input
                       type="checkbox"
@@ -3211,33 +3331,54 @@ export function AsignacionHorariosPage() {
                   </p>
                 )}
 
-                <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => setModalCerrarPeriodo(null)}
-                    disabled={ejecutandoCierre}
-                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50 transition cursor-pointer"
+                    onClick={() => void handleDescargarPdfCierre()}
+                    disabled={descargandoPdfCierre}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 transition disabled:opacity-50 cursor-pointer"
                   >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleConfirmarCierrePeriodo()}
-                    disabled={ejecutandoCierre || Boolean(mensajeExitoCierre)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50 transition cursor-pointer"
-                  >
-                    {ejecutandoCierre ? (
+                    {descargandoPdfCierre ? (
                       <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Finalizando ciclo...
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Generando PDF...
                       </>
                     ) : (
                       <>
-                        <CheckCircle2 className="h-4 w-4" />
-                        Confirmar Cierre de Ciclo
+                        <Download className="h-3.5 w-3.5" />
+                        Descargar PDF
                       </>
                     )}
                   </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setModalCerrarPeriodo(null)}
+                      disabled={ejecutandoCierre}
+                      className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50 transition cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleConfirmarCierrePeriodo()}
+                      disabled={ejecutandoCierre || Boolean(mensajeExitoCierre)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50 transition cursor-pointer"
+                    >
+                      {ejecutandoCierre ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Finalizando ciclo...
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="h-4 w-4" />
+                          Confirmar Cierre de Ciclo
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

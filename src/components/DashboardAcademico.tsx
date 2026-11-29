@@ -847,7 +847,7 @@ export function DashboardAcademico() {
                   <YAxis tick={{ fontSize: 11, fill: "#64748b" }} allowDecimals={false} />
                   <RechartsTooltip
                     formatter={(value: any) => [`${value} estudiante(s)`, "Matriculados"]}
-                    labelFormatter={(label) => `Carrera: ${label}`}
+                    labelFormatter={(label: any) => `Carrera: ${label}`}
                     contentStyle={{ borderRadius: 10, fontSize: 12, border: "1px solid #e2e8f0" }}
                   />
                   <Bar
@@ -1180,7 +1180,7 @@ export function DashboardAcademico() {
                         `${val} estudiantes (Activos: ${item.payload.activos}, Abandonos: ${item.payload.abandonos})`,
                         "Total Matriculados",
                       ]}
-                      labelFormatter={(l) => `Carrera: ${l}`}
+                      labelFormatter={(l: any) => `Carrera: ${l}`}
                       contentStyle={{ borderRadius: 10, fontSize: 11, border: "1px solid #e2e8f0" }}
                     />
                     <Bar
@@ -1413,7 +1413,7 @@ export function DashboardAcademico() {
                         `${val} estudiantes (Activos: ${item.payload.activos}, Abandonos: ${item.payload.abandonos})`,
                         "Total Matriculados",
                       ]}
-                      labelFormatter={(l) => `Carrera: ${l}`}
+                      labelFormatter={(l: any) => `Carrera: ${l}`}
                       contentStyle={{ borderRadius: 10, fontSize: 11, border: "1px solid #e2e8f0" }}
                     />
                     <Bar

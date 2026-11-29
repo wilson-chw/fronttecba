@@ -1,45 +1,908 @@
-import { FileBarChart, Download, Calendar, Receipt } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import {
+  FileBarChart,
+  Lock,
+  AlertCircle,
+  CheckCircle2,
+  TrendingUp,
+  DollarSign,
+  Users,
+  AlertTriangle,
+  Clock,
+  ArrowUpRight,
+  ArrowDownRight,
+  Search,
+  Download,
+  Filter,
+  RefreshCw,
+  Info,
+} from "lucide-react";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+} from "recharts";
 import { PageHeader } from "../../components/PageHeader";
+import {
+  fetchPeriodosParaCierre,
+  fetchReporteCierreGestion,
+  ejecutarCierreGestion,
+  PeriodoCierreInfo,
+  ReporteCierreGestionData,
+} from "../../api/client";
+
+const COLORS_PIE = ["#10b981", "#ef4444", "#f59e0b", "#6366f1"];
 
 export function ReportesCajeraPage() {
+  const [periodos, setPeriodos] = useState<PeriodoCierreInfo[]>([]);
+  const [periodoSeleccionadoId, setPeriodoSeleccionadoId] = useState<number | null>(null);
+  const [reporte, setReporte] = useState<ReporteCierreGestionData | null>(null);
+  const [cargandoPeriodos, setCargandoPeriodos] = useState(true);
+  const [cargandoReporte, setCargandoReporte] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Modal de cierre
+  const [modalCierreAbierto, setModalCierreAbierto] = useState(false);
+  const [observacionCierre, setObservacionCierre] = useState("");
+  const [ejecutandoCierre, setEjecutandoCierre] = useState(false);
+
+  // Filtros de tabla deudores
+  const [tabActiva, setTabActiva] = useState<"deudores" | "carreras" | "turnos">("deudores");
+  const [busquedaDeudor, setBusquedaDeudor] = useState("");
+  const [filtroCarrera, setFiltroCarrera] = useState("TODAS");
+
+  // Cargar lista de períodos
+  const cargarPeriodos = async () => {
+    try {
+      setCargandoPeriodos(true);
+      setError(null);
+      const data = await fetchPeriodosParaCierre();
+      setPeriodos(data);
+      if (data.length > 0) {
+        // Seleccionar por defecto el que requiera cierre o el primero
+        const requiere = data.find((p) => p.requiere_cierre_caja);
+        const inicial = requiere ? requiere.periodo_id : data[0].periodo_id;
+        setPeriodoSeleccionadoId((prev) => (prev ? prev : inicial));
+      }
+    } catch (err: any) {
+      console.error("Error al cargar períodos para cierre:", err);
+      setError("No se pudo cargar la lista de períodos académicos.");
+    } finally {
+      setCargandoPeriodos(false);
+    }
+  };
+
+  useEffect(() => {
+    cargarPeriodos();
+  }, []);
+
+  // Cargar reporte del período seleccionado
+  const cargarReporte = async (periodoId: number) => {
+    try {
+      setCargandoReporte(true);
+      setError(null);
+      const data = await fetchReporteCierreGestion(periodoId);
+      setReporte(data);
+    } catch (err: any) {
+      console.error("Error al cargar reporte de cierre:", err);
+      setError("No se pudo cargar el reporte del período seleccionado.");
+    } finally {
+      setCargandoReporte(false);
+    }
+  };
+
+  useEffect(() => {
+    if (periodoSeleccionadoId) {
+      cargarReporte(periodoSeleccionadoId);
+    }
+  }, [periodoSeleccionadoId]);
+
+  // Períodos que requieren cierre de caja
+  const periodosPendientesCierre = useMemo(() => {
+    return periodos.filter((p) => p.requiere_cierre_caja);
+  }, [periodos]);
+
+  const periodoActual = useMemo(() => {
+    return periodos.find((p) => p.periodo_id === periodoSeleccionadoId);
+  }, [periodos, periodoSeleccionadoId]);
+
+  // Manejar ejecución del cierre irreversible
+  const handleConfirmarCierre = async () => {
+    if (!periodoSeleccionadoId) return;
+    try {
+      setEjecutandoCierre(true);
+      setError(null);
+      const nuevoReporte = await ejecutarCierreGestion(periodoSeleccionadoId, observacionCierre.trim() || undefined);
+      setReporte(nuevoReporte);
+      setModalCierreAbierto(false);
+      setObservacionCierre("");
+      // Recargar lista de períodos para refrescar badges
+      await cargarPeriodos();
+    } catch (err: any) {
+      console.error("Error al ejecutar cierre:", err);
+      setError(err?.response?.data?.detail || "Ocurrió un error al ejecutar el cierre de gestión.");
+    } finally {
+      setEjecutandoCierre(false);
+    }
+  };
+
+  // Filtrado de lista de deudores
+  const deudoresFiltrados = useMemo(() => {
+    if (!reporte) return [];
+    return reporte.deudores_snapshot.filter((d) => {
+      const matchBusqueda =
+        !busquedaDeudor.trim() ||
+        d.nombre_completo.toLowerCase().includes(busquedaDeudor.toLowerCase()) ||
+        d.cedula_identidad.toLowerCase().includes(busquedaDeudor.toLowerCase()) ||
+        d.codigo_estudiante.toLowerCase().includes(busquedaDeudor.toLowerCase());
+
+      const matchCarrera = filtroCarrera === "TODAS" || d.carrera_nombre === filtroCarrera;
+
+      return matchBusqueda && matchCarrera;
+    });
+  }, [reporte, busquedaDeudor, filtroCarrera]);
+
+  // Datos para gráficos
+  const chartCarreras = useMemo(() => {
+    if (!reporte) return [];
+    return reporte.resumen_carreras.slice(0, 8).map((c) => ({
+      name: c.carrera_nombre.length > 18 ? c.carrera_nombre.slice(0, 18) + "…" : c.carrera_nombre,
+      Recaudado: c.total_recaudado,
+      Deuda: c.total_deuda,
+    }));
+  }, [reporte]);
+
+  const chartEstadoEstudiantes = useMemo(() => {
+    if (!reporte) return [];
+    const rg = reporte.resumen_general;
+    return [
+      { name: "Al Día / Concluidos", value: rg.total_estudiantes_concluidos },
+      { name: "Con Deuda", value: rg.total_estudiantes_con_deuda },
+      { name: "Abandono", value: rg.total_estudiantes_abandono },
+      { name: "Congelados", value: rg.total_estudiantes_congelados },
+    ].filter((item) => item.value > 0);
+  }, [reporte]);
+
+  // Exportar deudores a CSV
+  const exportarDeudoresCSV = () => {
+    if (!reporte || reporte.deudores_snapshot.length === 0) return;
+    const headers = [
+      "Estudiante",
+      "CI",
+      "Código",
+      "Carrera",
+      "Turno",
+      "Grupo",
+      "Total Plan (Bs)",
+      "Total Pagado (Bs)",
+      "Saldo Deuda (Bs)",
+      "Cuotas Adeudadas",
+      "Estado Académico",
+    ];
+    const rows = reporte.deudores_snapshot.map((d) => [
+      `"${d.nombre_completo}"`,
+      `"${d.cedula_identidad}"`,
+      `"${d.codigo_estudiante}"`,
+      `"${d.carrera_nombre}"`,
+      `"${d.turno_nombre}"`,
+      `"${d.grupo_codigo}"`,
+      d.total_plan.toFixed(2),
+      d.total_pagado.toFixed(2),
+      d.saldo.toFixed(2),
+      d.cuotas_adeudadas,
+      `"${d.estado_academico}"`,
+    ]);
+
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `Deudores_${reporte.periodo.codigo || "Gestion"}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
-    <section>
+    <section className="space-y-6 pb-12">
       <PageHeader
-        eyebrow="Cobranzas y Auditoría"
-        title="Reportes de Cobranza y Caja"
-        description="Generación de arqueos diarios, balance de ingresos por carrera y lista de morosos."
+        eyebrow="Contabilidad & Auditoría de Cajas"
+        title="Finalización de Gestión"
+        description="Consolidación integral de ingresos, control de morosidad institucional y cierre financiero definitivo de períodos académicos."
       />
 
-      <div
-        className="mt-6 flex flex-col items-center justify-center rounded-2xl bg-white p-12 text-center"
-        style={{ boxShadow: "0 2px 12px rgba(0,0,0,0.06)", border: "1px solid #f1f5f9", minHeight: 380 }}
-      >
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-          <FileBarChart className="h-8 w-8" />
+      {error && (
+        <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertCircle className="h-5 w-5 shrink-0 text-red-500" />
+          <span>{error}</span>
         </div>
-        <h3 className="mt-5 text-lg font-bold text-slate-800">Centro de Reportes Financieros</h3>
-        <p className="mt-2 max-w-md text-sm text-slate-500">
-          Esta vista consolidará los informes de cierre de caja por turno, exportación de comprobantes a PDF/Excel y reportes de saldos pendientes por periodo.
-        </p>
+      )}
 
-        <div className="mt-6 grid max-w-lg grid-cols-2 gap-3 text-left">
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-            <div className="flex items-center gap-2 text-slate-700">
-              <Receipt className="h-4 w-4 text-blue-600" />
-              <span className="text-xs font-bold uppercase tracking-wider">Arqueo Diario</span>
+      {/* BANNER INSTITUCIONAL DE NOTIFICACIÓN DE CIERRE ACADÉMICO */}
+      {periodosPendientesCierre.length > 0 && (
+        <div className="relative overflow-hidden rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-100 p-5 shadow-sm">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-md shadow-amber-500/30">
+                <AlertTriangle className="h-6 w-6 animate-pulse" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-md bg-amber-200 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-amber-900">
+                    Notificación de Cierre
+                  </span>
+                  <span className="text-xs font-medium text-amber-700">
+                    {periodosPendientesCierre.length} {periodosPendientesCierre.length === 1 ? "período requiere" : "períodos requieren"} acción
+                  </span>
+                </div>
+                <h3 className="mt-1 text-base font-bold text-slate-900">
+                  Gestión Académica Concluida — Pendiente Cierre Financiero de Cajas
+                </h3>
+                <p className="mt-1 text-xs text-slate-700 sm:text-sm">
+                  La Dirección Académica ha finalizado formalmente el período{" "}
+                  <strong>{periodosPendientesCierre[0].nombre}</strong>. Como Administración de Cajas, debe revisar los
+                  balances contables y ejecutar el Cierre Definitivo de Gestión de Pagos para consolidar e inmovilizar las cifras.
+                </p>
+              </div>
             </div>
-            <p className="mt-1 text-xs text-slate-500">Total recaudado en el día por efectivo y pagos QR/transferencia.</p>
+            <button
+              onClick={() => {
+                setPeriodoSeleccionadoId(periodosPendientesCierre[0].periodo_id);
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/25 transition hover:brightness-110 active:scale-95"
+            >
+              <Clock className="h-4 w-4" />
+              Revisar Período {periodosPendientesCierre[0].codigo}
+            </button>
           </div>
+        </div>
+      )}
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-            <div className="flex items-center gap-2 text-slate-700">
-              <Calendar className="h-4 w-4 text-blue-600" />
-              <span className="text-xs font-bold uppercase tracking-wider">Cuentas por Cobrar</span>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">Seguimiento de cuotas vencidas y porcentaje de morosidad por carrera.</p>
+      {/* SELECTOR DE PERÍODOS */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h4 className="text-sm font-bold uppercase tracking-wider text-slate-700">Períodos Académicos ({periodos.length})</h4>
+            <p className="text-xs text-slate-500">Seleccione la gestión para consultar el balance contable o ejecutar su cierre.</p>
           </div>
+          <button
+            onClick={() => {
+              cargarPeriodos();
+              if (periodoSeleccionadoId) cargarReporte(periodoSeleccionadoId);
+            }}
+            className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${cargandoPeriodos || cargandoReporte ? "animate-spin" : ""}`} />
+            Actualizar
+          </button>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {cargandoPeriodos ? (
+            <div className="py-2 text-xs text-slate-400">Cargando períodos...</div>
+          ) : (
+            periodos.map((p) => {
+              const esSeleccionado = p.periodo_id === periodoSeleccionadoId;
+              const tieneCierre = !!p.cierre_financiero;
+              return (
+                <button
+                  key={p.periodo_id}
+                  onClick={() => setPeriodoSeleccionadoId(p.periodo_id)}
+                  className={`group relative flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+                    esSeleccionado
+                      ? "border-blue-600 bg-blue-50/70 text-blue-900 shadow-sm ring-2 ring-blue-500/20"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  <div className="flex flex-col">
+                    <span className="font-bold">{p.nombre}</span>
+                    <span className="text-[11px] text-slate-500">Código: {p.codigo}</span>
+                  </div>
+
+                  {tieneCierre ? (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
+                      <Lock className="h-3 w-3" /> Cierre Fijo
+                    </span>
+                  ) : p.requiere_cierre_caja ? (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 animate-pulse">
+                      <AlertTriangle className="h-3 w-3" /> Requiere Cierre
+                    </span>
+                  ) : p.actual ? (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                      Vigente
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                      Inactivo
+                    </span>
+                  )}
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
+
+      {/* CONTENIDO DEL REPORTE DEL PERÍODO */}
+      {cargandoReporte ? (
+        <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-200 bg-white">
+          <div className="flex flex-col items-center gap-2 text-slate-400">
+            <RefreshCw className="h-6 w-6 animate-spin text-orange-500" />
+            <span className="text-xs">Consolidando métricas de gestión...</span>
+          </div>
+        </div>
+      ) : !reporte ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-slate-400">
+          Seleccione un período académico para ver su consolidación de pagos.
+        </div>
+      ) : (
+        <>
+          {/* HEADER DE ESTADO DE CIERRE */}
+          <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold text-slate-900">{reporte.periodo.nombre}</h3>
+                {reporte.es_historico_fijo ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-bold text-purple-800">
+                    <Lock className="h-3.5 w-3.5" /> Cierre Financiero Consolidado
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                    <TrendingUp className="h-3.5 w-3.5" /> Monitoreo en Vivo
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                {reporte.es_historico_fijo ? (
+                  <>
+                    Cerrado por <strong>{reporte.cierre_info?.cerrado_por_nombre}</strong> el{" "}
+                    {reporte.cierre_info?.fecha_cierre
+                      ? new Date(reporte.cierre_info.fecha_cierre).toLocaleString()
+                      : "Fecha registrada"}
+                    {reporte.cierre_info?.observacion && ` — "${reporte.cierre_info.observacion}"`}
+                  </>
+                ) : (
+                  "Las cifras mostradas se calculan en vivo a partir de los pagos y cuotas registradas a la fecha."
+                )}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                onClick={exportarDeudoresCSV}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 active:scale-95"
+              >
+                <Download className="h-4 w-4 text-slate-500" />
+                Exportar Deudores (CSV)
+              </button>
+
+              {!reporte.es_historico_fijo && (
+                <button
+                  onClick={() => setModalCierreAbierto(true)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 via-orange-600 to-orange-700 px-4 py-2 text-xs font-bold text-white shadow-md shadow-orange-500/25 transition hover:brightness-110 active:scale-95"
+                >
+                  <Lock className="h-4 w-4" />
+                  Finalizar y Cerrar Gestión
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* TARJETAS DE INDICADORES CLAVE (KPIs) */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Total Recaudado */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Recaudado</span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                  <DollarSign className="h-5 w-5" />
+                </div>
+              </div>
+              <div className="mt-3">
+                <span className="text-2xl font-extrabold text-slate-900">
+                  Bs. {reporte.resumen_general.total_ingresos_recaudados.toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div className="mt-3 flex items-center justify-between text-xs">
+                <span className="text-slate-500">Eficacia cobranza:</span>
+                <span className="font-bold text-emerald-600">{reporte.resumen_general.porcentaje_cobranza}%</span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                  style={{ width: `${Math.min(reporte.resumen_general.porcentaje_cobranza, 100)}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Total Deuda Pendiente */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Saldo por Cobrar</span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                  <AlertCircle className="h-5 w-5" />
+                </div>
+              </div>
+              <div className="mt-3">
+                <span className="text-2xl font-extrabold text-red-600">
+                  Bs. {reporte.resumen_general.total_deuda_pendiente.toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+                <span>Proyectado total:</span>
+                <span className="font-semibold text-slate-700">
+                  Bs. {reporte.resumen_general.total_proyectado.toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+            </div>
+
+            {/* Estudiantes Concluidos vs Morosos */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Estado Estudiantes</span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                  <Users className="h-5 w-5" />
+                </div>
+              </div>
+              <div className="mt-3 flex items-baseline gap-2">
+                <span className="text-2xl font-extrabold text-slate-900">
+                  {reporte.resumen_general.total_estudiantes_concluidos}
+                </span>
+                <span className="text-xs font-medium text-emerald-600">al día (100% pago)</span>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-2 text-center text-xs">
+                <div>
+                  <div className="font-bold text-red-600">{reporte.resumen_general.total_estudiantes_con_deuda}</div>
+                  <div className="text-[10px] text-slate-400">Con Deuda</div>
+                </div>
+                <div>
+                  <div className="font-bold text-amber-600">{reporte.resumen_general.total_estudiantes_abandono}</div>
+                  <div className="text-[10px] text-slate-400">Abandono</div>
+                </div>
+                <div>
+                  <div className="font-bold text-indigo-600">{reporte.resumen_general.total_estudiantes_congelados}</div>
+                  <div className="text-[10px] text-slate-400">Congelados</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Carrera Mayor y Menor Ingreso */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Balance Carreras</span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
+                  <FileBarChart className="h-5 w-5" />
+                </div>
+              </div>
+              <div className="mt-3 space-y-2 text-xs">
+                <div>
+                  <div className="flex items-center gap-1 font-bold text-emerald-700">
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    Mayor Ingreso:
+                  </div>
+                  <div className="truncate font-semibold text-slate-800" title={reporte.resumen_general.carrera_mayor_ingreso}>
+                    {reporte.resumen_general.carrera_mayor_ingreso}
+                  </div>
+                </div>
+                <div className="border-t border-slate-100 pt-1.5">
+                  <div className="flex items-center gap-1 font-bold text-amber-700">
+                    <ArrowDownRight className="h-3.5 w-3.5" />
+                    Menor Ingreso:
+                  </div>
+                  <div className="truncate font-semibold text-slate-800" title={reporte.resumen_general.carrera_menor_ingreso}>
+                    {reporte.resumen_general.carrera_menor_ingreso}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* GRÁFICAS DE VISUALIZACIÓN */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            {/* Gráfico 1: Recaudado vs Deuda por Carrera */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
+              <h4 className="text-sm font-bold text-slate-800">Recaudación y Deuda por Carrera (Top 8)</h4>
+              <p className="text-xs text-slate-500">Comparativa en Bolivianos (Bs.) entre montos cobrados y saldo pendiente.</p>
+              <div className="mt-4 h-72 w-full">
+                {chartCarreras.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chartCarreras} margin={{ top: 10, right: 10, left: 10, bottom: 25 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                      <XAxis dataKey="name" angle={-15} textAnchor="end" tick={{ fontSize: 11, fill: "#64748b" }} />
+                      <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
+                      <Tooltip
+                        formatter={(val: any) => [`Bs. ${Number(val).toLocaleString("es-BO")}`, undefined]}
+                        contentStyle={{ borderRadius: "8px", border: "1px solid #e2e8f0" }}
+                      />
+                      <Legend verticalAlign="top" wrapperStyle={{ paddingBottom: 10 }} />
+                      <Bar dataKey="Recaudado" fill="#059669" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="Deuda" fill="#ef4444" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                    No se registran planes de pago para graficar carreras.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Gráfico 2: Distribución de Estudiantes */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h4 className="text-sm font-bold text-slate-800">Distribución de Estudiantes</h4>
+              <p className="text-xs text-slate-500">Total evaluados en esta gestión.</p>
+              <div className="mt-4 h-72 w-full">
+                {chartEstadoEstudiantes.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={chartEstadoEstudiantes}
+                        cx="50%"
+                        cy="45%"
+                        innerRadius={55}
+                        outerRadius={80}
+                        paddingAngle={3}
+                        dataKey="value"
+                      >
+                        {chartEstadoEstudiantes.map((_, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS_PIE[index % COLORS_PIE.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(val: any) => [`${val} estudiantes`, undefined]}
+                        contentStyle={{ borderRadius: "8px", border: "1px solid #e2e8f0" }}
+                      />
+                      <Legend verticalAlign="bottom" wrapperStyle={{ fontSize: 11 }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                    Sin estudiantes registrados en este período.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* PESTAÑAS DE DETALLE (DEUDORES, CARRERAS, TURNOS/GRUPOS) */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex border-b border-slate-200">
+              <button
+                onClick={() => setTabActiva("deudores")}
+                className={`flex items-center gap-2 border-b-2 px-4 py-3 text-xs font-bold transition ${
+                  tabActiva === "deudores"
+                    ? "border-orange-500 text-orange-600"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <Users className="h-4 w-4" />
+                Nómina de Deudores ({reporte.deudores_snapshot.length})
+              </button>
+
+              <button
+                onClick={() => setTabActiva("carreras")}
+                className={`flex items-center gap-2 border-b-2 px-4 py-3 text-xs font-bold transition ${
+                  tabActiva === "carreras"
+                    ? "border-orange-500 text-orange-600"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <FileBarChart className="h-4 w-4" />
+                Rendimiento por Carreras ({reporte.resumen_carreras.length})
+              </button>
+
+              <button
+                onClick={() => setTabActiva("turnos")}
+                className={`flex items-center gap-2 border-b-2 px-4 py-3 text-xs font-bold transition ${
+                  tabActiva === "turnos"
+                    ? "border-orange-500 text-orange-600"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <Clock className="h-4 w-4" />
+                Turnos y Grupos ({reporte.resumen_turnos.length} Turnos / {reporte.resumen_grupos.length} Grupos)
+              </button>
+            </div>
+
+            {/* TAB: NÓMINA DE DEUDORES */}
+            {tabActiva === "deudores" && (
+              <div className="mt-4 space-y-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-1 items-center gap-3">
+                    <div className="relative flex-1 max-w-sm">
+                      <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                      <input
+                        type="text"
+                        placeholder="Buscar por nombre, CI o código..."
+                        value={busquedaDeudor}
+                        onChange={(e) => setBusquedaDeudor(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-xs placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                      <Filter className="h-3.5 w-3.5 text-slate-400" />
+                      <select
+                        value={filtroCarrera}
+                        onChange={(e) => setFiltroCarrera(e.target.value)}
+                        className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                      >
+                        <option value="TODAS">Todas las carreras</option>
+                        {reporte.resumen_carreras.map((c) => (
+                          <option key={c.carrera_id} value={c.carrera_nombre}>
+                            {c.carrera_nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-slate-500">
+                    Mostrando <strong>{deudoresFiltrados.length}</strong> de{" "}
+                    <strong>{reporte.deudores_snapshot.length}</strong> deudores
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3 text-xs text-blue-800 flex items-start gap-2">
+                  <Info className="h-4 w-4 shrink-0 text-blue-600 mt-0.5" />
+                  <span>
+                    <strong>Control de Matrícula Posterior:</strong> Los estudiantes que figuren en esta nómina
+                    tendrán bloqueada su matrícula en la siguiente gestión académica hasta que acudan a Caja a cancelar
+                    sus cuotas pendientes. Al pagarlas, el ingreso se registrará en la caja activa del año en curso y su
+                    historial de esta gestión se marcará como completado.
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left text-xs text-slate-600">
+                    <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                      <tr>
+                        <th className="px-4 py-3">Estudiante</th>
+                        <th className="px-3 py-3">CI / Código</th>
+                        <th className="px-3 py-3">Carrera</th>
+                        <th className="px-3 py-3">Turno / Grupo</th>
+                        <th className="px-3 py-3 text-right">Total Plan</th>
+                        <th className="px-3 py-3 text-right">Pagado</th>
+                        <th className="px-3 py-3 text-right">Saldo Deuda</th>
+                        <th className="px-3 py-3 text-center">Cuotas Pend.</th>
+                        <th className="px-4 py-3">Condición</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {deudoresFiltrados.length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
+                            {busquedaDeudor || filtroCarrera !== "TODAS"
+                              ? "No se encontraron estudiantes con los filtros aplicados."
+                              : "¡Excelente! No hay estudiantes con deuda pendiente en este período."}
+                          </td>
+                        </tr>
+                      ) : (
+                        deudoresFiltrados.map((d) => (
+                          <tr key={d.plan_id} className="hover:bg-slate-50/80 transition">
+                            <td className="px-4 py-3 font-semibold text-slate-900">{d.nombre_completo}</td>
+                            <td className="px-3 py-3 font-mono text-[11px] text-slate-600">
+                              <div>{d.cedula_identidad}</div>
+                              <div className="text-slate-400">{d.codigo_estudiante}</div>
+                            </td>
+                            <td className="px-3 py-3 text-slate-700">{d.carrera_nombre}</td>
+                            <td className="px-3 py-3 text-slate-600">
+                              {d.turno_nombre} — {d.grupo_codigo}
+                            </td>
+                            <td className="px-3 py-3 text-right text-slate-700">Bs. {d.total_plan.toFixed(2)}</td>
+                            <td className="px-3 py-3 text-right font-medium text-emerald-600">Bs. {d.total_pagado.toFixed(2)}</td>
+                            <td className="px-3 py-3 text-right font-bold text-red-600">Bs. {d.saldo.toFixed(2)}</td>
+                            <td className="px-3 py-3 text-center">
+                              <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                                {d.cuotas_adeudadas} cuota(s)
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200">
+                                {d.estado_academico}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* TAB: RENDIMIENTO POR CARRERAS */}
+            {tabActiva === "carreras" && (
+              <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full text-left text-xs text-slate-600">
+                  <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-3">Carrera</th>
+                      <th className="px-3 py-3 text-center">Alumnos</th>
+                      <th className="px-3 py-3 text-right">Recaudado (Bs)</th>
+                      <th className="px-3 py-3 text-right">Proyectado (Bs)</th>
+                      <th className="px-3 py-3 text-right">Saldo Deuda (Bs)</th>
+                      <th className="px-4 py-3 text-center">Eficacia Cobro</th>
+                      <th className="px-4 py-3 text-center">Al Día / Deudores</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {reporte.resumen_carreras.map((c, idx) => (
+                      <tr key={c.carrera_id} className="hover:bg-slate-50/80 transition">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-600">
+                              {idx + 1}
+                            </span>
+                            <span className="font-bold text-slate-800">{c.carrera_nombre}</span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-center font-medium">{c.total_estudiantes}</td>
+                        <td className="px-3 py-3 text-right font-bold text-emerald-600">
+                          Bs. {c.total_recaudado.toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-3 py-3 text-right text-slate-700">
+                          Bs. {c.total_proyectado.toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-3 py-3 text-right font-bold text-red-600">
+                          Bs. {c.total_deuda.toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-center gap-2">
+                            <span className="font-semibold text-slate-700">{c.porcentaje_cobranza}%</span>
+                            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200">
+                              <div
+                                className="h-full rounded-full bg-emerald-500"
+                                style={{ width: `${Math.min(c.porcentaje_cobranza, 100)}%` }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className="text-emerald-700 font-bold">{c.al_dia_count}</span>
+                          <span className="text-slate-400"> / </span>
+                          <span className="text-red-700 font-bold">{c.deudores_count}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* TAB: RESUMEN POR TURNOS Y GRUPOS */}
+            {tabActiva === "turnos" && (
+              <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
+                {/* Desglose por Turno */}
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <h5 className="font-bold text-slate-800 text-xs uppercase tracking-wider mb-3">Recaudación por Turno</h5>
+                  <div className="divide-y divide-slate-100">
+                    {reporte.resumen_turnos.map((t) => (
+                      <div key={t.turno_nombre} className="py-2.5 flex items-center justify-between text-xs">
+                        <div>
+                          <div className="font-bold text-slate-800">{t.turno_nombre}</div>
+                          <div className="text-[11px] text-slate-500">{t.total_estudiantes} estudiantes</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-bold text-emerald-600">
+                            Bs. {t.total_recaudado.toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                          </div>
+                          <div className="text-[11px] text-red-600">
+                            Deuda: Bs. {t.total_deuda.toLocaleString("es-BO", { minimumFractionDigits: 2 })} ({t.porcentaje_cobranza}%)
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Desglose por Grupo */}
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <h5 className="font-bold text-slate-800 text-xs uppercase tracking-wider mb-3">Recaudación por Grupo</h5>
+                  <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto pr-1">
+                    {reporte.resumen_grupos.map((g) => (
+                      <div key={g.grupo_codigo} className="py-2.5 flex items-center justify-between text-xs">
+                        <div>
+                          <div className="font-bold text-slate-800">Grupo {g.grupo_codigo}</div>
+                          <div className="text-[11px] text-slate-500">{g.total_estudiantes} estudiantes</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-bold text-emerald-600">
+                            Bs. {g.total_recaudado.toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                          </div>
+                          <div className="text-[11px] text-red-600">
+                            Deuda: Bs. {g.total_deuda.toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* MODAL DE CONFIRMACIÓN DE CIERRE IRREVERSIBLE */}
+      {modalCierreAbierto && reporte && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95">
+            <div className="flex items-center gap-3 text-red-600">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-100">
+                <Lock className="h-6 w-6" />
+              </div>
+              <div>
+                <h4 className="text-lg font-bold text-slate-900">Cierre Definitivo de Gestión de Pagos</h4>
+                <p className="text-xs text-slate-500">{reporte.periodo.nombre} ({reporte.periodo.codigo})</p>
+              </div>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 space-y-2">
+              <p className="font-bold">⚠️ ADVERTENCIA: Esta acción es permanente y no tiene marcha atrás.</p>
+              <p>
+                Al ejecutar el cierre financiero, se congelarán de manera inmutable:
+              </p>
+              <ul className="list-disc pl-5 space-y-1 text-slate-700">
+                <li>Total ingresos recaudados: <strong>Bs. {reporte.resumen_general.total_ingresos_recaudados.toFixed(2)}</strong></li>
+                <li>Deuda pendiente consolidada: <strong>Bs. {reporte.resumen_general.total_deuda_pendiente.toFixed(2)}</strong></li>
+                <li>Nómina oficial de <strong>{reporte.resumen_general.total_estudiantes_con_deuda} deudores</strong> para bloqueo de matrícula posterior.</li>
+                <li>Ranking final de recaudación por carrera, turnos y grupos.</li>
+              </ul>
+            </div>
+
+            <div className="mt-4">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Observación o nota contable de cierre (opcional):
+              </label>
+              <textarea
+                rows={2}
+                value={observacionCierre}
+                onChange={(e) => setObservacionCierre(e.target.value)}
+                placeholder="Ejemplo: Cierre ordinario de gestión concluido según auditoría de cajas."
+                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs placeholder:text-slate-400 focus:border-red-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setModalCierreAbierto(false)}
+                disabled={ejecutandoCierre}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmarCierre}
+                disabled={ejecutandoCierre}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-red-500/25 transition hover:bg-red-700 active:scale-95 disabled:opacity-50"
+              >
+                {ejecutandoCierre ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    Ejecutando Cierre Fijo...
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-4 w-4" />
+                    Confirmar y Cerrar Permanentemente
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
