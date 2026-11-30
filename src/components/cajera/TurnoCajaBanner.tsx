@@ -26,7 +26,7 @@ import {
 } from "../../api/client";
 import { useRealtimeRefresh } from "../../realtime/useRealtimeRefresh";
 import { useAuth } from "../../hooks/AuthProvider";
-import { getUserRoleCode, ROLE_CAJAS } from "../../auth/roles";
+import { getUserRoleCode, ROLE_ADMIN, ROLE_ADMIN_CAJERA, ROLE_CAJAS } from "../../auth/roles";
 
 interface Props {
   onShiftChanged?: () => void;
@@ -42,6 +42,7 @@ export function TurnoCajaBanner({ onShiftChanged, className = "" }: Props) {
   const { user } = useAuth();
   const roleCode = getUserRoleCode(user);
   const esCajasOperativo = roleCode === ROLE_CAJAS;
+  const esAdmin = roleCode === ROLE_ADMIN || roleCode === ROLE_ADMIN_CAJERA;
 
   const [loading, setLoading] = useState(true);
   const [turno, setTurno] = useState<TurnoCajaActual | null>(null);
@@ -179,6 +180,11 @@ export function TurnoCajaBanner({ onShiftChanged, className = "" }: Props) {
   const realNum = Number(efectivoReal || 0);
   const esperadoNum = resumen?.saldo_esperado_efectivo || 0;
   const difModal = Math.round((realNum - esperadoNum) * 100) / 100;
+
+  // Si el usuario es administrador de caja y no tiene turno activo, no mostramos banner de caja cerrada
+  if (esAdmin && !turno) {
+    return null;
+  }
 
   return (
     <div className={className}>

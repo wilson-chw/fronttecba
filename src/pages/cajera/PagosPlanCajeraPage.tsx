@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, Receipt, Search, Trash2, WalletCards } from "lucide-react";
 
 import { PageHeader } from "../../components/PageHeader";
+import { PaginationControls } from "../../components/PaginationControls";
 import { useRealtimeRefresh } from "../../realtime/useRealtimeRefresh";
 import {
   eliminarPlanPago,
@@ -28,6 +29,10 @@ export function PagosPlanCajeraPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Paginación
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+
   // Eliminar plan
   const [planAEliminar, setPlanAEliminar] = useState<PlanPagoResumen | null>(null);
   const [eliminando, setEliminando] = useState(false);
@@ -46,6 +51,7 @@ export function PagosPlanCajeraPage() {
   };
 
   useEffect(() => {
+    setPage(1);
     const timer = setTimeout(() => void cargar(search), 280);
     return () => clearTimeout(timer);
   }, [search]);
@@ -54,6 +60,12 @@ export function PagosPlanCajeraPage() {
     modules: ["cajera", "estudiantes", "matriculaciones"],
     onRefresh: () => void cargar(),
   });
+
+  const totalPages = Math.max(1, Math.ceil(planes.length / pageSize));
+  const paginatedPlanes = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return planes.slice(start, start + pageSize);
+  }, [planes, page, pageSize]);
 
   const confirmarEliminar = async () => {
     if (!planAEliminar) return;
@@ -105,7 +117,7 @@ export function PagosPlanCajeraPage() {
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="hidden grid-cols-12 gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 md:grid">
-          <div className="col-span-4">Estudiante</div>
+          <div className="col-span-4">Estudiante ({planes.length} registrados)</div>
           <div className="col-span-3">Carrera / Período</div>
           <div className="col-span-2 text-right">Total / Saldo</div>
           <div className="col-span-2 text-center">Estado</div>
@@ -124,10 +136,10 @@ export function PagosPlanCajeraPage() {
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {planes.map((item) => (
+            {paginatedPlanes.map((item) => (
               <div
                 key={item.id}
-                className="grid w-full grid-cols-1 items-center gap-2 px-5 py-3 md:grid-cols-12"
+                className="grid w-full grid-cols-1 items-center gap-2 px-5 py-3 md:grid-cols-12 hover:bg-slate-50/70 transition-colors"
               >
                 {/* Estudiante - clickeable */}
                 <button
@@ -194,6 +206,37 @@ export function PagosPlanCajeraPage() {
           </div>
         )}
       </div>
+
+      {/* Paginación y Selector de Límite */}
+      {!loading && planes.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-1 pt-1">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <span>Mostrar</span>
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+              }}
+              className="rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 outline-none focus:border-emerald-500 shadow-sm"
+            >
+              <option value={10}>10</option>
+              <option value={15}>15</option>
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+            </select>
+            <span>planes por página</span>
+          </div>
+
+          <PaginationControls
+            page={page}
+            totalPages={totalPages}
+            total={planes.length}
+            onPrev={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => Math.min(totalPages, p + 1))}
+          />
+        </div>
+      )}
 
       {/* Modal confirmación eliminar plan */}
       {planAEliminar && (

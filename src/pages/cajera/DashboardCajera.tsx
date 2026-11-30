@@ -15,15 +15,22 @@ import {
   ChevronRight,
   AlertCircle,
   CheckCircle2,
-  Receipt,
-  ShieldCheck,
-  Clock,
-  ArrowUpRight,
+  Calendar,
+  UserX,
+  Snowflake,
+  Award,
+  Percent,
+  CheckSquare,
+  Square,
+  RefreshCw,
+  Layers,
 } from "lucide-react";
 import {
   fetchDashboardCajera,
+  type DashboardCajeraCarrera,
   type DashboardCajeraEstudiante,
   type DashboardCajeraResumen,
+  type DashboardPeriodoDisponible,
 } from "../../api/client";
 import { PageHeader } from "../../components/PageHeader";
 import { TurnoCajaBanner } from "../../components/cajera/TurnoCajaBanner";
@@ -34,12 +41,13 @@ function fmtMoney(value: number) {
   return value.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-const DONUT_COLORS = ["#059669", "#0ea5e9", "#f59e0b", "#8b5cf6", "#ef4444", "#14b8a6"];
+const DONUT_COLORS = ["#059669", "#0ea5e9", "#f59e0b", "#8b5cf6", "#ef4444", "#14b8a6", "#6366f1", "#ec4899"];
 
 type CondicionKey = "REGULAR" | "BECADO" | "BECADO_INSTITUCIONAL";
-type DetalleEstado = "todos" | "deuda" | "sin_deuda";
+type DetalleEstadoFiltro = "todos" | "inscritos" | "becados" | "abandonos" | "congelados" | "deuda" | "sin_deuda";
 
 type DetalleFiltro =
+  | { tipo: "estado"; valor: "INSCRITO" | "ABANDONO" | "CONGELADO" | "PREINSCRITO"; titulo: string; subtitulo: string }
   | { tipo: "condicion"; valor: CondicionKey; titulo: string; subtitulo: string }
   | { tipo: "carrera"; valor: number; titulo: string; subtitulo: string }
   | { tipo: "global"; valor: null; titulo: string; subtitulo: string };
@@ -65,6 +73,33 @@ const CONDICION_META: Record<CondicionKey, { label: string; short: string; color
   },
 };
 
+const ESTADO_META: Record<string, { label: string; short: string; badge: string; color: string }> = {
+  INSCRITO: {
+    label: "Inscripto Activo",
+    short: "Inscripto",
+    badge: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    color: "#059669",
+  },
+  ABANDONO: {
+    label: "Deserción / Abandono",
+    short: "Abandono",
+    badge: "border-red-200 bg-red-50 text-red-700",
+    color: "#dc2626",
+  },
+  CONGELADO: {
+    label: "Congelado / Licencia",
+    short: "Congelado",
+    badge: "border-amber-200 bg-amber-50 text-amber-700",
+    color: "#d97706",
+  },
+  PREINSCRITO: {
+    label: "Preinscripto",
+    short: "Preinscripto",
+    badge: "border-sky-200 bg-sky-50 text-sky-700",
+    color: "#0284c7",
+  },
+};
+
 function condicionDe(estudiante: DashboardCajeraEstudiante): CondicionKey {
   if (estudiante.condicion === "BECADO_INSTITUCIONAL") return "BECADO_INSTITUCIONAL";
   if (estudiante.condicion === "BECADO") return "BECADO";
@@ -72,6 +107,15 @@ function condicionDe(estudiante: DashboardCajeraEstudiante): CondicionKey {
 }
 
 function estadoEstudiante(estudiante: DashboardCajeraEstudiante) {
+  const estadoCode = (estudiante.estado_estudiante || "INSCRITO").toUpperCase();
+
+  if (estadoCode === "ABANDONO") {
+    return { label: "Abandono", className: "border-red-200 bg-red-50 text-red-700" };
+  }
+  if (estadoCode === "CONGELADO") {
+    return { label: "Congelado", className: "border-amber-200 bg-amber-50 text-amber-700" };
+  }
+
   if (!estudiante.plan_id) {
     return { label: "Sin plan", className: "border-slate-200 bg-slate-50 text-slate-600" };
   }
@@ -90,16 +134,24 @@ function estadoEstudiante(estudiante: DashboardCajeraEstudiante) {
 export function DashboardCajeraPage() {
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardCajeraResumen | null>(null);
+  const [selectedPeriodos, setSelectedPeriodos] = useState<number[]>([]);
+  const [initialLoaded, setInitialLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [detalleFiltro, setDetalleFiltro] = useState<DetalleFiltro | null>(null);
-  const [detalleEstado, setDetalleEstado] = useState<DetalleEstado>("todos");
+  const [detalleEstado, setDetalleEstado] = useState<DetalleEstadoFiltro>("todos");
 
-  const load = async () => {
+  const load = async (pids?: number[]) => {
     setLoading(true);
     setError("");
     try {
-      setData(await fetchDashboardCajera());
+      const activePids = pids !== undefined ? pids : (selectedPeriodos.length > 0 ? selectedPeriodos : undefined);
+      const res = await fetchDashboardCajera(activePids);
+      setData(res);
+      if (!initialLoaded && res.periodos_seleccionados) {
+        setSelectedPeriodos(res.periodos_seleccionados);
+        setInitialLoaded(true);
+      }
     } catch {
       setError("No se pudo cargar el resumen de Caja.");
     } finally {
@@ -112,9 +164,35 @@ export function DashboardCajeraPage() {
   }, []);
 
   useRealtimeRefresh({
-    modules: ["dashboard", "estudiantes", "matriculaciones"],
+    modules: ["dashboard", "estudiantes", "matriculaciones", "cajera"],
     onRefresh: () => void load(),
   });
+
+  const periodosDisponibles: DashboardPeriodoDisponible[] = data?.periodos_disponibles ?? [];
+
+  const togglePeriodo = (pid: number) => {
+    let next: number[];
+    if (selectedPeriodos.includes(pid)) {
+      next = selectedPeriodos.filter((id) => id !== pid);
+    } else {
+      next = [...selectedPeriodos, pid];
+    }
+    setSelectedPeriodos(next);
+    void load(next);
+  };
+
+  const selectSoloVigentes = () => {
+    const vigentes = periodosDisponibles.filter((p) => p.actual || p.activo).map((p) => p.id);
+    const next = vigentes.length > 0 ? vigentes : (periodosDisponibles[0] ? [periodosDisponibles[0].id] : []);
+    setSelectedPeriodos(next);
+    void load(next);
+  };
+
+  const selectTodosPeriodos = () => {
+    const todos = periodosDisponibles.map((p) => p.id);
+    setSelectedPeriodos(todos);
+    void load(todos);
+  };
 
   const carreras = data?.carreras ?? [];
   const estudiantesDetalle = data?.estudiantes_detalle ?? [];
@@ -122,92 +200,87 @@ export function DashboardCajeraPage() {
     regulares: 0,
     becados_social: 0,
     becados_institucional: 0,
+    abandonos: 0,
+    congelados: 0,
     total: 0,
   };
-  const maxEstudiantes = Math.max(...carreras.map((c) => c.estudiantes_con_plan), 1);
-  const totalPagadoPct = data && data.total_plan > 0
-    ? Math.min(100, (data.total_pagado / data.total_plan) * 100)
-    : 0;
 
+  const totalEstudiantes = data?.total_estudiantes ?? composicion.total;
+  const totalInscritos = data?.inscritos ?? composicion.regulares + composicion.becados_social + composicion.becados_institucional;
+  const totalAbandonos = data?.abandonos ?? composicion.abandonos ?? 0;
+  const totalCongelados = data?.congelados ?? composicion.congelados ?? 0;
+  const totalBecados = data?.becados ?? (composicion.becados_social + composicion.becados_institucional);
   const totalConPlan = data?.inscritos_con_plan ?? 0;
-  const totalBecados = composicion.becados_social + composicion.becados_institucional;
 
-  const composicionItems: Array<{ key: CondicionKey; label: string; value: number; color: string }> = [
-    { key: "REGULAR", label: CONDICION_META.REGULAR.label, value: composicion.regulares, color: CONDICION_META.REGULAR.color },
-    { key: "BECADO", label: CONDICION_META.BECADO.label, value: composicion.becados_social, color: CONDICION_META.BECADO.color },
-    {
-      key: "BECADO_INSTITUCIONAL",
-      label: CONDICION_META.BECADO_INSTITUCIONAL.label,
-      value: composicion.becados_institucional,
-      color: CONDICION_META.BECADO_INSTITUCIONAL.color,
-    },
-  ];
+  // Tasas
+  const tasaRetencion = totalEstudiantes > 0 ? (totalInscritos / totalEstudiantes) * 100 : 100;
+  const tasaRecaudacion = data && data.total_plan > 0 ? Math.min(100, (data.total_pagado / data.total_plan) * 100) : 0;
 
-  const totalesPorCondicion = useMemo(() => {
-    const resultado: Record<CondicionKey, {
-      estudiantes: Set<number>;
-      conDeuda: Set<number>;
-      totalPlan: number;
-      totalBeca: number;
-      saldo: number;
-    }> = {
-      REGULAR: { estudiantes: new Set(), conDeuda: new Set(), totalPlan: 0, totalBeca: 0, saldo: 0 },
-      BECADO: { estudiantes: new Set(), conDeuda: new Set(), totalPlan: 0, totalBeca: 0, saldo: 0 },
-      BECADO_INSTITUCIONAL: { estudiantes: new Set(), conDeuda: new Set(), totalPlan: 0, totalBeca: 0, saldo: 0 },
-    };
-    for (const estudiante of estudiantesDetalle) {
-      const key = condicionDe(estudiante);
-      const item = resultado[key];
-      item.estudiantes.add(estudiante.estudiante_id);
-      if (estudiante.plan_id && estudiante.saldo > 0.005) {
-        item.conDeuda.add(estudiante.estudiante_id);
-      }
-      item.totalPlan += Number(estudiante.total_plan || 0);
-      item.totalBeca += Number(estudiante.total_beca || 0);
-      item.saldo += Number(estudiante.saldo || 0);
-    }
-    return resultado;
-  }, [estudiantesDetalle]);
+  // Segmentación Poblacional para Donut
+  const poblacionItems = useMemo(() => {
+    return [
+      {
+        key: "INSCRITO_REGULAR",
+        label: "Inscriptos Regulares",
+        value: composicion.regulares,
+        color: "#059669",
+        estado: "INSCRITO" as const,
+        condicion: "REGULAR" as const,
+      },
+      {
+        key: "INSCRITO_BECA_TECBA",
+        label: "Beca Institución TECBA",
+        value: composicion.becados_institucional,
+        color: "#10b981",
+        estado: "INSCRITO" as const,
+        condicion: "BECADO_INSTITUCIONAL" as const,
+      },
+      {
+        key: "INSCRITO_BECA_SOCIAL",
+        label: "Beca Social / Gobierno",
+        value: composicion.becados_social,
+        color: "#8b5cf6",
+        estado: "INSCRITO" as const,
+        condicion: "BECADO" as const,
+      },
+      {
+        key: "ABANDONO",
+        label: "Deserción / Abandono",
+        value: totalAbandonos,
+        color: "#dc2626",
+        estado: "ABANDONO" as const,
+        condicion: null,
+      },
+      {
+        key: "CONGELADO",
+        label: "Congelado / Licencia",
+        value: totalCongelados,
+        color: "#f59e0b",
+        estado: "CONGELADO" as const,
+        condicion: null,
+      },
+    ].filter((item) => item.value > 0);
+  }, [composicion, totalAbandonos, totalCongelados]);
 
-  const composicionSegments = useMemo(() => {
-    const total = composicion.total || 0;
+  const poblacionSegments = useMemo(() => {
+    const total = totalEstudiantes || 1;
     let acumulado = 0;
-    return composicionItems.flatMap((item) => {
-      const porcentaje = total > 0 ? (item.value / total) * 100 : 0;
+    return poblacionItems.flatMap((item) => {
+      const porcentaje = (item.value / total) * 100;
       if (porcentaje <= 0) return [];
       const segmento = { ...item, inicio: acumulado, fin: acumulado + porcentaje };
       acumulado += porcentaje;
       return [segmento];
     });
-  }, [composicionItems, composicion.total]);
+  }, [poblacionItems, totalEstudiantes]);
 
-  const composicionDonut = composicionSegments.length > 0
-    ? `conic-gradient(${composicionSegments
+  const poblacionDonut = poblacionSegments.length > 0
+    ? `conic-gradient(${poblacionSegments
         .map((segmento) => `${segmento.color} ${segmento.inicio}% ${segmento.fin}%`)
         .join(", ")})`
     : "conic-gradient(#e2e8f0 0% 100%)";
 
-  const carreraSegments = useMemo(() => {
-    let acumulado = 0;
-    return carreras.flatMap((carrera, index) => {
-      const porcentaje = totalConPlan > 0 ? (carrera.estudiantes_con_plan / totalConPlan) * 100 : 0;
-      if (porcentaje <= 0) return [];
-      const segmento = {
-        ...carrera,
-        color: DONUT_COLORS[index % DONUT_COLORS.length],
-        inicio: acumulado,
-        fin: acumulado + porcentaje,
-      };
-      acumulado += porcentaje;
-      return [segmento];
-    });
-  }, [carreras, totalConPlan]);
-
-  const carrerasDonut = carreraSegments.length > 0
-    ? `conic-gradient(${carreraSegments
-        .map((segmento) => `${segmento.color} ${segmento.inicio}% ${segmento.fin}%`)
-        .join(", ")})`
-    : "conic-gradient(#e2e8f0 0% 100%)";
+  const maxEstudiantesCarrera = Math.max(...carreras.map((c) => c.total_estudiantes ?? c.estudiantes_con_plan ?? 0), 1);
 
   const segmentoDesdeClick = (
     event: ReactMouseEvent<HTMLDivElement>,
@@ -225,75 +298,173 @@ export function DashboardCajeraPage() {
     return indice >= 0 ? indice : null;
   };
 
-  const abrirDetalle = (filtro: DetalleFiltro, estadoInicial: DetalleEstado = "todos") => {
+  const abrirDetalle = (filtro: DetalleFiltro, estadoInicial: DetalleEstadoFiltro = "todos") => {
     setDetalleFiltro(filtro);
     setDetalleEstado(estadoInicial);
   };
 
-  const abrirDetalleCondicion = (item: { key: CondicionKey; label: string }) => {
-    abrirDetalle({
-      tipo: "condicion",
-      valor: item.key,
-      titulo: item.label,
-      subtitulo: "Inscriptos con esta condición académica.",
-    });
-  };
-
   const detalleBase = useMemo(() => {
     if (!detalleFiltro) return [];
+    if (detalleFiltro.tipo === "estado") {
+      return estudiantesDetalle.filter(
+        (e) => (e.estado_estudiante || "INSCRITO").toUpperCase() === detalleFiltro.valor
+      );
+    }
     if (detalleFiltro.tipo === "condicion") {
-      return estudiantesDetalle.filter((estudiante) => condicionDe(estudiante) === detalleFiltro.valor);
+      return estudiantesDetalle.filter((e) => condicionDe(e) === detalleFiltro.valor);
     }
     if (detalleFiltro.tipo === "carrera") {
-      return estudiantesDetalle.filter((estudiante) => estudiante.carrera_id === detalleFiltro.valor);
+      return estudiantesDetalle.filter((e) => e.carrera_id === detalleFiltro.valor);
     }
     return estudiantesDetalle;
   }, [detalleFiltro, estudiantesDetalle]);
 
   const detalleRows = useMemo(() => {
+    if (detalleEstado === "inscritos") {
+      return detalleBase.filter((e) => (e.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO");
+    }
+    if (detalleEstado === "becados") {
+      return detalleBase.filter((e) => e.condicion && e.condicion !== "REGULAR");
+    }
+    if (detalleEstado === "abandonos") {
+      return detalleBase.filter((e) => (e.estado_estudiante || "").toUpperCase() === "ABANDONO");
+    }
+    if (detalleEstado === "congelados") {
+      return detalleBase.filter((e) => (e.estado_estudiante || "").toUpperCase() === "CONGELADO");
+    }
     if (detalleEstado === "deuda") {
-      return detalleBase.filter((estudiante) => estudiante.plan_id && estudiante.saldo > 0.005);
+      return detalleBase.filter(
+        (e) => (e.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO" && e.plan_id && e.saldo > 0.005
+      );
     }
     if (detalleEstado === "sin_deuda") {
       return detalleBase.filter(
-        (estudiante) => !estudiante.plan_id || estudiante.saldo <= 0.005,
+        (e) => !e.plan_id || e.saldo <= 0.005
       );
     }
     return detalleBase;
   }, [detalleBase, detalleEstado]);
 
   const detalleResumen = useMemo(() => {
-    const estudiantesUnicos = new Set(detalleRows.map((estudiante) => estudiante.estudiante_id));
+    const estudiantesUnicos = new Set(detalleRows.map((e) => e.estudiante_id));
+    const inscritosUnicos = new Set(
+      detalleRows.filter((e) => (e.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO").map((e) => e.estudiante_id)
+    );
     const conDeuda = new Set(
       detalleRows
-        .filter((estudiante) => estudiante.plan_id && estudiante.saldo > 0.005)
-        .map((estudiante) => estudiante.estudiante_id),
+        .filter((e) => (e.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO" && e.plan_id && e.saldo > 0.005)
+        .map((e) => e.estudiante_id),
     );
     return {
       estudiantes: estudiantesUnicos.size,
+      inscritos: inscritosUnicos.size,
       conDeuda: conDeuda.size,
-      totalPlan: detalleRows.reduce((sum, estudiante) => sum + Number(estudiante.total_plan || 0), 0),
-      totalBeca: detalleRows.reduce((sum, estudiante) => sum + Number(estudiante.total_beca || 0), 0),
-      saldo: detalleRows.reduce((sum, estudiante) => sum + Number(estudiante.saldo || 0), 0),
+      totalPlan: detalleRows.reduce((sum, e) => sum + Number(e.total_plan || 0), 0),
+      totalBeca: detalleRows.reduce((sum, e) => sum + Number(e.total_beca || 0), 0),
+      totalPagado: detalleRows.reduce((sum, e) => sum + Number(e.total_pagado || 0), 0),
+      saldoReal: detalleRows
+        .filter((e) => (e.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO")
+        .reduce((sum, e) => sum + Number(e.saldo || 0), 0),
     };
   }, [detalleRows]);
-
-  const detalleBaseUnicos = new Set(detalleBase.map((estudiante) => estudiante.estudiante_id));
-  const detalleBaseConDeuda = new Set(
-    detalleBase
-      .filter((estudiante) => estudiante.plan_id && estudiante.saldo > 0.005)
-      .map((estudiante) => estudiante.estudiante_id),
-  );
 
   return (
     <section>
       <PageHeader
         eyebrow="Módulo de Caja"
         title="Panel de control de Caja"
-        description="Estudiantes preinscriptos, inscriptos, becados, planes y saldos por carrera."
+        description="Filtro de períodos académicos, segmentación de estudiantes, balance financiero y recaudación por carrera."
       />
 
       <TurnoCajaBanner className="mb-6" />
+
+      {/* Barra de Filtro de Períodos Académicos */}
+      <article
+        className="mb-6 rounded-2xl bg-white p-5 shadow-sm"
+        style={{ border: "1px solid #e2e8f0" }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0b1a30] text-white">
+              <Calendar className="h-4 w-4 text-[#dc661f]" />
+            </div>
+            <div>
+              <h3 className="text-xs font-black uppercase tracking-[0.14em] text-slate-800">
+                Filtro por Período Académico
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Selecciona uno o más períodos para consolidar la población estudiantil y su recaudación.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={selectSoloVigentes}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100"
+            >
+              <RefreshCw className="h-3 w-3 text-slate-500" />
+              Solo vigentes
+            </button>
+            <button
+              type="button"
+              onClick={selectTodosPeriodos}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100"
+            >
+              <Layers className="h-3 w-3 text-slate-500" />
+              Todos los períodos
+            </button>
+          </div>
+        </div>
+
+        {/* Checkboxes de Períodos */}
+        <div className="mt-4 flex flex-wrap gap-2.5">
+          {periodosDisponibles.length === 0 ? (
+            <p className="text-xs text-slate-400">Cargando períodos disponibles...</p>
+          ) : (
+            periodosDisponibles.map((p) => {
+              const isSelected = selectedPeriodos.includes(p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => togglePeriodo(p.id)}
+                  className={`group inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition-all ${
+                    isSelected
+                      ? "border-[#0b1a30] bg-[#0b1a30] text-white shadow-sm"
+                      : "border-slate-200 bg-slate-50/70 text-slate-700 hover:border-slate-300 hover:bg-white"
+                  }`}
+                >
+                  {isSelected ? (
+                    <CheckSquare className="h-4 w-4 text-[#dc661f]" />
+                  ) : (
+                    <Square className="h-4 w-4 text-slate-400 group-hover:text-slate-600" />
+                  )}
+                  <span>{p.nombre}</span>
+                  {p.actual && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
+                        isSelected ? "bg-[#dc661f] text-white" : "bg-emerald-100 text-emerald-800"
+                      }`}
+                    >
+                      Actual
+                    </span>
+                  )}
+                  {p.activo && !p.actual && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
+                        isSelected ? "bg-slate-700 text-slate-200" : "bg-sky-100 text-sky-800"
+                      }`}
+                    >
+                      Activo
+                    </span>
+                  )}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </article>
 
       {error && (
         <div
@@ -304,508 +475,536 @@ export function DashboardCajeraPage() {
         </div>
       )}
 
-      {/* Indicadores principales */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Preinscriptos"
-          value={loading ? "..." : data?.preinscritos ?? 0}
-          icon={<UserPlus className="h-5 w-5 text-amber-600" />}
-        />
-        <StatCard
-          label="Inscriptos"
-          value={loading ? "..." : data?.inscritos ?? 0}
-          icon={<UserCheck className="h-5 w-5 text-emerald-600" />}
-        />
-        <StatCard
-          label="Inscriptos con plan de pago"
-          value={loading ? "..." : data?.inscritos_con_plan ?? 0}
-          icon={<Wallet className="h-5 w-5 text-sky-600" />}
-        />
-        <StatCard
-          label="Becados activos"
-          value={loading ? "..." : data?.becados ?? 0}
-          icon={<Gift className="h-5 w-5 text-violet-600" />}
-        />
+      {/* 1. Indicadores de Población Estudiantil */}
+      <div className="mb-2 flex items-center gap-2">
+        <Users className="h-4 w-4 text-[#0b1a30]" />
+        <h3 className="text-xs font-black uppercase tracking-[0.14em] text-slate-600">
+          Segmentación de Población Estudiantil
+        </h3>
+      </div>
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+        {/* Total Estudiantes */}
+        <button
+          type="button"
+          onClick={() =>
+            abrirDetalle({
+              tipo: "global",
+              valor: null,
+              titulo: "Población Estudiantil Total",
+              subtitulo: "Todos los estudiantes vinculados al período.",
+            })
+          }
+          className="text-left"
+        >
+          <StatCard
+            label="Total Estudiantes"
+            value={loading ? "..." : totalEstudiantes}
+            icon={<Users className="h-5 w-5 text-slate-700" />}
+          />
+        </button>
+
+        {/* Inscriptos Activos */}
+        <button
+          type="button"
+          onClick={() =>
+            abrirDetalle({
+              tipo: "estado",
+              valor: "INSCRITO",
+              titulo: "Inscriptos Activos",
+              subtitulo: "Estudiantes activos cursando regularmente o con beca.",
+            })
+          }
+          className="text-left"
+        >
+          <StatCard
+            label="Inscriptos Activos"
+            value={loading ? "..." : totalInscritos}
+            icon={<UserCheck className="h-5 w-5 text-emerald-600" />}
+          />
+        </button>
+
+        {/* Becados */}
+        <button
+          type="button"
+          onClick={() =>
+            abrirDetalle({
+              tipo: "condicion",
+              valor: "BECADO",
+              titulo: "Estudiantes Becados",
+              subtitulo: "Beneficiarios de Beca Institucional TECBA o Beca Social Gobierno.",
+            })
+          }
+          className="text-left"
+        >
+          <StatCard
+            label="Becados Activos"
+            value={loading ? "..." : totalBecados}
+            icon={<Gift className="h-5 w-5 text-violet-600" />}
+          />
+        </button>
+
+        {/* Deserción / Abandonos */}
+        <button
+          type="button"
+          onClick={() =>
+            abrirDetalle({
+              tipo: "estado",
+              valor: "ABANDONO",
+              titulo: "Estudiantes en Abandono / Deserción",
+              subtitulo: "Planes cerrados por retiro o abandono económico. Pagos pasados resguardados.",
+            })
+          }
+          className="text-left"
+        >
+          <StatCard
+            label="Abandonos / Deserción"
+            value={loading ? "..." : totalAbandonos}
+            icon={<UserX className="h-5 w-5 text-red-600" />}
+          />
+        </button>
+
+        {/* Congelados */}
+        <button
+          type="button"
+          onClick={() =>
+            abrirDetalle({
+              tipo: "estado",
+              valor: "CONGELADO",
+              titulo: "Estudiantes con Matrícula Congelada",
+              subtitulo: "Licencias temporales y reservas académicas. Planes en pausa.",
+            })
+          }
+          className="text-left"
+        >
+          <StatCard
+            label="Congelamientos"
+            value={loading ? "..." : totalCongelados}
+            icon={<Snowflake className="h-5 w-5 text-amber-600" />}
+          />
+        </button>
       </div>
 
-      {/* Composición de inscriptos */}
+      {/* 2. Indicadores Financieros & Recaudación */}
+      <div className="mb-2 mt-6 flex items-center gap-2">
+        <CircleDollarSign className="h-4 w-4 text-[#0b1a30]" />
+        <h3 className="text-xs font-black uppercase tracking-[0.14em] text-slate-600">
+          Balance y Recaudación de Caja
+        </h3>
+      </div>
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Total Recaudado Real */}
+        <article className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+              Total Recaudado Real
+            </span>
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+              <Wallet className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-2 text-xl font-black text-emerald-700">
+            Bs {loading ? "..." : fmtMoney(data?.total_pagado ?? 0)}
+          </p>
+          <p className="mt-1 text-[10px] font-medium text-emerald-600/90">
+            Ingresos reales ingresados en caja (incluye egresados/retirados).
+          </p>
+        </article>
+
+        {/* Deuda Real Activa (Solo Inscritos) */}
+        <article className="rounded-2xl border border-orange-100 bg-orange-50/40 p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-orange-800">
+              Deuda Real Activa
+            </span>
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-100 text-orange-700">
+              <CircleDollarSign className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-2 text-xl font-black text-orange-700">
+            Bs {loading ? "..." : fmtMoney(data?.saldo ?? 0)}
+          </p>
+          <p className="mt-1 text-[10px] font-medium text-orange-600/90">
+            Saldo pendiente <b>exclusivamente</b> de alumnos inscriptos activos.
+          </p>
+        </article>
+
+        {/* Becas Otorgadas */}
+        <article className="rounded-2xl border border-violet-100 bg-violet-50/40 p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-violet-800">
+              Becas Otorgadas
+            </span>
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-100 text-violet-700">
+              <Award className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-2 text-xl font-black text-violet-700">
+            Bs {loading ? "..." : fmtMoney(data?.total_beca ?? 0)}
+          </p>
+          <p className="mt-1 text-[10px] font-medium text-violet-600/90">
+            Subsidio académico cubierto por convenios o beca institucional.
+          </p>
+        </article>
+
+        {/* Tasa de Retención & Recaudación */}
+        <article className="rounded-2xl border border-sky-100 bg-sky-50/40 p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-sky-800">
+              Eficacia y Retención
+            </span>
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
+              <Percent className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-xl font-black text-sky-800">{tasaRetencion.toFixed(1)}%</span>
+            <span className="text-xs font-bold text-slate-500">
+              Cobranza: {tasaRecaudacion.toFixed(0)}%
+            </span>
+          </div>
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-sky-100">
+            <div
+              className="h-full rounded-full bg-sky-600"
+              style={{ width: `${Math.min(100, Math.max(0, tasaRetencion))}%` }}
+            />
+          </div>
+        </article>
+      </div>
+
+      {/* Gráfico Donut de Población y Resumen de Estado */}
       <article
-        className="mt-5 rounded-2xl bg-white p-6"
-        style={{ boxShadow: "0 2px 12px rgba(0,0,0,0.06)", border: "1px solid #f1f5f9" }}
+        className="mt-6 rounded-2xl bg-white p-6 shadow-sm"
+        style={{ border: "1px solid #f1f5f9" }}
       >
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-violet-600" />
+            <Users className="h-4 w-4 text-[#0b1a30]" />
             <div>
-              <h3 className="text-sm font-black uppercase tracking-[0.12em] text-slate-700">
-                Composición de inscriptos
+              <h3 className="text-sm font-black uppercase tracking-[0.12em] text-slate-800">
+                Distribución Institucional de Alumnos
               </h3>
-              <p className="mt-0.5 text-[10px] text-slate-400">
-                Regulares, beca social/gobierno y beca institución TECBA
+              <p className="text-[10px] text-slate-400">
+                Relación de inscriptos regulares, becados, deserciones y congelamientos.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[10px] font-bold text-violet-700">
-              {loading ? "Cargando..." : `${composicion.total} inscripto(s)`}
-            </span>
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">
-              {totalBecados} becado(s)
-            </span>
-          </div>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
+            {totalEstudiantes} Alumno(s) en total
+          </span>
         </div>
 
         {loading ? (
-          <p className="py-8 text-center text-sm text-slate-400">Cargando composición...</p>
-        ) : composicion.total === 0 ? (
+          <p className="py-8 text-center text-sm text-slate-400">Cargando distribución...</p>
+        ) : totalEstudiantes === 0 ? (
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <Users className="h-8 w-8 text-slate-300" />
-            <p className="mt-2 text-sm font-semibold text-slate-500">Todavía no hay estudiantes inscriptos.</p>
+            <p className="mt-2 text-sm font-semibold text-slate-500">
+              No hay estudiantes vinculados a los períodos seleccionados.
+            </p>
           </div>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[190px_1fr] lg:items-center">
+          <div className="grid gap-6 lg:grid-cols-[200px_1fr] lg:items-center">
             <div className="flex flex-col items-center">
               <div
                 className="relative h-44 w-44 cursor-pointer rounded-full transition-transform hover:scale-[1.02]"
-                style={{ background: composicionDonut }}
+                style={{ background: poblacionDonut }}
                 role="button"
                 tabIndex={0}
                 title="Clic en un sector para ver los estudiantes"
                 onClick={(event) => {
-                  const indice = segmentoDesdeClick(event, composicionSegments);
-                  if (indice !== null) abrirDetalleCondicion(composicionSegments[indice]);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    if (composicionSegments[0]) abrirDetalleCondicion(composicionSegments[0]);
+                  const indice = segmentoDesdeClick(event, poblacionSegments);
+                  if (indice !== null) {
+                    const item = poblacionSegments[indice];
+                    if (item.estado) {
+                      abrirDetalle({
+                        tipo: "estado",
+                        valor: item.estado,
+                        titulo: item.label,
+                        subtitulo: `Estudiantes en estado ${item.label}.`,
+                      });
+                    }
                   }
                 }}
               >
-                <div className="absolute inset-[18px] flex flex-col items-center justify-center rounded-full bg-white">
-                  <span className="text-2xl font-black text-slate-800">{composicion.total}</span>
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">inscriptos</span>
+                <div className="absolute inset-[20px] flex flex-col items-center justify-center rounded-full bg-white shadow-inner">
+                  <span className="text-2xl font-black text-slate-800">{totalInscritos}</span>
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-600">
+                    Inscritos Activos
+                  </span>
+                  <span className="text-[8px] text-slate-400">de {totalEstudiantes}</span>
                 </div>
               </div>
               <p className="mt-2 text-center text-[10px] text-slate-400">
-                Clic en la dona o en una tarjeta para ver el detalle
+                Clic en la dona o en una tarjeta para ver alumnos
               </p>
             </div>
 
-            <div className="grid gap-2.5 sm:grid-cols-3">
-              {composicionItems.map((item) => {
-                const meta = CONDICION_META[item.key];
-                const resumen = totalesPorCondicion[item.key];
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => abrirDetalleCondicion(item)}
-                    className="group rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left transition-colors hover:border-violet-200 hover:bg-violet-50/40"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: meta.color }} />
-                      <span className="text-[10px] font-black uppercase tracking-wide text-slate-600">
-                        {item.label}
-                      </span>
-                    </div>
-                    <p className="mt-2 text-2xl font-black text-slate-800">{item.value}</p>
-                    <p className="text-[10px] font-semibold text-slate-500">estudiante(s)</p>
-                    <div className="mt-2 space-y-0.5 text-[10px] text-slate-500">
-                      <p>Total plan: <b className="text-slate-700">Bs {fmtMoney(resumen.totalPlan)}</b></p>
-                      <p>Saldo: <b className="text-orange-600">Bs {fmtMoney(resumen.saldo)}</b></p>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between border-t border-slate-200/70 pt-2">
-                      <span className={`font-bold ${resumen.conDeuda.size > 0 ? "text-red-600" : "text-emerald-600"}`}>
-                        {resumen.conDeuda.size} con deuda
-                      </span>
-                      <ChevronRight className="h-3.5 w-3.5 text-slate-400 transition-transform group-hover:translate-x-0.5" />
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {/* Regulares */}
+              <button
+                type="button"
+                onClick={() =>
+                  abrirDetalle({
+                    tipo: "condicion",
+                    valor: "REGULAR",
+                    titulo: "Inscriptos Regulares",
+                    subtitulo: "Estudiantes con matrícula regular activa.",
+                  })
+                }
+                className="group rounded-xl border border-emerald-100 bg-emerald-50/30 p-3.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50/60"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#059669]" />
+                  <span className="text-[10px] font-black uppercase tracking-wide text-slate-700">
+                    Inscriptos Regulares
+                  </span>
+                </div>
+                <p className="mt-2 text-2xl font-black text-emerald-700">{composicion.regulares}</p>
+                <p className="text-[10px] text-slate-500">
+                  {totalEstudiantes > 0 ? ((composicion.regulares / totalEstudiantes) * 100).toFixed(1) : 0}% del total
+                </p>
+                <div className="mt-2 flex items-center justify-between border-t border-emerald-100 pt-2 text-[10px] font-bold text-emerald-700">
+                  <span>Ver listado</span>
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </button>
+
+              {/* Becados */}
+              <button
+                type="button"
+                onClick={() =>
+                  abrirDetalle({
+                    tipo: "condicion",
+                    valor: "BECADO",
+                    titulo: "Estudiantes Becados (TECBA + Social)",
+                    subtitulo: "Desglose de becas otorgadas.",
+                  })
+                }
+                className="group rounded-xl border border-violet-100 bg-violet-50/30 p-3.5 text-left transition hover:border-violet-300 hover:bg-violet-50/60"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#8b5cf6]" />
+                  <span className="text-[10px] font-black uppercase tracking-wide text-slate-700">
+                    Estudiantes Becados
+                  </span>
+                </div>
+                <p className="mt-2 text-2xl font-black text-violet-700">{totalBecados}</p>
+                <p className="text-[10px] text-slate-500">
+                  {composicion.becados_institucional} TECBA · {composicion.becados_social} Social
+                </p>
+                <div className="mt-2 flex items-center justify-between border-t border-violet-100 pt-2 text-[10px] font-bold text-violet-700">
+                  <span>Ver becados</span>
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </button>
+
+              {/* Abandonos */}
+              <button
+                type="button"
+                onClick={() =>
+                  abrirDetalle({
+                    tipo: "estado",
+                    valor: "ABANDONO",
+                    titulo: "Deserción / Abandonos",
+                    subtitulo: "Estudiantes que abandonaron durante la gestión.",
+                  })
+                }
+                className="group rounded-xl border border-red-100 bg-red-50/30 p-3.5 text-left transition hover:border-red-300 hover:bg-red-50/60"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#dc2626]" />
+                  <span className="text-[10px] font-black uppercase tracking-wide text-slate-700">
+                    Deserción / Abandono
+                  </span>
+                </div>
+                <p className="mt-2 text-2xl font-black text-red-600">{totalAbandonos}</p>
+                <p className="text-[10px] text-slate-500">
+                  {totalEstudiantes > 0 ? ((totalAbandonos / totalEstudiantes) * 100).toFixed(1) : 0}% tasa deserción
+                </p>
+                <div className="mt-2 flex items-center justify-between border-t border-red-100 pt-2 text-[10px] font-bold text-red-600">
+                  <span>Sin saldo futuro</span>
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </button>
+
+              {/* Congelados */}
+              <button
+                type="button"
+                onClick={() =>
+                  abrirDetalle({
+                    tipo: "estado",
+                    valor: "CONGELADO",
+                    titulo: "Congelamientos y Licencias",
+                    subtitulo: "Matrículas en pausa que no generan mora activa.",
+                  })
+                }
+                className="group rounded-xl border border-amber-100 bg-amber-50/30 p-3.5 text-left transition hover:border-amber-300 hover:bg-amber-50/60"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#f59e0b]" />
+                  <span className="text-[10px] font-black uppercase tracking-wide text-slate-700">
+                    Congelados / Licencia
+                  </span>
+                </div>
+                <p className="mt-2 text-2xl font-black text-amber-600">{totalCongelados}</p>
+                <p className="text-[10px] text-slate-500">
+                  {totalEstudiantes > 0 ? ((totalCongelados / totalEstudiantes) * 100).toFixed(1) : 0}% congelados
+                </p>
+                <div className="mt-2 flex items-center justify-between border-t border-amber-100 pt-2 text-[10px] font-bold text-amber-600">
+                  <span>Planes en pausa</span>
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </button>
             </div>
           </div>
         )}
       </article>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
-        {/* Gráfico por carrera */}
-        <article
-          className="rounded-2xl bg-white p-6"
-          style={{ boxShadow: "0 2px 12px rgba(0,0,0,0.06)", border: "1px solid #f1f5f9" }}
-        >
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 text-emerald-600" />
-              <h3 className="text-sm font-black uppercase tracking-[0.12em] text-slate-700">
-                Inscriptos con plan de pago por carrera
-              </h3>
-            </div>
-            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
-              {loading ? "Cargando..." : `${totalConPlan} estudiante(s)`}
-            </span>
-          </div>
-
-          {loading ? (
-            <p className="py-8 text-center text-sm text-slate-400">Cargando indicadores...</p>
-          ) : carreras.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 text-center">
-              <BarChart3 className="h-8 w-8 text-slate-300" />
-              <p className="mt-2 text-sm font-semibold text-slate-500">
-                Todavía no hay estudiantes inscriptos con plan de pago.
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Los planes registrados en Caja aparecerán aquí agrupados por carrera.
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-6 md:flex-row md:items-center">
-              <div
-                className="relative h-40 w-40 shrink-0 cursor-pointer rounded-full transition-transform hover:scale-[1.02]"
-                style={{ background: carrerasDonut }}
-                role="button"
-                tabIndex={0}
-                title="Clic en un sector para ver los estudiantes de esa carrera"
-                onClick={(event) => {
-                  const indice = segmentoDesdeClick(event, carreraSegments);
-                  if (indice === null) return;
-                  const carrera = carreraSegments[indice];
-                  abrirDetalle({
-                    tipo: "carrera",
-                    valor: carrera.carrera_id,
-                    titulo: carrera.carrera_nombre,
-                    subtitulo: "Inscriptos con plan en esta carrera.",
-                  });
-                }}
-                onKeyDown={(event) => {
-                  if ((event.key === "Enter" || event.key === " ") && carreraSegments[0]) {
-                    event.preventDefault();
-                    const carrera = carreraSegments[0];
-                    abrirDetalle({
-                      tipo: "carrera",
-                      valor: carrera.carrera_id,
-                      titulo: carrera.carrera_nombre,
-                      subtitulo: "Inscriptos con plan en esta carrera.",
-                    });
-                  }
-                }}
-              >
-                <div className="absolute inset-[18px] flex flex-col items-center justify-center rounded-full bg-white">
-                  <span className="text-2xl font-black text-slate-800">{totalConPlan}</span>
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">con plan</span>
-                </div>
-              </div>
-
-              <div className="w-full min-w-0 flex-1 space-y-4">
-                {carreras.map((carrera, index) => {
-                  const color = DONUT_COLORS[index % DONUT_COLORS.length];
-                  const pct = Math.max(6, (carrera.estudiantes_con_plan / maxEstudiantes) * 100);
-                  return (
-                    <button
-                      key={`${carrera.carrera_id}-${carrera.carrera_nombre}`}
-                      type="button"
-                      onClick={() =>
-                        abrirDetalle({
-                          tipo: "carrera",
-                          valor: carrera.carrera_id,
-                          titulo: carrera.carrera_nombre,
-                          subtitulo: "Inscriptos con plan en esta carrera.",
-                        })
-                      }
-                      className="group w-full text-left"
-                    >
-                      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
-                        <span className="text-sm font-bold text-slate-700 group-hover:text-emerald-700">
-                          {carrera.carrera_nombre}
-                        </span>
-                        <span className="flex items-center gap-1 text-xs font-black" style={{ color }}>
-                          {carrera.estudiantes_con_plan} estudiante(s)
-                          <ChevronRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />
-                        </span>
-                      </div>
-                      <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{ width: `${pct}%`, backgroundColor: color }}
-                        />
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500">
-                        <span>{carrera.planes} plan(es) registrado(s)</span>
-                        <span>Total plan: Bs {fmtMoney(carrera.total_plan)}</span>
-                        <span className="font-semibold text-orange-600">Saldo: Bs {fmtMoney(carrera.saldo)}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-                <p className="pt-1 text-[10px] text-slate-400">
-                  Clic en la dona o en una carrera para ver los estudiantes.
-                </p>
-              </div>
-            </div>
-          )}
-        </article>
-
-        {/* Resumen de planes */}
-        <article
-          className="rounded-2xl bg-white p-6"
-          style={{ boxShadow: "0 2px 12px rgba(0,0,0,0.06)", border: "1px solid #f1f5f9" }}
-        >
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-sky-600" />
-              <h3 className="text-sm font-black uppercase tracking-[0.12em] text-slate-700">
-                Resumen de planes
-              </h3>
-            </div>
-            <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-bold text-sky-700">
-              Caja activa
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Planes</span>
-              <p className="mt-1 text-xl font-black text-slate-800">{loading ? "..." : data?.planes ?? 0}</p>
-            </div>
-            <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Carreras con plan</span>
-              <p className="mt-1 text-xl font-black text-slate-800">{loading ? "..." : carreras.length}</p>
-            </div>
-            <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600">Monto de planes</span>
-              <p className="mt-1 text-sm font-black text-sky-800">Bs {fmtMoney(data?.total_plan ?? 0)}</p>
-            </div>
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Pagado</span>
-              <p className="mt-1 text-sm font-black text-emerald-800">Bs {fmtMoney(data?.total_pagado ?? 0)}</p>
-            </div>
-          </div>
-
-          <div className="mt-4 rounded-xl border border-orange-100 bg-orange-50/70 p-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <CircleDollarSign className="h-4 w-4 text-orange-600" />
-                <span className="text-[10px] font-bold uppercase tracking-wider text-orange-600">Saldo por cobrar</span>
-              </div>
-              <span className="text-base font-black text-orange-700">Bs {fmtMoney(data?.saldo ?? 0)}</span>
-            </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-orange-100">
-              <div
-                className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                style={{ width: `${totalPagadoPct}%` }}
-              />
-            </div>
-            <p className="mt-1 text-[10px] text-orange-700/80">
-              {totalPagadoPct.toFixed(0)}% del total de planes ya está pagado.
-            </p>
-            <button
-              type="button"
-              onClick={() =>
-                abrirDetalle(
-                  {
-                    tipo: "global",
-                    valor: null,
-                    titulo: "Todos los inscriptos",
-                    subtitulo: "Estudiantes con y sin deuda registrada.",
-                  },
-                  "deuda",
-                )
-              }
-              className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-orange-700 underline decoration-orange-300 underline-offset-2 hover:text-orange-800"
-            >
-              Ver estudiantes con deuda <ChevronRight className="h-3 w-3" />
-            </button>
-          </div>
-
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-[10px] leading-relaxed text-slate-500">
-            <TrendingUp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-            <p>
-              El gráfico de carreras considera estudiantes con estado <b>INSCRITO</b> que tienen un plan de pago registrado.
-              La composición superior incluye todos los inscriptos.
-            </p>
-          </div>
-        </article>
-      </div>
-
-      {/* Sección: Auditoría de Cobros por Cajero / Usuario */}
+      {/* 3. Desglose y Balance por Carrera Académica */}
       <article
-        className="mt-5 rounded-2xl bg-white p-6"
-        style={{ boxShadow: "0 2px 12px rgba(0,0,0,0.06)", border: "1px solid #f1f5f9" }}
+        className="mt-6 rounded-2xl bg-white p-6 shadow-sm"
+        style={{ border: "1px solid #f1f5f9" }}
       >
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <Receipt className="h-5 w-5 text-emerald-600" />
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-[#dc661f]" />
+            <div>
               <h3 className="text-sm font-black uppercase tracking-[0.12em] text-slate-800">
-                Auditoría y Registro de Cobros por Usuario
+                Desglose y Balance por Carrera Profesional
               </h3>
+              <p className="text-[10px] text-slate-400">
+                Población vinculada, recaudación real y deuda real activa filtrada por los períodos seleccionados.
+              </p>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Control de recaudación: visualiza los pagos registrados por <b>Admin Cajera</b> y por el <b>Operador de Cajas</b>.
-            </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            Control de Auditoría Activo
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
+            {carreras.length} Carrera(s) en este período
           </span>
         </div>
 
-        {/* Tarjetas comparativas por Cajero */}
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-          {(data?.cajeros_resumen || []).map((cajero) => {
-            const esCajasOperativo = cajero.rol_codigo === "CAJAS";
-            const esAdminCaja = cajero.rol_codigo === "ADMIN_CAJERA";
-            return (
-              <div
-                key={cajero.usuario_id}
-                className={`rounded-2xl border p-4 transition-all ${
-                  esCajasOperativo
-                    ? "border-sky-200 bg-gradient-to-br from-sky-50/70 to-white"
-                    : esAdminCaja
-                    ? "border-emerald-200 bg-gradient-to-br from-emerald-50/70 to-white"
-                    : "border-slate-200 bg-white"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span
-                      className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
-                        esCajasOperativo
-                          ? "bg-sky-100 text-sky-800 border border-sky-200"
-                          : esAdminCaja
-                          ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                          : "bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {cajero.rol_nombre || "Cajero"}
-                    </span>
-                    <h4 className="mt-1.5 text-sm font-bold text-slate-900">{cajero.nombre_cajero}</h4>
-                    <p className="text-[11px] text-slate-500 font-mono">@{cajero.usuario_login}</p>
-                  </div>
-                  <div
-                    className={`rounded-xl p-2 ${
-                      esCajasOperativo ? "bg-sky-100 text-sky-700" : "bg-emerald-100 text-emerald-700"
-                    }`}
-                  >
-                    <Wallet className="h-5 w-5" />
-                  </div>
-                </div>
-
-                <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Cobros</span>
-                    <p className="text-lg font-black text-slate-800">{cajero.total_cobros} op.</p>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Recaudado</span>
-                    <p className="text-lg font-black text-emerald-700">Bs {fmtMoney(cajero.total_recaudado)}</p>
-                  </div>
-                </div>
-
-                {cajero.ultimo_cobro && (
-                  <p className="mt-2.5 flex items-center gap-1 text-[10px] text-slate-500">
-                    <Clock className="h-3 w-3 text-slate-400" />
-                    Último cobro: <span className="font-semibold text-slate-700">{cajero.ultimo_cobro}</span>
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Tabla de los últimos cobros con detalle del responsable */}
-        <div className="mt-5">
-          <div className="mb-2.5 flex items-center justify-between">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-              Últimos Cobros Registrados en el Sistema
-            </h4>
-            <span className="text-[11px] text-slate-400">Mostrando las operaciones más recientes</span>
+        {loading ? (
+          <p className="py-8 text-center text-sm text-slate-400">Cargando carreras...</p>
+        ) : carreras.length === 0 ? (
+          <div className="py-8 text-center text-sm text-slate-500">
+            No se encontraron carreras vinculadas a los períodos seleccionados.
           </div>
-
-          <div className="overflow-x-auto rounded-xl border border-slate-200/90 shadow-sm">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[840px] text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-600">
                 <tr>
-                  <th className="px-3 py-2.5">Fecha y Hora</th>
-                  <th className="px-3 py-2.5">Nº Comprobante / Recibo</th>
-                  <th className="px-3 py-2.5">Estudiante</th>
-                  <th className="px-3 py-2.5">Concepto</th>
-                  <th className="px-3 py-2.5 text-right">Monto</th>
-                  <th className="px-3 py-2.5">Método</th>
-                  <th className="px-3 py-2.5">Registrado Por</th>
+                  <th className="px-3 py-3">Carrera Profesional</th>
+                  <th className="px-3 py-3 text-center">Total Alumnos</th>
+                  <th className="px-3 py-3 text-center text-emerald-700">Inscriptos</th>
+                  <th className="px-3 py-3 text-center text-violet-700">Becados</th>
+                  <th className="px-3 py-3 text-center text-red-600">Abandonos</th>
+                  <th className="px-3 py-3 text-center text-amber-600">Congelados</th>
+                  <th className="px-3 py-3 text-right text-emerald-700">Recaudado (Bs)</th>
+                  <th className="px-3 py-3 text-right text-violet-700">Becas (Bs)</th>
+                  <th className="px-3 py-3 text-right text-orange-700">Deuda Real (Bs)</th>
+                  <th className="px-3 py-3 text-center">Acción</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {(data?.ultimos_cobros || []).length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-3 py-6 text-center text-xs text-slate-400">
-                      No se han registrado cobros todavía.
-                    </td>
-                  </tr>
-                ) : (
-                  (data?.ultimos_cobros || []).map((cobro) => {
-                    const esCajas = cobro.rol_codigo === "CAJAS";
-                    const esAdmin = cobro.rol_codigo === "ADMIN_CAJERA";
-                    return (
-                      <tr key={cobro.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
-                          <span className="font-semibold text-slate-800">{cobro.fecha}</span>
-                          <span className="block text-[10px] text-slate-400">{cobro.hora}</span>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] text-slate-700">
-                          {cobro.numero_recibo}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <span className="font-bold text-slate-900">{cobro.estudiante_nombre}</span>
-                          <span className="block text-[10px] text-slate-400">CI: {cobro.estudiante_ci}</span>
-                        </td>
-                        <td className="px-3 py-2.5 text-slate-700">
-                          <span className="font-medium">{cobro.descripcion}</span>
-                          <span className="block text-[10px] font-bold text-slate-400 uppercase">
-                            {cobro.concepto}
+              <tbody className="divide-y divide-slate-100">
+                {carreras.map((c) => {
+                  const cTotal = c.total_estudiantes ?? c.estudiantes_con_plan ?? 0;
+                  const cInscritos = c.inscritos ?? c.estudiantes_con_plan ?? 0;
+                  const cBecados = c.becados ?? 0;
+                  const cAbandonos = c.abandonos ?? 0;
+                  const cCongelados = c.congelados ?? 0;
+
+                  return (
+                    <tr key={c.carrera_id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="px-3 py-3">
+                        <p className="font-bold text-slate-800">{c.carrera_nombre}</p>
+                        <p className="text-[10px] text-slate-400">{c.planes} plan(es) registrado(s)</p>
+                      </td>
+                      <td className="px-3 py-3 text-center font-bold text-slate-700">{cTotal}</td>
+                      <td className="px-3 py-3 text-center">
+                        <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 font-black text-emerald-700">
+                          {cInscritos}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-center">
+                        <span className="inline-flex rounded-full bg-violet-50 px-2 py-0.5 font-bold text-violet-700">
+                          {cBecados}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-center">
+                        {cAbandonos > 0 ? (
+                          <span className="inline-flex rounded-full bg-red-50 px-2 py-0.5 font-bold text-red-600">
+                            {cAbandonos}
                           </span>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-bold text-emerald-700">
-                          Bs {fmtMoney(cobro.monto)}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
-                          <span className="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                            {cobro.metodo_pago}
+                        ) : (
+                          <span className="text-slate-300">0</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 text-center">
+                        {cCongelados > 0 ? (
+                          <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 font-bold text-amber-600">
+                            {cCongelados}
                           </span>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`h-2 w-2 rounded-full ${
-                                esCajas ? "bg-sky-500" : esAdmin ? "bg-emerald-500" : "bg-slate-400"
-                              }`}
-                            />
-                            <span className="font-bold text-slate-800">{cobro.registrado_por}</span>
-                          </div>
-                          <span
-                            className={`inline-block mt-0.5 text-[9px] font-semibold uppercase tracking-wider ${
-                              esCajas
-                                ? "text-sky-700"
-                                : esAdmin
-                                ? "text-emerald-700"
-                                : "text-slate-500"
-                            }`}
-                          >
-                            {cobro.rol_nombre}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
+                        ) : (
+                          <span className="text-slate-300">0</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono font-bold text-emerald-700">
+                        Bs {fmtMoney(c.total_pagado)}
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono font-bold text-violet-700">
+                        {c.total_beca && c.total_beca > 0 ? `Bs ${fmtMoney(c.total_beca)}` : "—"}
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono font-black text-orange-700">
+                        Bs {fmtMoney(c.saldo)}
+                      </td>
+                      <td className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            abrirDetalle({
+                              tipo: "carrera",
+                              valor: c.carrera_id,
+                              titulo: c.carrera_nombre,
+                              subtitulo: "Estudiantes matriculados en esta carrera.",
+                            })
+                          }
+                          className="rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-700 hover:bg-slate-200"
+                        >
+                          Ver alumnos
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
+              <tfoot className="border-t-2 border-slate-300 bg-slate-50 font-bold">
+                <tr>
+                  <td className="px-3 py-3 text-slate-800 uppercase tracking-wider text-[10px]">
+                    Total Institucional
+                  </td>
+                  <td className="px-3 py-3 text-center text-slate-800">{totalEstudiantes}</td>
+                  <td className="px-3 py-3 text-center text-emerald-700 font-black">{totalInscritos}</td>
+                  <td className="px-3 py-3 text-center text-violet-700 font-black">{totalBecados}</td>
+                  <td className="px-3 py-3 text-center text-red-600 font-black">{totalAbandonos}</td>
+                  <td className="px-3 py-3 text-center text-amber-600 font-black">{totalCongelados}</td>
+                  <td className="px-3 py-3 text-right font-mono font-black text-emerald-700">
+                    Bs {fmtMoney(data?.total_pagado ?? 0)}
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono font-black text-violet-700">
+                    Bs {fmtMoney(data?.total_beca ?? 0)}
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono font-black text-orange-700">
+                    Bs {fmtMoney(data?.saldo ?? 0)}
+                  </td>
+                  <td className="px-3 py-3 text-center text-slate-400">—</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
-        </div>
+        )}
       </article>
 
-      {/* Detalle clickeable de estudiantes */}
+      {/* Modal Drilldown de Estudiantes */}
       {detalleFiltro && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
@@ -838,35 +1037,62 @@ export function DashboardCajeraPage() {
             </div>
 
             <div className="space-y-4 p-5">
+              {/* Tarjetas resumen del modal */}
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Estudiantes</p>
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Total Alumnos</p>
                   <p className="mt-1 text-lg font-black text-slate-800">{detalleResumen.estudiantes}</p>
                 </div>
-                <div className="rounded-xl border border-red-100 bg-red-50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-red-500">Con deuda</p>
-                  <p className="mt-1 text-lg font-black text-red-700">{detalleResumen.conDeuda}</p>
-                </div>
-                <div className="rounded-xl border border-violet-100 bg-violet-50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-violet-500">Total plan</p>
-                  <p className="mt-1 text-sm font-black text-violet-800">Bs {fmtMoney(detalleResumen.totalPlan)}</p>
+                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-600">Recaudado</p>
+                  <p className="mt-1 text-sm font-black text-emerald-700">Bs {fmtMoney(detalleResumen.totalPagado)}</p>
                 </div>
                 <div className="rounded-xl border border-orange-100 bg-orange-50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-orange-500">Saldo pendiente</p>
-                  <p className="mt-1 text-sm font-black text-orange-700">Bs {fmtMoney(detalleResumen.saldo)}</p>
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-orange-500">Deuda Real Activa</p>
+                  <p className="mt-1 text-sm font-black text-orange-700">Bs {fmtMoney(detalleResumen.saldoReal)}</p>
+                </div>
+                <div className="rounded-xl border border-violet-100 bg-violet-50 p-3">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-violet-500">Becas Otorgadas</p>
+                  <p className="mt-1 text-sm font-black text-violet-700">Bs {fmtMoney(detalleResumen.totalBeca)}</p>
                 </div>
               </div>
 
+              {/* Botones de filtro rápido dentro del modal */}
               <div className="flex flex-wrap items-center gap-2">
-                {([
-                  ["todos", "Todos", detalleBaseUnicos.size],
-                  ["deuda", "Con deuda", detalleBaseConDeuda.size],
-                  ["sin_deuda", "Sin deuda", Math.max(0, detalleBaseUnicos.size - detalleBaseConDeuda.size)],
-                ] as Array<[DetalleEstado, string, number]>).map(([key, label, count]) => (
+                {[
+                  { key: "todos", label: "Todos", count: detalleBase.length },
+                  {
+                    key: "inscritos",
+                    label: "Inscriptos Activos",
+                    count: detalleBase.filter((e) => (e.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO").length,
+                  },
+                  {
+                    key: "becados",
+                    label: "Becados",
+                    count: detalleBase.filter((e) => e.condicion && e.condicion !== "REGULAR").length,
+                  },
+                  {
+                    key: "abandonos",
+                    label: "Abandonos",
+                    count: detalleBase.filter((e) => (e.estado_estudiante || "").toUpperCase() === "ABANDONO").length,
+                  },
+                  {
+                    key: "congelados",
+                    label: "Congelados",
+                    count: detalleBase.filter((e) => (e.estado_estudiante || "").toUpperCase() === "CONGELADO").length,
+                  },
+                  {
+                    key: "deuda",
+                    label: "Con Deuda Activa",
+                    count: detalleBase.filter(
+                      (e) => (e.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO" && e.plan_id && e.saldo > 0.005
+                    ).length,
+                  },
+                ].map(({ key, label, count }) => (
                   <button
                     key={key}
                     type="button"
-                    onClick={() => setDetalleEstado(key)}
+                    onClick={() => setDetalleEstado(key as DetalleEstadoFiltro)}
                     className={`rounded-full border px-3 py-1.5 text-[10px] font-bold transition-colors ${
                       detalleEstado === key
                         ? "border-slate-800 bg-slate-800 text-white"
@@ -877,10 +1103,11 @@ export function DashboardCajeraPage() {
                   </button>
                 ))}
                 <span className="ml-auto text-[10px] font-semibold text-slate-400">
-                  {detalleRows.length} registro(s) · {detalleResumen.estudiantes} estudiante(s)
+                  {detalleRows.length} registro(s)
                 </span>
               </div>
 
+              {/* Tabla de Estudiantes */}
               {detalleRows.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center">
                   <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-500" />
@@ -893,12 +1120,13 @@ export function DashboardCajeraPage() {
                       <tr>
                         <th className="px-3 py-2.5">Estudiante</th>
                         <th className="px-3 py-2.5">Carrera</th>
+                        <th className="px-3 py-2.5 text-center">Estado Académico</th>
                         <th className="px-3 py-2.5">Condición</th>
-                        <th className="px-3 py-2.5 text-right">Total plan</th>
+                        <th className="px-3 py-2.5 text-right">Total Plan</th>
                         <th className="px-3 py-2.5 text-right">Beca</th>
                         <th className="px-3 py-2.5 text-right">Pagado</th>
-                        <th className="px-3 py-2.5 text-right">Saldo</th>
-                        <th className="px-3 py-2.5 text-center">Estado</th>
+                        <th className="px-3 py-2.5 text-right">Deuda Real</th>
+                        <th className="px-3 py-2.5 text-center">Estado Pago</th>
                         <th className="px-3 py-2.5 text-center">Acción</th>
                       </tr>
                     </thead>
@@ -906,8 +1134,18 @@ export function DashboardCajeraPage() {
                       {detalleRows.map((estudiante) => {
                         const condicion = CONDICION_META[condicionDe(estudiante)];
                         const estado = estadoEstudiante(estudiante);
+                        const estadoAcad = ESTADO_META[(estudiante.estado_estudiante || "INSCRITO").toUpperCase()] || {
+                          label: estudiante.estado_nombre || "Inscripto",
+                          short: estudiante.estado_nombre || "Inscripto",
+                          badge: "border-slate-200 bg-slate-50 text-slate-700",
+                          color: "#64748b",
+                        };
+
                         return (
-                          <tr key={`${estudiante.estudiante_id}-${estudiante.plan_id ?? "sin-plan"}`} className="hover:bg-slate-50/70">
+                          <tr
+                            key={`${estudiante.estudiante_id}-${estudiante.plan_id ?? "sin-plan"}`}
+                            className="hover:bg-slate-50/70"
+                          >
                             <td className="px-3 py-2.5">
                               <p className="font-bold text-slate-800">{estudiante.nombre_completo}</p>
                               <p className="text-[10px] text-slate-400">
@@ -915,8 +1153,17 @@ export function DashboardCajeraPage() {
                               </p>
                             </td>
                             <td className="px-3 py-2.5 text-slate-600">{estudiante.carrera_nombre}</td>
+                            <td className="px-3 py-2.5 text-center">
+                              <span
+                                className={`inline-flex rounded-full border px-2 py-0.5 text-[9px] font-bold ${estadoAcad.badge}`}
+                              >
+                                {estadoAcad.short}
+                              </span>
+                            </td>
                             <td className="px-3 py-2.5">
-                              <span className={`inline-flex rounded-full border px-2 py-0.5 text-[9px] font-bold ${condicion.badge}`}>
+                              <span
+                                className={`inline-flex rounded-full border px-2 py-0.5 text-[9px] font-bold ${condicion.badge}`}
+                              >
                                 {condicion.short}
                               </span>
                             </td>
@@ -930,10 +1177,14 @@ export function DashboardCajeraPage() {
                               {estudiante.plan_id ? `Bs ${fmtMoney(estudiante.total_pagado)}` : "—"}
                             </td>
                             <td className="px-3 py-2.5 text-right font-mono font-black text-orange-700">
-                              {estudiante.plan_id ? `Bs ${fmtMoney(estudiante.saldo)}` : "—"}
+                              {(estudiante.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO" && estudiante.plan_id
+                                ? `Bs ${fmtMoney(estudiante.saldo)}`
+                                : "—"}
                             </td>
                             <td className="px-3 py-2.5 text-center">
-                              <span className={`inline-flex rounded-full border px-2 py-0.5 text-[9px] font-bold ${estado.className}`}>
+                              <span
+                                className={`inline-flex rounded-full border px-2 py-0.5 text-[9px] font-bold ${estado.className}`}
+                              >
                                 {estado.label}
                               </span>
                             </td>
@@ -965,8 +1216,7 @@ export function DashboardCajeraPage() {
               <div className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-[10px] leading-relaxed text-slate-500">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                 <p>
-                  Un estudiante se considera <b>con deuda</b> cuando tiene un plan registrado y su saldo pendiente es mayor a cero.
-                  Los estudiantes sin plan aparecen como <b>Sin plan</b>.
+                  <b>Nota de Arqueo y Finanzas:</b> Los estudiantes en estado <b>Abandono</b> o <b>Congelado</b> mantienen sus cobros históricos registrados en la recaudación real, pero sus cuotas futuras no se contabilizan como mora activa por haberse pausado o rescindido el servicio académico.
                 </p>
               </div>
             </div>

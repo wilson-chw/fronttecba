@@ -21,7 +21,7 @@ const navItems = [
   { label: "Dashboard",           path: "/cajera/dashboard",       icon: LayoutDashboard },
   { label: "Generar plan de pago", path: "/cajera/inscripciones",  icon: FilePlus2       },
   { label: "Cobros y anticipos",  path: "/cajera/cobros",          icon: Receipt         },
-  { label: "Turnos y Arqueo",     path: "/cajera/turnos",          icon: Calculator      },
+  { label: "Control Cajas y Turnos", path: "/cajera/turnos",       icon: Calculator      },
   { label: "Búsqueda de plan",    path: "/cajera/pagos-plan",      icon: Search          },
   { label: "Reporte Morosidad",   path: "/cajera/morosidad",       icon: AlertTriangle   },
   { label: "Modalidad de cobro",  path: "/cajera/modalidad-cobro", icon: CreditCard      },

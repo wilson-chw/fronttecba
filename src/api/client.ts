@@ -2357,13 +2357,28 @@ export async function fetchEstudiantesPorCobrar(params?: { search?: string }): P
   return Array.isArray(data) ? data : [];
 }
 
+export interface DashboardPeriodoDisponible {
+  id: number;
+  nombre: string;
+  codigo: string;
+  activo: boolean;
+  actual: boolean;
+  tipo_periodo: string;
+}
+
 export interface DashboardCajeraCarrera {
   carrera_id: number;
   carrera_nombre: string;
-  estudiantes_con_plan: number;
+  total_estudiantes?: number;
+  inscritos?: number;
+  becados?: number;
+  abandonos?: number;
+  congelados?: number;
+  estudiantes_con_plan?: number;
   planes: number;
   total_plan: number;
   total_pagado: number;
+  total_beca?: number;
   saldo: number;
 }
 
@@ -2371,6 +2386,8 @@ export interface DashboardCajeraComposicion {
   regulares: number;
   becados_social: number;
   becados_institucional: number;
+  abandonos?: number;
+  congelados?: number;
   total: number;
 }
 
@@ -2379,6 +2396,8 @@ export interface DashboardCajeraEstudiante {
   nombre_completo: string;
   cedula_identidad: string;
   codigo_estudiante: string;
+  estado_estudiante?: string;
+  estado_nombre?: string;
   carrera_id: number | null;
   carrera_nombre: string;
   condicion: string;
@@ -2420,14 +2439,20 @@ export interface DashboardUltimoCobro {
 }
 
 export interface DashboardCajeraResumen {
+  periodos_disponibles?: DashboardPeriodoDisponible[];
+  periodos_seleccionados?: number[];
+  total_estudiantes?: number;
   preinscritos: number;
   inscritos: number;
   inscritos_con_plan: number;
+  abandonos?: number;
+  congelados?: number;
   becados: number;
   planes: number;
   total_plan: number;
   total_pagado: number;
   saldo: number;
+  total_beca?: number;
   composicion: DashboardCajeraComposicion;
   cajeros_resumen?: DashboardCajeroResumen[];
   ultimos_cobros?: DashboardUltimoCobro[];
@@ -2435,8 +2460,14 @@ export interface DashboardCajeraResumen {
   carreras: DashboardCajeraCarrera[];
 }
 
-export async function fetchDashboardCajera(): Promise<DashboardCajeraResumen> {
-  const { data } = await api.get<DashboardCajeraResumen>("/cajera/dashboard");
+export async function fetchDashboardCajera(periodos?: number[] | string): Promise<DashboardCajeraResumen> {
+  const params: Record<string, string> = {};
+  if (Array.isArray(periodos) && periodos.length > 0) {
+    params.periodos = periodos.join(",");
+  } else if (typeof periodos === "string" && periodos.trim()) {
+    params.periodos = periodos.trim();
+  }
+  const { data } = await api.get<DashboardCajeraResumen>("/cajera/dashboard", { params });
   return data;
 }
 
@@ -3476,6 +3507,106 @@ export async function descargarActaArqueoPdf(turnoId: number): Promise<Blob> {
   return data;
 }
 
+// ── Control de Cajas en Vivo y Auditoría de Cobros ──────────────────────────
+export interface CajaEstadoItem {
+  caja_numero: number;
+  caja_codigo: string;
+  usuario_id: number;
+  nombre_usuario: string;
+  nombre_completo: string;
+  rol: string;
+  en_funcion: boolean;
+  estado: "EN_FUNCION" | "SIN_INICIAR";
+  turno_id: number | null;
+  fecha_apertura: string | null;
+  hora_apertura: string | null;
+  monto_inicial: number;
+  total_efectivo: number;
+  total_qr: number;
+  total_transferencia: number;
+  total_recaudado: number;
+  saldo_esperado_efectivo: number;
+  cantidad_transacciones: number;
+  observacion_apertura?: string | null;
+  ultimo_cierre?: string | null;
+  ultimo_recaudado?: number | null;
+}
+
+export interface ResumenControlCajas {
+  total_cajas: number;
+  cajas_activas: number;
+  cajas_sin_iniciar: number;
+  operaciones_hoy: number;
+  total_recaudado_hoy: number;
+  total_efectivo_hoy: number;
+  total_qr_hoy: number;
+  total_transferencia_hoy: number;
+}
+
+export interface ControlCajasResponse {
+  cajas: CajaEstadoItem[];
+  resumen_global: ResumenControlCajas;
+}
+
+export async function fetchEstadoControlCajas(): Promise<ControlCajasResponse> {
+  const { data } = await api.get<ControlCajasResponse>("/cajera/control-cajas/estado");
+  return data;
+}
+
+export interface AuditoriaCobrosParams {
+  cajero_id?: number | null;
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  filtro_temporal?: "hoy" | "semana" | "mes" | "personalizado" | "todos";
+  concepto?: string;
+  metodo_pago?: string;
+  search?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export interface PagoAuditoriaItem {
+  id: number;
+  numero_recibo: string;
+  grupo_comprobante?: string | null;
+  concepto: string;
+  descripcion?: string | null;
+  monto: number;
+  metodo_pago: string;
+  fecha_pago: string;
+  hora?: string | null;
+  creado_en?: string | null;
+  turno_caja_id?: number | null;
+  observacion?: string | null;
+  estado: string;
+  estudiante_id: number;
+  estudiante_nombre: string;
+  estudiante_ci?: string | null;
+  carrera_nombre?: string | null;
+  cajero_id: number;
+  cajero_nombre: string;
+  cajero_usuario: string;
+}
+
+export interface AuditoriaCobrosResponse {
+  items: PagoAuditoriaItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  totales: {
+    suma_recaudado: number;
+    suma_efectivo: number;
+    suma_qr: number;
+    suma_transferencia: number;
+    cantidad_operaciones: number;
+  };
+}
+
+export async function fetchAuditoriaCobros(params?: AuditoriaCobrosParams): Promise<AuditoriaCobrosResponse> {
+  const { data } = await api.get<AuditoriaCobrosResponse>("/cajera/auditoria-cobros", { params });
+  return data;
+}
+
 export async function fetchReporteAsistencias(params: {
   page?: number;
   page_size?: number;
@@ -3799,6 +3930,20 @@ export async function fetchReporteCierreGestion(periodoId: number): Promise<Repo
 
 export async function ejecutarCierreGestion(periodoId: number, observacion?: string): Promise<ReporteCierreGestionData> {
   const { data } = await api.post<ReporteCierreGestionData>(`/cajera/cierres-gestion/${periodoId}/cerrar`, { observacion });
+  return data;
+}
+
+export async function exportarInformeEjecutivoCierrePdf(periodoId: number): Promise<Blob> {
+  const { data } = await api.get<Blob>(`/cajera/cierres-gestion/${periodoId}/informe-ejecutivo-pdf`, {
+    responseType: "blob",
+  });
+  return data;
+}
+
+export async function exportarPadronDeudoresPdf(periodoId: number): Promise<Blob> {
+  const { data } = await api.get<Blob>(`/cajera/cierres-gestion/${periodoId}/padron-deudores-pdf`, {
+    responseType: "blob",
+  });
   return data;
 }
 

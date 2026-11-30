@@ -35,6 +35,8 @@ import {
   fetchPeriodosParaCierre,
   fetchReporteCierreGestion,
   ejecutarCierreGestion,
+  exportarInformeEjecutivoCierrePdf,
+  exportarPadronDeudoresPdf,
   PeriodoCierreInfo,
   ReporteCierreGestionData,
 } from "../../api/client";
@@ -54,6 +56,9 @@ export function ReportesCajeraPage() {
   const [observacionCierre, setObservacionCierre] = useState("");
   const [ejecutandoCierre, setEjecutandoCierre] = useState(false);
 
+  // PDF exports
+  const [exportandoInforme, setExportandoInforme] = useState(false);
+  const [exportandoPadron, setExportandoPadron] = useState(false);
   // Filtros de tabla deudores
   const [tabActiva, setTabActiva] = useState<"deudores" | "carreras" | "turnos">("deudores");
   const [busquedaDeudor, setBusquedaDeudor] = useState("");
@@ -209,6 +214,48 @@ export function ReportesCajeraPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  };
+
+  const handleExportarInforme = async () => {
+    if (!periodoSeleccionadoId) return;
+    try {
+      setExportandoInforme(true);
+      const blob = await exportarInformeEjecutivoCierrePdf(periodoSeleccionadoId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `informe_cierre_${periodoSeleccionadoId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      console.error("Error al exportar informe ejecutivo:", err);
+      setError("No se pudo generar el Informe Ejecutivo PDF.");
+    } finally {
+      setExportandoInforme(false);
+    }
+  };
+
+  const handleExportarPadron = async () => {
+    if (!periodoSeleccionadoId) return;
+    try {
+      setExportandoPadron(true);
+      const blob = await exportarPadronDeudoresPdf(periodoSeleccionadoId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `padron_deudores_${periodoSeleccionadoId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      console.error("Error al exportar padrón de deudores:", err);
+      setError("No se pudo generar el Padrón de Deudores PDF.");
+    } finally {
+      setExportandoPadron(false);
+    }
   };
 
   return (
@@ -375,13 +422,25 @@ export function ReportesCajeraPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* PDF Nº 1 — Informe Ejecutivo */}
               <button
-                onClick={exportarDeudoresCSV}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 active:scale-95"
+                onClick={handleExportarInforme}
+                disabled={exportandoInforme}
+                className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 shadow-sm transition hover:bg-blue-100 active:scale-95 disabled:opacity-60"
               >
-                <Download className="h-4 w-4 text-slate-500" />
-                Exportar Deudores (CSV)
+                <FileBarChart className="h-4 w-4" />
+                {exportandoInforme ? "Generando…" : "Informe Ejecutivo (PDF)"}
+              </button>
+
+              {/* PDF Nº 2 — Padrón de Deudores */}
+              <button
+                onClick={handleExportarPadron}
+                disabled={exportandoPadron}
+                className="inline-flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-bold text-orange-700 shadow-sm transition hover:bg-orange-100 active:scale-95 disabled:opacity-60"
+              >
+                <Download className="h-4 w-4" />
+                {exportandoPadron ? "Generando…" : "Padrón Deudores (PDF)"}
               </button>
 
               {!reporte.es_historico_fijo && (
