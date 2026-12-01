@@ -3,7 +3,6 @@ import {
   FileBarChart,
   Lock,
   AlertCircle,
-  CheckCircle2,
   TrendingUp,
   DollarSign,
   Users,
@@ -115,10 +114,6 @@ export function ReportesCajeraPage() {
     return periodos.filter((p) => p.requiere_cierre_caja);
   }, [periodos]);
 
-  const periodoActual = useMemo(() => {
-    return periodos.find((p) => p.periodo_id === periodoSeleccionadoId);
-  }, [periodos, periodoSeleccionadoId]);
-
   // Manejar ejecución del cierre irreversible
   const handleConfirmarCierre = async () => {
     if (!periodoSeleccionadoId) return;
@@ -175,46 +170,6 @@ export function ReportesCajeraPage() {
       { name: "Congelados", value: rg.total_estudiantes_congelados },
     ].filter((item) => item.value > 0);
   }, [reporte]);
-
-  // Exportar deudores a CSV
-  const exportarDeudoresCSV = () => {
-    if (!reporte || reporte.deudores_snapshot.length === 0) return;
-    const headers = [
-      "Estudiante",
-      "CI",
-      "Código",
-      "Carrera",
-      "Turno",
-      "Grupo",
-      "Total Plan (Bs)",
-      "Total Pagado (Bs)",
-      "Saldo Deuda (Bs)",
-      "Cuotas Adeudadas",
-      "Estado Académico",
-    ];
-    const rows = reporte.deudores_snapshot.map((d) => [
-      `"${d.nombre_completo}"`,
-      `"${d.cedula_identidad}"`,
-      `"${d.codigo_estudiante}"`,
-      `"${d.carrera_nombre}"`,
-      `"${d.turno_nombre}"`,
-      `"${d.grupo_codigo}"`,
-      d.total_plan.toFixed(2),
-      d.total_pagado.toFixed(2),
-      d.saldo.toFixed(2),
-      d.cuotas_adeudadas,
-      `"${d.estado_academico}"`,
-    ]);
-
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Deudores_${reporte.periodo.codigo || "Gestion"}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
 
   const handleExportarInforme = async () => {
     if (!periodoSeleccionadoId) return;

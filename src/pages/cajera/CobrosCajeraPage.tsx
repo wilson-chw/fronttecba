@@ -46,7 +46,6 @@ export function CobrosCajeraPage() {
   // Eliminar pagos/anticipos
   const [estudianteAEliminar, setEstudianteAEliminar] = useState<EstudiantePorCobrar | null>(null);
   const [eliminando, setEliminando] = useState(false);
-  const [mensajeElim, setMensajeElim] = useState("");
 
   const { sinJornada, cargarEstadoTurno } = useTurnoCajaCajero();
   const { toast, showToast } = useToast();
@@ -139,16 +138,14 @@ export function CobrosCajeraPage() {
       return;
     }
     setEliminando(true);
-    setMensajeElim("");
     try {
       const res = await eliminarPagosAnticiposEstudiante(estudianteAEliminar.estudiante_id);
-      setMensajeElim(res.mensaje);
       setEstudianteAEliminar(null);
       await load();
       showToast(res.mensaje);
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-      setMensajeElim(typeof detail === "string" ? detail : "Error al eliminar los pagos/anticipos.");
+      showToast(typeof detail === "string" ? detail : "Error al eliminar los pagos/anticipos.");
     } finally {
       setEliminando(false);
     }
@@ -263,7 +260,6 @@ export function CobrosCajeraPage() {
                           return;
                         }
                         setEstudianteAEliminar(item);
-                        setMensajeElim("");
                       }}
                       disabled={sinJornada}
                       title={sinJornada ? "Inicia tu jornada de caja para eliminar pagos" : "Eliminar pagos/anticipos"}

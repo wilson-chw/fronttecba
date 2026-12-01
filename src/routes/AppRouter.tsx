@@ -32,21 +32,17 @@ import { DashboardPage } from "../pages/Dashboard";
 import { DocentesPage } from "../pages/Docentes";
 import { EstudiantesPage } from "../pages/Estudiantes";
 import { AcademicoPage } from "../pages/Academico";
-import { MallasPage } from "../pages/Mallas";
 import { MallaDetallePage } from "../pages/MallaDetalle";
 import { LoginPage } from "../pages/Login";
 import { MatriculacionesPage } from "../pages/Matriculaciones";
 import { OfertasPage } from "../pages/Ofertas";
-import { PeriodosPage } from "../pages/Periodos";
 import { GruposPage } from "../pages/Grupos";
 import { NivelesAcademicosPage } from "../pages/NivelesAcademicos";
 import { FacultadesPage } from "../pages/Facultades";
 import { ReportesPage } from "../pages/Reportes";
-import { UsuariosPage } from "../pages/Usuarios";
 import { DashboardDocentePage } from "../pages/docente/DashboardDocente";
 import { MisMateriasDocentePage } from "../pages/docente/MisMateriasDocente";
 import { HorarioDocentePage } from "../pages/docente/HorarioDocente";
-import { AsistenciasSecretariaPage } from "../pages/secretaria/AsistenciasSecretaria";
 import { DashboardSecretariaPage } from "../pages/secretaria/DashboardSecretaria";
 import { DashboardMKTPage } from "../pages/mkt/DashboardMKT";
 import { InscripcionMKTPage } from "../pages/mkt/InscripcionMKT";
@@ -69,7 +65,7 @@ import { ReporteMorosidadPage } from "../pages/cajera/ReporteMorosidadPage";
 import { TurnosCajaPage } from "../pages/cajera/TurnosCajaPage";
 import PanelControlCajeraPage from "../pages/cajera/PanelControlCajeraPage";
 import ReportesCobroCajeraPage from "../pages/cajera/ReportesCobroCajeraPage";
-import { ReporteAbandonoPage } from "../pages/ReporteAbandono";
+import { LicenciasPage } from "../pages/Licencias";
 import { EstadoEstudiantePage } from "../pages/EstadoEstudiante";
 
 function ProtectedRoute() {
@@ -157,7 +153,7 @@ export function AppRouter() {
             <Route path="/secretaria/panel-alumnos"   element={<PanelAlumnosPage />} />
             <Route path="/secretaria/asistencias"     element={<AsistenciasPage />} />
             <Route path="/secretaria/calificaciones"  element={<CalificacionesPage />} />
-            <Route path="/secretaria/reporte-abandono" element={<ReporteAbandonoPage />} />
+            <Route path="/secretaria/licencias" element={<LicenciasPage />} />
             <Route path="/secretaria/estado-estudiante" element={<EstadoEstudiantePage />} />
           </Route>
         </Route>
@@ -223,7 +219,7 @@ export function AppRouter() {
             <Route path="/admin/configuracion"     element={<ConfiguracionCatalogosPage />} />
             <Route path="/admin/panel-alumnos"     element={<PanelAlumnosPage />} />
             <Route path="/admin/asistencias"       element={<AsistenciasPage />} />
-            <Route path="/admin/reporte-abandono"  element={<ReporteAbandonoPage />} />
+            <Route path="/admin/licencias" element={<LicenciasPage />} />
             <Route path="/admin/estado-estudiante" element={<EstadoEstudiantePage />} />
           </Route>
 

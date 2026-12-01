@@ -1,27 +1,15 @@
 import { useEffect, useState } from "react";
 import {
   Activity,
-  AlertCircle,
   AlertTriangle,
-  Building2,
-  Calendar,
-  CheckCircle2,
   Clock,
-  CreditCard,
-  DollarSign,
   Download,
   Eye,
-  FileSpreadsheet,
-  FileText,
   Filter,
   Lock,
-  PlusCircle,
-  QrCode,
   Receipt,
   RefreshCw,
   Search,
-  ShieldCheck,
-  User,
   Users,
   Wallet,
   X,
@@ -70,7 +58,7 @@ export function TurnosCajaPage() {
   const [loadingTurnos, setLoadingTurnos] = useState(true);
   const [itemsTurnos, setItemsTurnos] = useState<TurnoCajaListItem[]>([]);
   const [totalTurnos, setTotalTurnos] = useState(0);
-  const [totalesTurnos, setTotalesTurnos] = useState({
+  const [, setTotalesTurnos] = useState({
     suma_recaudado: 0,
     suma_efectivo: 0,
     suma_qr: 0,
@@ -85,7 +73,7 @@ export function TurnosCajaPage() {
   const [fechaInicioTurno, setFechaInicioTurno] = useState("");
   const [fechaFinTurno, setFechaFinTurno] = useState("");
   const [filtroEstadoTurno, setFiltroEstadoTurno] = useState("");
-  const [pageTurnos, setPageTurnos] = useState(1);
+  const [pageTurnos] = useState(1);
   const pageSizeTurnos = 25;
 
   // ---------------------------------------------------------------------------
@@ -118,7 +106,7 @@ export function TurnosCajaPage() {
   // ---------------------------------------------------------------------------
   // Modal Detalle Turno
   const [turnoDetalle, setTurnoDetalle] = useState<(TurnoCajaListItem & { recibos: ReciboTurnoItem[] }) | null>(null);
-  const [loadingDetalle, setLoadingDetalle] = useState(false);
+  const [, setLoadingDetalle] = useState(false);
 
   // Modal Cierre Forzoso por Admin
   const [turnoACerrar, setTurnoACerrar] = useState<TurnoCajaListItem | null>(null);

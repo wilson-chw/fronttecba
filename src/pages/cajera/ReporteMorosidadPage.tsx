@@ -1,20 +1,17 @@
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
-  Clock,
   Download,
   FileText,
   Filter,
   GraduationCap,
-  Layers,
   Phone,
   RefreshCw,
   Search,
   TrendingDown,
-  TrendingUp,
   Users,
   ArrowRight,
   ChevronDown,
@@ -23,7 +20,6 @@ import {
   BarChart3,
   Percent,
   Lock,
-  Sparkles,
 } from "lucide-react";
 import {
   fetchReporteMorosidad,
@@ -32,7 +28,6 @@ import {
   fetchGrupos,
   fetchPeriodosLista,
   type ReporteMorosidadResponse,
-  type EstudianteMoraItem,
 } from "../../api/client";
 import type { Carrera, CatalogoItem, PeriodoAcademico } from "../../types/api";
 import { PageHeader } from "../../components/PageHeader";
@@ -305,8 +300,6 @@ export function ReporteMorosidadPage() {
     const horaStr = `${fecha.getHours().toString().padStart(2, "0")}:${fecha.getMinutes().toString().padStart(2, "0")}`;
 
     const morosos = estudiantesFiltrados.filter((e) => e.estado_pago === "MOROSO");
-    const alDia = estudiantesFiltrados.filter((e) => e.estado_pago === "AL_DIA");
-    const pendientes = estudiantesFiltrados.filter((e) => e.estado_pago === "PENDIENTE");
 
     const totalMora = morosos.reduce((s, e) => s + e.monto_mora, 0);
     const totalPlan = estudiantesFiltrados.reduce((s, e) => s + e.total_plan, 0);

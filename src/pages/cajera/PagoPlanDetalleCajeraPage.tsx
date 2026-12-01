@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  AlertCircle,
   AlertOctagon,
   ArrowLeft,
   CheckCircle2,
@@ -18,7 +17,6 @@ import {
   Wallet,
   X,
   ShoppingCart,
-  Pencil,
   PlusCircle,
   Tag,
   HelpCircle,
@@ -720,6 +718,47 @@ export function PagoPlanDetalleCajeraPage() {
       {/* Banner de Jornada / Turno de Caja (obligatorio para rol CAJAS antes de cobrar o registrar) */}
       {esCajasOperativo && (
         <TurnoCajaBanner onShiftChanged={() => void cargarEstadoTurno()} />
+      )}
+
+      {/* Pestañas de planes del estudiante (Gestión anterior vs Gestión actual) */}
+      {plan.planes_estudiante && plan.planes_estudiante.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm">
+          <span className="px-2 text-[10px] font-black uppercase tracking-wider text-slate-400">
+            Planes del estudiante:
+          </span>
+          {plan.planes_estudiante.map((p) => {
+            const activo = p.id === plan.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => !activo && navigate(`/cajera/pagos-plan/${p.id}`)}
+                className={[
+                  "inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-bold transition-all",
+                  activo
+                    ? "bg-violet-600 text-white shadow-sm"
+                    : "bg-slate-100 text-slate-700 hover:bg-violet-50 hover:text-violet-700",
+                ].join(" ")}
+              >
+                <span>{p.periodo_actual ? "Gestión Actual" : "Gestión Anterior"} · {p.periodo_nombre}</span>
+                <span
+                  className={[
+                    "rounded-md px-1.5 py-0.5 text-[10px] font-black",
+                    p.saldo > 0.005
+                      ? activo
+                        ? "bg-amber-400 text-slate-900"
+                        : "bg-amber-100 text-amber-800"
+                      : activo
+                      ? "bg-emerald-400 text-slate-900"
+                      : "bg-emerald-100 text-emerald-700",
+                  ].join(" ")}
+                >
+                  {p.saldo > 0.005 ? `Debe Bs ${fmt(p.saldo)}` : "Al día"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       )}
 
       {/* Modal confirmar eliminar plan */}

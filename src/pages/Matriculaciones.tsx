@@ -362,12 +362,6 @@ export function MatriculacionesPage() {
       setFormError("Seleccioná un estudiante para continuar.");
       return;
     }
-    if (deudaInfo && deudaInfo.tiene_deuda) {
-      setFormError(
-        `El estudiante registra una deuda pendiente de Bs. ${deudaInfo.total_deuda.toFixed(2)}. Debe acudir a Administración de Cajas a regularizar sus pagos para poder inscribirse.`
-      );
-      return;
-    }
     setStep(2);
   };
 
@@ -1089,24 +1083,25 @@ export function MatriculacionesPage() {
                           <span>Consultando balance y estado de deudas en Caja...</span>
                         </div>
                       ) : deudaInfo && deudaInfo.tiene_deuda ? (
-                        <div className="mt-3 rounded-xl border border-red-300 bg-red-50 p-4 text-xs text-red-900 shadow-sm space-y-2.5">
-                          <div className="flex items-center gap-2 font-bold text-red-700">
+                        <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 shadow-sm space-y-2.5">
+                          <div className="flex items-center gap-2 font-bold text-amber-800">
                             <AlertTriangle size={16} />
-                            <span>Bloqueo Financiero: Registro de Deuda Pendiente</span>
+                            <span>Aviso Financiero: Deuda Pendiente de Gestión Anterior</span>
                           </div>
                           <p className="leading-relaxed">
-                            El estudiante registra una deuda pendiente total de{" "}
-                            <strong className="text-red-700 font-extrabold text-sm">
+                            El estudiante registra un saldo pendiente total de{" "}
+                            <strong className="text-amber-900 font-extrabold text-sm">
                               Bs. {deudaInfo.total_deuda.toFixed(2)}
                             </strong>
                             {deudaInfo.tiene_deuda_anterior ? " (de gestiones anteriores)" : ""}.{" "}
-                            Por disposición institucional, debe apersonarse a <strong>Administración de Cajas</strong> a regularizar sus pagos antes de poder matricularse en este nuevo ciclo.
+                            Puede <strong>matricularse normalmente</strong> en esta gestión; el saldo pendiente quedará disponible en{" "}
+                            <strong>Administración de Cajas</strong> para su regularización.
                           </p>
-                          <div className="space-y-1.5 border-t border-red-200 pt-2 text-[11px]">
+                          <div className="space-y-1.5 border-t border-amber-200 pt-2 text-[11px]">
                             {deudaInfo.detalles.map((d) => (
-                              <div key={d.plan_id} className="flex justify-between items-center rounded-lg bg-red-100/60 px-2.5 py-1 text-slate-800">
+                              <div key={d.plan_id} className="flex justify-between items-center rounded-lg bg-amber-100/70 px-2.5 py-1 text-slate-800">
                                 <span className="font-medium">• {d.periodo_nombre} ({d.carrera_nombre})</span>
-                                <span className="font-bold text-red-700 font-mono">
+                                <span className="font-bold text-amber-900 font-mono">
                                   Bs. {d.saldo.toFixed(2)} ({d.cuotas_adeudadas} cuota{d.cuotas_adeudadas !== 1 ? "s" : ""})
                                 </span>
                               </div>
@@ -1529,7 +1524,7 @@ export function MatriculacionesPage() {
                       type="button"
                       className="app-btn app-btn-primary"
                       onClick={avanzarAPaso2}
-                      disabled={verificandoDeuda || Boolean(deudaInfo?.tiene_deuda)}
+                      disabled={verificandoDeuda}
                     >
                       Siguiente <ChevronRight size={14} />
                     </button>

@@ -2603,9 +2603,15 @@ export async function fetchReporteMorosidad(params?: {
   return data;
 }
 
-export async function fetchPagosEstudiante(estudianteId: number): Promise<PagoEstudiante[]> {
+export async function fetchPagosEstudiante(
+  estudianteId: number,
+  soloDisponibles = false,
+): Promise<PagoEstudiante[]> {
   const { data } = await api.get<PagoEstudiante[]>("/cajera/pagos", {
-    params: { estudiante_id: estudianteId },
+    params: {
+      estudiante_id: estudianteId,
+      ...(soloDisponibles ? { solo_disponibles: true } : {}),
+    },
   });
   return Array.isArray(data) ? data : [];
 }
@@ -2745,6 +2751,17 @@ export interface PlanPagoGuardado {
   estado_estudiante_nombre?: string | null;
   carrera_nombre?: string | null;
   periodo_nombre?: string | null;
+  planes_estudiante?: Array<{
+    id: number;
+    periodo_academico_id?: number | null;
+    periodo_nombre: string;
+    periodo_actual: boolean;
+    carrera_nombre: string;
+    total_plan: number;
+    total_pagado: number;
+    saldo: number;
+    estado: string;
+  }>;
   items: PlanPagoItem[];
 }
 

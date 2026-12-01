@@ -56,7 +56,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Panel de alumnos", path: "/admin/panel-alumnos",  icon: ClipboardList, roles: [ROLE_ADMIN, ROLE_ASISTENTE_ACADEMICO] },
       { label: "Asistencias",      path: "/admin/asistencias",    icon: GraduationCap, roles: [ROLE_ADMIN, ROLE_ASISTENTE_ACADEMICO] },
       { label: "Calificaciones",   path: "/admin/calificaciones", icon: Award,         roles: [ROLE_ADMIN] },
-      { label: "Reporte Abandono", path: "/admin/reporte-abandono", icon: UserMinus,   roles: [ROLE_ADMIN, ROLE_ASISTENTE_ACADEMICO] },
+      { label: "Licencias", path: "/admin/licencias", icon: UserMinus, roles: [ROLE_ADMIN, ROLE_ASISTENTE_ACADEMICO] },
       { label: "Estado de Estudiante", path: "/admin/estado-estudiante", icon: UserCheck, roles: [ROLE_ADMIN, ROLE_ASISTENTE_ACADEMICO] },
     ],
   },

@@ -3,23 +3,16 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Search,
-  User,
   GraduationCap,
   BookOpen,
-  CreditCard,
   CheckCircle2,
   X,
   Layers,
-  Banknote,
   Info,
   Calculator,
-  Percent,
   Calendar,
   Sparkles,
   AlertCircle,
-  HelpCircle,
-  Check,
-  ChevronDown,
   FileSpreadsheet,
   Download,
   FileText,
@@ -69,16 +62,6 @@ function fmtFechaISO(value: string | null | undefined): string {
   return anio && mes && dia ? `${dia}/${mes}/${anio}` : value;
 }
 
-function parseMateriasFromObservacion(obs: string | null | undefined, regimen: string | null | undefined): number {
-  if (obs) {
-    const match = obs.match(/(\d+)\s*materias/i);
-    if (match) return parseInt(match[1], 10);
-  }
-  if (regimen === "ANUAL") return 8;
-  if (regimen === "SEMESTRAL") return 6;
-  return 6;
-}
-
 export function PlanPagoCajeraPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -93,7 +76,7 @@ export function PlanPagoCajeraPage() {
 
   // Catálogo de Modalidades de Pago desde la BD
   const [modalidadesCatalogo, setModalidadesCatalogo] = useState<ModalidadPago[]>([]);
-  const [loadingModalidades, setLoadingModalidades] = useState(true);
+  const [, setLoadingModalidades] = useState(true);
   const [selectedModalidadId, setSelectedModalidadId] = useState<number | null>(null);
   const [periodos, setPeriodos] = useState<PeriodoAcademico[]>([]);
 
@@ -163,7 +146,7 @@ export function PlanPagoCajeraPage() {
       return;
     }
     let active = true;
-    void fetchPagosEstudiante(selectedStudent.estudiante_id)
+    void fetchPagosEstudiante(selectedStudent.estudiante_id, true)
       .then((data) => {
         if (active) setPagos(data);
       })
@@ -1214,7 +1197,7 @@ export function PlanPagoCajeraPage() {
       const res = await eliminarPagosAnticiposEstudiante(selectedStudent.estudiante_id);
       setMensajeEliminacion(res.mensaje);
       // Refrescar pagos
-      const nuevos = await fetchPagosEstudiante(selectedStudent.estudiante_id);
+      const nuevos = await fetchPagosEstudiante(selectedStudent.estudiante_id, true);
       setPagos(nuevos);
     } catch {
       setMensajeEliminacion("Error al eliminar los pagos/anticipos.");
@@ -1421,6 +1404,18 @@ export function PlanPagoCajeraPage() {
                 <div>
                   <span className="font-bold text-slate-500">Materias: </span>
                   {currentCarrera?.total_materias ?? 0} de {calculos.totalPensumRegular} del semestre
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500">Semestre / Nivel: </span>
+                  <span className="font-semibold text-emerald-700">
+                    {currentCarrera?.materias?.[0]?.nivel_nombre || "—"}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500">Turno: </span>
+                  <span className="font-semibold text-slate-700">
+                    {currentCarrera?.materias?.[0]?.turno_nombre || "—"}
+                  </span>
                 </div>
               </div>
 

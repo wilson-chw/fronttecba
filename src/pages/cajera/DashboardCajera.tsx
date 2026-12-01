@@ -2,12 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  UserPlus,
   UserCheck,
   Wallet,
-  FileText,
   BarChart3,
-  TrendingUp,
   CircleDollarSign,
   Gift,
   X,
@@ -27,7 +24,6 @@ import {
 } from "lucide-react";
 import {
   fetchDashboardCajera,
-  type DashboardCajeraCarrera,
   type DashboardCajeraEstudiante,
   type DashboardCajeraResumen,
   type DashboardPeriodoDisponible,
@@ -40,8 +36,6 @@ import { useRealtimeRefresh } from "../../realtime/useRealtimeRefresh";
 function fmtMoney(value: number) {
   return value.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
-
-const DONUT_COLORS = ["#059669", "#0ea5e9", "#f59e0b", "#8b5cf6", "#ef4444", "#14b8a6", "#6366f1", "#ec4899"];
 
 type CondicionKey = "REGULAR" | "BECADO" | "BECADO_INSTITUCIONAL";
 type DetalleEstadoFiltro = "todos" | "inscritos" | "becados" | "abandonos" | "congelados" | "deuda" | "sin_deuda";
@@ -210,7 +204,6 @@ export function DashboardCajeraPage() {
   const totalAbandonos = data?.abandonos ?? composicion.abandonos ?? 0;
   const totalCongelados = data?.congelados ?? composicion.congelados ?? 0;
   const totalBecados = data?.becados ?? (composicion.becados_social + composicion.becados_institucional);
-  const totalConPlan = data?.inscritos_con_plan ?? 0;
 
   // Tasas
   const tasaRetencion = totalEstudiantes > 0 ? (totalInscritos / totalEstudiantes) * 100 : 100;
@@ -279,8 +272,6 @@ export function DashboardCajeraPage() {
         .map((segmento) => `${segmento.color} ${segmento.inicio}% ${segmento.fin}%`)
         .join(", ")})`
     : "conic-gradient(#e2e8f0 0% 100%)";
-
-  const maxEstudiantesCarrera = Math.max(...carreras.map((c) => c.total_estudiantes ?? c.estudiantes_con_plan ?? 0), 1);
 
   const segmentoDesdeClick = (
     event: ReactMouseEvent<HTMLDivElement>,
@@ -899,7 +890,9 @@ export function DashboardCajeraPage() {
                   <th className="px-3 py-3 text-center text-violet-700">Becados</th>
                   <th className="px-3 py-3 text-center text-red-600">Abandonos</th>
                   <th className="px-3 py-3 text-center text-amber-600">Congelados</th>
-                  <th className="px-3 py-3 text-right text-emerald-700">Recaudado (Bs)</th>
+                  <th className="px-3 py-3 text-right text-emerald-700">Ingreso Actual (Bs)</th>
+                  <th className="px-3 py-3 text-right text-teal-700">Ingreso Extra (Bs)</th>
+                  <th className="px-3 py-3 text-right text-emerald-800">Recaudado Total (Bs)</th>
                   <th className="px-3 py-3 text-right text-violet-700">Becas (Bs)</th>
                   <th className="px-3 py-3 text-right text-orange-700">Deuda Real (Bs)</th>
                   <th className="px-3 py-3 text-center">Acción</th>
@@ -951,6 +944,12 @@ export function DashboardCajeraPage() {
                       <td className="px-3 py-3 text-right font-mono font-bold text-emerald-700">
                         Bs {fmtMoney(c.total_pagado)}
                       </td>
+                      <td className="px-3 py-3 text-right font-mono font-bold text-teal-700">
+                        {(c as any).ingreso_extra > 0 ? `Bs ${fmtMoney((c as any).ingreso_extra)}` : "—"}
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono font-black text-emerald-800">
+                        Bs {fmtMoney((c.total_pagado || 0) + Number((c as any).ingreso_extra || 0))}
+                      </td>
                       <td className="px-3 py-3 text-right font-mono font-bold text-violet-700">
                         {c.total_beca && c.total_beca > 0 ? `Bs ${fmtMoney(c.total_beca)}` : "—"}
                       </td>
@@ -988,6 +987,12 @@ export function DashboardCajeraPage() {
                   <td className="px-3 py-3 text-center text-red-600 font-black">{totalAbandonos}</td>
                   <td className="px-3 py-3 text-center text-amber-600 font-black">{totalCongelados}</td>
                   <td className="px-3 py-3 text-right font-mono font-black text-emerald-700">
+                    Bs {fmtMoney((data?.total_pagado ?? 0) - Number((data as any)?.recaudado_gestiones_anteriores ?? 0))}
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono font-black text-teal-700">
+                    Bs {fmtMoney(Number((data as any)?.recaudado_gestiones_anteriores ?? 0))}
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono font-black text-emerald-800">
                     Bs {fmtMoney(data?.total_pagado ?? 0)}
                   </td>
                   <td className="px-3 py-3 text-right font-mono font-black text-violet-700">
@@ -1124,6 +1129,7 @@ export function DashboardCajeraPage() {
                         <th className="px-3 py-2.5">Condición</th>
                         <th className="px-3 py-2.5 text-right">Total Plan</th>
                         <th className="px-3 py-2.5 text-right">Beca</th>
+                        <th className="px-3 py-2.5 text-right text-teal-700">Extra</th>
                         <th className="px-3 py-2.5 text-right">Pagado</th>
                         <th className="px-3 py-2.5 text-right">Deuda Real</th>
                         <th className="px-3 py-2.5 text-center">Estado Pago</th>
@@ -1172,6 +1178,11 @@ export function DashboardCajeraPage() {
                             </td>
                             <td className="px-3 py-2.5 text-right font-mono font-bold text-violet-700">
                               {estudiante.total_beca > 0 ? `Bs ${fmtMoney(estudiante.total_beca)}` : "—"}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono font-bold text-teal-700">
+                              {Number((estudiante as any).ingreso_extra || 0) > 0
+                                ? `Bs ${fmtMoney(Number((estudiante as any).ingreso_extra || 0))}`
+                                : "—"}
                             </td>
                             <td className="px-3 py-2.5 text-right font-mono font-bold text-emerald-700">
                               {estudiante.plan_id ? `Bs ${fmtMoney(estudiante.total_pagado)}` : "—"}

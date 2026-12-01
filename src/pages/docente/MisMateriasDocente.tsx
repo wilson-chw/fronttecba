@@ -17,14 +17,11 @@ import {
   Users,
   ClipboardCheck,
   CheckCircle2,
-  XCircle,
-  AlertCircle,
   Check,
   X,
   FileCheck,
   UserX,
   Lock,
-  Eye,
 } from "lucide-react";
 import {
   fetchMisAsignaturas,

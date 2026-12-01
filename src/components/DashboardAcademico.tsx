@@ -4,7 +4,6 @@ import {
   UserX,
   UserCheck,
   GraduationCap,
-  Download,
   FileSpreadsheet,
   FileText,
   Search,
@@ -20,8 +19,6 @@ import {
   Clock,
   Calendar,
   Check,
-  CheckSquare,
-  Square,
   BarChart2,
 } from "lucide-react";
 import {
@@ -35,7 +32,6 @@ import {
   PieChart,
   Pie,
   Legend,
-  CartesianGrid,
 } from "recharts";
 import {
   fetchDashboardAcademicoFiltros,
@@ -56,7 +52,6 @@ const AZUL = "#1e3a5f";
 const NARANJA = "#dc661f";
 const ROJO_ALERTA = "#ef4444";
 const VERDE_ACTIVO = "#10b981";
-const AMARILLO = "#f59e0b";
 const BAR_COLORS = [
   "#dc661f",
   "#1e3a5f",

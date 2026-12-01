@@ -9,7 +9,6 @@ import {
   Lock,
   PlusCircle,
   QrCode,
-  Receipt,
   RefreshCw,
   Wallet,
   X,
@@ -26,7 +25,7 @@ import {
 } from "../../api/client";
 import { useRealtimeRefresh } from "../../realtime/useRealtimeRefresh";
 import { useAuth } from "../../hooks/AuthProvider";
-import { getUserRoleCode, ROLE_ADMIN, ROLE_ADMIN_CAJERA, ROLE_CAJAS } from "../../auth/roles";
+import { getUserRoleCode, ROLE_ADMIN, ROLE_ADMIN_CAJERA } from "../../auth/roles";
 
 interface Props {
   onShiftChanged?: () => void;
@@ -41,7 +40,6 @@ function fmtMoney(amount: number | null | undefined): string {
 export function TurnoCajaBanner({ onShiftChanged, className = "" }: Props) {
   const { user } = useAuth();
   const roleCode = getUserRoleCode(user);
-  const esCajasOperativo = roleCode === ROLE_CAJAS;
   const esAdmin = roleCode === ROLE_ADMIN || roleCode === ROLE_ADMIN_CAJERA;
 
   const [loading, setLoading] = useState(true);

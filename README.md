@@ -1,6 +1,6 @@
 # AUDITORÍA COMPLETA DEL SISTEMA ACADÉMICO Y FINANCIERO (SGETECBA)
 
-**Fecha de auditoría y última actualización:** 29 de Noviembre de 2026  
+**Fecha de auditoría y última actualización:** 01 de Diciembre de 2026  
 **Tipo de auditoría:** Inspección técnica estática integral (Frontend, Backend, Base de Datos, Autenticación, Seguridad y Flujos de Negocio)  
 **Entorno auditado:** Código fuente del repositorio `Sistema_SGE_TECBA` (FastAPI + SQLAlchemy 2 + PostgreSQL + React 18 + TypeScript + Vite + Tailwind CSS)
 
@@ -11,10 +11,11 @@
 El sistema **SGETECBA** presenta una base arquitectónica sólida y moderna para la administración académica, matriculación de estudiantes, configuración de mallas curriculares con resoluciones oficiales, asignación de horarios docentes, control presencial diario de asistencias y gestión de cobranzas de caja y planes de pago.
 
 Estado consolidado por módulos:
-- Los módulos de **Marketing**, **Contabilidad/Cajera (Operativa)** y **Asistente Académico / Asistencias** poseen un grado de desarrollo completo e integración real con PostgreSQL.
+- Los módulos de **Marketing**, **Contabilidad/Cajera** (supervisión administrativa + sub-rol operativo `CAJAS`) y **Asistente Académico / Asistencias** poseen un grado de desarrollo completo e integración real con PostgreSQL.
+- El **Portal Contabilidad / Cajera** cuenta con dos perfiles diferenciados (`ADMIN_CAJERA` para supervisión y `CAJAS` para ventanilla): **Control de Cajas en Vivo** (terminales *En Función* / *Sin Iniciar*), **Auditoría Integral de Cobros**, **Panel de Control Diario** y **Reportes de Cobro del Cajero en PDF**, **Finalización de Gestión** con emisión oficial de **Informe Ejecutivo de Cierre** y **Padrón de Deudores** en PDF, **validación obligatoria de jornada abierta** para operadores `CAJAS` antes de registrar pagos o cargos, y **protección financiera por estado académico** (bloqueo automático de cobros a bajas/abandonos y clasificación diferenciada de abandonos y congelados en morosidad).
 - El **Portal del Docente** cuenta con visor de horarios, explorador de estudiantes con tarjetas por carrera/nivel, descarga de planillas oficiales en PDF, consulta de historial de clases pasadas y el **módulo de toma de asistencia diaria en aula** con guardado seguro y bloqueo automático contra modificaciones no autorizadas.
-- El **Portal Asistente Académico y Secretaría** incorpora la **Supervisión de Aulas en Vivo**, verificación presencial de docentes, rectificación inmediata de marcas estudiantiles, apertura de aula directa por docente ausente, gestión oficial de licencias/permisos, el nuevo módulo de **Estado de Estudiante** (`EstadoEstudiante.tsx`) para tramitar formalmente congelamientos, abandonos, retiros y licencias con carta digital, el **Dashboard Académico Gerencial** (`DashboardAcademico.tsx`) con métricas en tiempo real de retención y deserción por gestión/carrera con exportación a Excel formal, y el nuevo **Reporte Institucional de Asistencias en PDF** consolidado.
-- El **Portal del Estudiante** cuenta con autenticación directa con credenciales CI/código, dashboard completo con métricas en tiempo real, módulo de perfil con edición de datos y carga de fotografía, visor oficial de **Kardex Académico con descarga PDF** y el **Horario Semanal Interactivo**.
+- El **Portal Asistente Académico y Secretaría** incorpora la **Supervisión de Aulas en Vivo**, verificación presencial de docentes, rectificación inmediata de marcas estudiantiles, apertura de aula directa por docente ausente, gestión oficial de licencias/permisos, el módulo de **Estado de Estudiante** (`EstadoEstudiante.tsx`) para tramitar formalmente congelamientos, abandonos, retiros y licencias con carta digital, el **Dashboard Académico Gerencial** (`DashboardAcademico.tsx`) con métricas en tiempo real de retención y deserción por gestión/carrera con exportación a Excel formal, y el **Reporte Institucional de Asistencias en PDF** consolidado.
+- El **Portal del Estudiante** cuenta con autenticación directa con credenciales CI/código, dashboard completo con métricas en tiempo real, módulo de perfil con edición de datos y carga de fotografía, visor oficial de **Kardex Académico con descarga PDF**, **Horario Semanal Interactivo** y **Estado de Cuenta Financiero** (`/estudiantes/cuenta`) con cronograma de cuotas, historial de pagos, becas y recibos.
 
 ---
 
@@ -22,13 +23,13 @@ Estado consolidado por módulos:
 
 | Portal | Estado Global | Funcionalidades Requeridas | Implementadas 🟩 | Parciales 🟨 | Pendientes 🟥 | % Avance Real |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1. Portal del Estudiante** | 🟩 Avanzado | 7 | 4 | 3 | 0 | **78.6%** |
+| **1. Portal del Estudiante** | 🟩 Avanzado | 7 | 5 | 2 | 0 | **85.7%** |
 | **2. Portal del Docente** | 🟩 Avanzado / Operativo | 9 | 4 | 4 | 1 | **66.7%** |
 | **3. Portal Asistente Académico** | 🟩 Completo / Avanzado | 17 | 13 | 2 | 2 | **82.4%** |
 | **4. Portal Marketing** | 🟩 Completo | 4 | 4 | 0 | 0 | **100%** |
 | **5. Portal Administrador** | 🟩 Avanzado | 8 | 6 | 2 | 0 | **87.5%** |
-| **6. Portal Contabilidad / Cajera** | 🟩 Completo | 10 | 10 | 0 | 0 | **100%** |
-| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **41** | **11** | **3** | **84.5%** |
+| **6. Portal Contabilidad / Cajera** | 🟩 Completo (+ Extras) | 10 | 10 | 0 | 0 | **100%** |
+| **TOTAL SISTEMA CONSOLIDADO** | **🟩 Avanzado / En Producción** | **55** | **42** | **10** | **3** | **85.5%** |
 
 ---
 
@@ -53,7 +54,7 @@ Estado consolidado por módulos:
 | 1.3 | Visualización de rendimiento académico según notas de docentes | 🟩 [✓] | `PortalEstudiante.tsx`, `estudiantes.py` (`/dashboard`) | **Completo:** Sección *"Mi Rendimiento Académico"* en dashboard con indicador de promedio actual, meta institucional, escala cualitativa y tendencia histórica. |
 | 1.4 | Visualización del horario semanal de clases | 🟩 [✓] | `MiHorario.tsx`, `estudiantes.py` (`/mi-horario`) | **Completo:** Módulo dedicado `/estudiantes/horario` con calendario semanal interactivo (Lunes a Sábado), código cromático suave por materia, selector de período, modal con detalle de docente/paralelo/aula y tarjetas resumen (materias, horas semanales y días). |
 | 1.5 | Registro y consulta de asistencias acumuladas por materia | 🟨 [~] | `PortalEstudiante.tsx`, `estudiantes.py` (`/dashboard`) | **Avanzado:** Tarjeta KPI destacada de *Asistencia General* (%) con cálculo en vivo y tendencia porcentual en el dashboard. Pendiente crear vista de desglose por materia `/estudiantes/asistencias`. |
-| 1.6 | Consulta del estado de cuenta financiero y cronograma de vencimientos | 🟨 [~] | `PortalEstudiante.tsx`, `MiPerfil.tsx`, `cajera.py` | **Avanzado:** Tarjeta KPI de *Saldo Pendiente* con alerta visual de cuotas y bloque de información de cuenta/beca en el perfil del estudiante. Pendiente vista detallada `/estudiantes/cuenta`. |
+| 1.6 | Consulta del estado de cuenta financiero y cronograma de vencimientos | 🟩 [✓] | `MiEstadoCuenta.tsx`, `estudiantes.py` (`/estado-cuenta`, `/recibos/{grupo}`) | **Completo:** Vista dedicada `/estudiantes/cuenta` con selector por gestión, resumen del plan, detalle de cuenta, cronograma de cuotas, historial de pagos, becas, otros ingresos y modal de detalle de recibo. |
 | 1.7 | Notificaciones y avisos sobre cambios de horario, vencimientos y avisos | 🟩 [✓] | `PortalEstudiante.tsx`, `EstudianteLayout.tsx` | **Completo:** Panel de *"Notificaciones Recientes"* con tarjetas temáticas de avisos y campana en el header superior con indicador dinámico de avisos no leídos. |
 
 ---
@@ -124,8 +125,8 @@ Estado consolidado por módulos:
 | :---: | :--- | :---: | :--- | :--- |
 | 5.1 | Indicadores generales de estudiantes, docentes, materias y rendimiento por carrera | 🟩 [✓] | `Dashboard.tsx`, `dashboard.py` | **Completo:** Tablero principal con KPIs globales, distribución por carreras y modalidades, gráficos y alertas operativas. |
 | 5.2 | Gestión de usuarios, roles, permisos, contraseñas y sesiones activas | 🟨 [~] | `Usuarios.tsx`, `usuarios.py` | **Parcial:** CRUD de usuarios, reseteo de contraseñas, activación/suspensión y asignación de roles 100% funcionales. **Falta:** Monitoreo y revocación de **sesiones activas concurrentes** (usa JWT sin tracking de tokens activos en BD). |
-| 5.3 | Administración de facultades, carreras, asignaturas y planes de estudio | 🟩 [✓] | `Facultades.tsx`, `Carreras.tsx`, `Asignaturas.tsx`, `Mallas.tsx` | **Completo:** Control integral de facultades, planes de estudio (pensum por nivel/semestre/año) y vinculación a mallas oficiales. |
-| 5.4 | Configuración de gestiones académicas, períodos, horarios, aulas y paralelos | 🟨 [~] | `Periodos.tsx`, `AsignacionHorarios.tsx`, `Grupos.tsx`, `ConfiguracionCatalogos.tsx`, `periodos_academicos.py` | **Parcial:** Períodos, horarios, turnos y grupos/paralelos 100% operativos. Incluye flujo formal de "Finalizar Ciclo" con transición segura de estudiantes inscriptos a *Pendiente de Matrícula* protegiendo abandonos e historial. **Falta:** Módulo de administración de **Aulas** con capacidades y disponibilidad. |
+| 5.3 | Administración de facultades, carreras, asignaturas y planes de estudio | 🟩 [✓] | `Facultades.tsx`, `Carreras.tsx`, `Asignaturas.tsx`, `Academico.tsx`, `MallaDetalle.tsx` | **Completo:** Control integral de facultades, planes de estudio (pensum por nivel/semestre/año) y vinculación a mallas oficiales desde el módulo consolidado `Academico.tsx`. |
+| 5.4 | Configuración de gestiones académicas, períodos, horarios, aulas y paralelos | 🟨 [~] | `AsignacionHorarios.tsx`, `Grupos.tsx`, `ConfiguracionCatalogos.tsx`, `periodos_academicos.py` | **Parcial:** Períodos, horarios, turnos y grupos/paralelos 100% operativos. Incluye flujo formal de "Finalizar Ciclo" con transición segura de estudiantes inscriptos a *Pendiente de Matrícula* protegiendo abandonos e historial. **Falta:** Módulo de administración de **Aulas** con capacidades y disponibilidad. |
 | 5.5 | Registro y actualización de datos de estudiantes y docentes | 🟩 [✓] | `Estudiantes.tsx`, `EstadoEstudiante.tsx`, `Docentes.tsx`, `docentes.py`, `estudiantes.py` | **Completo:** CRUD completo de estudiantes y docentes. Incluye gestión del ciclo de vida estudiantil (Pendiente de Matrícula, Regular, Beca), cambios de estado en lote, y nuevo módulo operativo **Estado de Estudiante** (`EstadoEstudiante.tsx`) para formalizar congelamientos, abandonos, retiros y licencias con respaldo digital. |
 | 5.6 | Asignación de docentes a materias y paralelos con control de carga horaria | 🟨 [~] | `Docentes.tsx`, `AsignacionHorarios.tsx` | **Parcial:** Asignación de docentes a ofertas y cálculo visual de horas asignadas en `Docentes.tsx`. **Falta:** Control restrictivo y bloqueo automático por límite de carga horaria contratada. |
 | 5.7 | Consulta y supervisión de actas de calificaciones, cierres y aprobación | 🟨 [~] | `CalificacionesAdmin.tsx`, `calificaciones.py` | **Parcial:** Consulta notas y porcentajes de aprobación por materia y alumno. **Falta:** Flujo formal de "Cierre/Bloqueo de Acta" y firma de actas oficiales. |
@@ -135,20 +136,20 @@ Estado consolidado por módulos:
 
 ### 3.6. Portal Contabilidad / Cajera
 
-> **Diagnóstico General:** Módulo **100% Completo y Operativo**. Cubre la totalidad de las operaciones financieras y contables de la institución: registro ágil de pagos, vinculación automática a turnos de caja activos, emisión de comprobantes dobles en PDF, control de becas, modalidad diferenciada (Enfermería/Rayos X vs otras carreras), reporte de morosidad multidimensional con exportación a PDF y Excel, y el **Módulo de Apertura, Cierre y Arqueo de Caja** con fondo de cambio, conciliación de efectivo físico, detección de faltantes/sobrantes, emisión de Acta Oficial de Arqueo en PDF y panel de auditoría.
+> **Diagnóstico General:** Módulo **100% Completo y Operativo**, ampliado además con funcionalidades adicionales de control multi-caja (`CAJAS` vs `ADMIN_CAJERA`). Cubre todas las operaciones requeridas: registro de pagos, vinculación automática a turnos de caja activos con jornada obligatoria para operadores `CAJAS`, comprobantes en PDF, becas, modalidad diferenciada, morosidad con filtros y exportación PDF/Excel (excluyendo bajas académicas de deuda activa), **Control de Cajas en Vivo**, **Panel y Reportes de Cobro por Cajero en PDF**, **Arqueo Oficial de Caja** y **Finalización de Gestión** con Informe Ejecutivo y Padrón de Deudores en PDF.
 
 | N.º | Funcionalidad Requerida | Estado | Ubicación / Archivos | Diagnóstico Técnico y Observaciones |
 | :---: | :--- | :---: | :--- | :--- |
-| 6.1 | Panel Administrador Financiero con KPIs de inscritos, planes, cuotas, recaudación y morosidad | 🟩 [✓] | `DashboardCajera.tsx`, `cajera.py` (`/dashboard-cajera`) | **Completo:** Tarjetas estadísticas y gráficos donut/barras con recaudado, saldos pendientes, estudiantes con deuda, becados y morosidad por carrera. |
-| 6.2 | Panel de caja con total recaudado, transacciones, ingresos por método, saldo esperado y estado de apertura/cierre | 🟩 [✓] | `TurnosCajaPage.tsx`, `TurnoCajaBanner.tsx`, `DashboardCajera.tsx`, `CobrosCajeraPage.tsx`, `cajera.py` (`/turnos`) | **Completo:** Módulo completo de **Apertura, Cierre y Arqueo de Caja** (`sgetecba.turnos_caja`). Permite iniciar jornada con fondo de cambio, auto-asocia cobros realizados, concilia efectivo físico contado vs saldo esperado (detección de caja cuadrada, faltante o sobrante), genera Acta Oficial de Arqueo en PDF con firmas y ofrece panel administrativo para auditoría y cierre forzoso. |
-| 6.3 | Panel optimizado para búsqueda rápida de estudiantes, plan de pagos y estado de cuenta | 🟩 [✓] | `PagosPlanCajeraPage.tsx`, `cajera.py` | **Completo:** Buscador instantáneo con debounce por nombre, cédula o carrera, acceso directo al plan de cuotas y estado financiero. |
-| 6.4 | Visualización de cuotas pendientes, vencidas, pagadas y saldos por concepto | 🟩 [✓] | `PagoPlanDetalleCajeraPage.tsx` | **Completo:** Tabla interactiva de cuotas con desglose de monto base, monto beca, pagado, saldo y estado (Pendiente, Parcial, Pagado, Cubierto por Beca). |
-| 6.5 | Registro de pagos totales o parciales de cuotas, matrículas y aranceles extraordinarios | 🟩 [✓] | `PagoPlanDetalleCajeraPage.tsx`, `cajera.py` (`/pagar-items`) | **Completo:** Permite pagar una o múltiples cuotas con montos personalizados y agregar cargos de otros ingresos (certificados, carnets, multas). |
+| 6.1 | Panel Administrador Financiero con KPIs de inscritos, planes, cuotas, recaudación y morosidad | 🟩 [✓] | `DashboardCajera.tsx`, `cajera.py` (`/dashboard`) | **Completo:** Rediseñado con filtros múltiples de período, tarjetas KPI globales, diferenciación de ingresos entre `Admin Cajera` y operadores `Cajas`, gráficos por carrera y modales de detalle por estado (`INSCRITO`, `ABANDONO`, `CONGELADO`). |
+| 6.2 | Panel de caja con total recaudado, transacciones, ingresos por método, saldo esperado y estado de apertura/cierre | 🟩 [✓] | `TurnosCajaPage.tsx`, `TurnoCajaBanner.tsx`, `useTurnoCajaCajero.ts`, `PanelControlCajeraPage.tsx`, `cajera.py` (`/turnos`, `/control-cajas/estado`, `/mi-panel`) | **Completo:** Ciclo completo de **Apertura, Cierre y Arqueo de Caja** (`sgetecba.turnos_caja`), monitor en vivo multi-terminal (*En Función* / *Sin Iniciar*), validación obligatoria de jornada abierta para el rol `CAJAS` antes de registrar pagos/cargos, acta oficial de arqueo en PDF y auditoría de cobros por cajero. |
+| 6.3 | Panel optimizado para búsqueda rápida de estudiantes, plan de pagos y estado de cuenta | 🟩 [✓] | `PagosPlanCajeraPage.tsx`, `cajera.py` (`/planes`) | **Completo:** Buscador instantáneo con debounce por nombre, cédula o código, badges visuales de estudiantes dados de baja o congelados y acceso directo al plan en modo consulta o cobro. |
+| 6.4 | Visualización de cuotas pendientes, vencidas, pagadas y saldos por concepto | 🟩 [✓] | `PagoPlanDetalleCajeraPage.tsx` | **Completo:** Cards y resumen financiero por cuota con monto base, beca, pagado, saldo, estado y alertas de baja académica o matrícula congelada. |
+| 6.5 | Registro de pagos totales o parciales de cuotas, matrículas y aranceles extraordinarios | 🟩 [✓] | `PagoPlanDetalleCajeraPage.tsx`, `CobrosCajeraPage.tsx`, `cajera.py` (`/planes/{id}/pagos`, `/pagos`, `/agregar-cargo`) | **Completo:** Pago de una o múltiples cuotas con montos personalizados y adición de otros cargos; validado en frontend y backend contra estudiantes dados de baja y cajeros sin jornada iniciada. |
 | 6.6 | Registro de modalidad de pagos (otras carreras vs Enfermería y Rayos X) | 🟩 [✓] | `ModalidadCobroPage.tsx`, `InscripcionesCajera.tsx` | **Completo:** Lógica diferenciada implementada: carreras del área de salud (Enfermería y Rayos X con cuota de 180 Bs) vs carreras regulares (160 Bs). |
 | 6.7 | Registro de métodos de pago (efectivo, transferencias / QR) | 🟩 [✓] | `PagoPlanDetalleCajeraPage.tsx`, `cajera.py` | **Completo:** Selector de método de pago con validación en base de datos (`sgetecba.modalidades_pago`: EFECTIVO, TRANSFERENCIA, QR). |
 | 6.8 | Generación de comprobantes de pago en PDF | 🟩 [✓] | `descargarComprobantePago` en `cajera.py` | **Completo:** Genera comprobante formal en PDF de doble talón (Copia Estudiante y Copia Archivo/Caja) con detalle de ítems, código y número de recibo. |
-| 6.9 | Consulta del historial de pagos efectuados por estudiantes e ingresos por carrera | 🟩 [✓] | `HistorialPagosPlanCajeraPage.tsx`, `cajera.py` | **Completo:** Historial transaccional cronológico por plan con fecha, cajero responsable, método de pago, número de recibo y anulación de pagos. |
-| 6.10 | Generación de diferentes tipos de reportes (diario, semanal, mensual y anual) con filtros | 🟩 [✓] | `ReporteMorosidadPage.tsx`, `cajera.py` (`/reporte-morosidad`) | **Completo / Avanzado:** Reporte integral de morosidad y estado de pagos con filtros cruzados multidimensionales (Carrera, Turno, Grupo, Período, Modalidad, Mes, Año, Gravedad/Nivel de atraso, Estado de pago) y exportación directa en formato PDF formal membretado TECBA y archivo Excel/CSV. |
+| 6.9 | Consulta del historial de pagos efectuados por estudiantes e ingresos por carrera | 🟩 [✓] | `HistorialPagosPlanCajeraPage.tsx`, `ReportesCobroCajeraPage.tsx`, `cajera.py` | **Completo:** Historial transaccional por plan y nuevo módulo personal de **Reportes de Cobro** por rango de fechas, método y carrera para cajeros. |
+| 6.10 | Generación de diferentes tipos de reportes (diario, semanal, mensual y anual) con filtros | 🟩 [✓] | `ReporteMorosidadPage.tsx`, `ReportesCajeraPage.tsx`, `ReportesCobroCajeraPage.tsx`, `cajera.py` | **Completo / Avanzado:** Reporte multidimensional de morosidad (excluyendo bajas/abandonos de mora activa y filtrando por condición académica), Finalización de Gestión con snapshot inmutable + **Informe Ejecutivo PDF** y **Padrón de Deudores PDF**, y exportación PDF de cobros diarios del cajero. |
 
 ---
 
@@ -166,6 +167,27 @@ Las siguientes capacidades se encuentran desarrolladas y funcionando en el siste
 | **E.6** | **Middleware de Auditoría Transaccional Global** | `auditoria.py`, `auditoria_logs` | Intercepta todas las peticiones POST, PUT y DELETE registrando usuario, rol, IP, ruta y cuerpo del cambio para trazabilidad legal. |
 | **E.7** | **Broker de Eventos en Tiempo Real (SSE)** | `broker.py`, `realtime.py`, `RealtimeProvider.tsx` | Notifica al frontend sobre eventos (`matriculaciones`, `asistencias`, `cajera`) para refrescar pantallas sin recargar la página. |
 | **E.8** | **Módulo de Convalidaciones Académicas** | `convalidaciones.py` | Estructura en backend para registrar materias homologadas/convalidadas de otras instituciones de educación superior. |
+| **E.9** | **Portal Operativo Diferenciado para Cajeros (`CAJAS`) y Reporte Personal en PDF** | `PanelControlCajeraPage.tsx`, `ReportesCobroCajeraPage.tsx`, `reporte_cobros_cajera_pdf.py`, `CajeraLayout.tsx` | Separación operativa entre supervisión (`ADMIN_CAJERA`) y ventanilla (`CAJAS`), con panel diario de cobros, filtros por rango y exportación PDF de recibos emitidos por el cajero. |
+| **E.10** | **Monitor Multi-Caja en Vivo y Auditoría Integral por Cajero** | `TurnosCajaPage.tsx`, `DashboardCajera.tsx`, `cajera.py` (`/control-cajas/estado`, `/auditoria-cobros`) | Tablero en tiempo real que muestra qué cajas están *En Función* o *Sin Iniciar*, desglose por usuario (`Admin Cajera` vs operadores) y auditoría detallada por recibo. |
+| **E.11** | **Validación Obligatoria de Jornada Abierta para Operadores `CAJAS`** | `useTurnoCajaCajero.ts`, `PagoPlanDetalleCajeraPage.tsx`, `CobrosCajeraPage.tsx`, `cajera.py` (`_require_turno_si_es_cajero`) | Regla operativa que permite consultar planes y reportes libremente, pero bloquea pagos, cargos y modificaciones hasta que el cajero inicie su turno (`ABIERTO`). |
+| **E.12** | **Protección Financiera por Estado Académico (Bajas / Congelados)** | `cajera.py`, `PagoPlanDetalleCajeraPage.tsx`, `PagosPlanCajeraPage.tsx`, `ReporteMorosidadPage.tsx` | Bloqueo automático de cobros en backend y frontend a estudiantes dados de baja (`ABANDONO`/`RETIRADO`/`INACTIVO`/`SUSPENDIDO`) y separación explícita en morosidad/cierres para `ABANDONO` y `CONGELADO`. |
+| **E.13** | **Paquete Ejecutivo de Cierre de Gestión en PDF (Informe y Padrón de Deudores)** | `ReportesCajeraPage.tsx`, `informe_ejecutivo_cierre_pdf.py`, `padron_deudores_pdf.py` | Generación formal en PDF del balance institucional por carreras/turnos/grupos con gráficos y del padrón oficial de deudores al cierre de gestión. |
+
+### 4.1. Clasificación de Trabajo Reciente: ¿Parte de los Portales o Adición?
+
+Para mantener claridad respecto al alcance comprometido por portal frente a las mejoras incorporadas entre **el 29 de Noviembre y el 01 de Diciembre de 2026**:
+
+| Trabajo Realizado | Módulo / Portal | Clasificación | Detalle de Alcance |
+| :--- | :---: | :---: | :--- |
+| **Estado de Cuenta Estudiantil (`/estudiantes/cuenta`)** | Portal del Estudiante (1.6) | 🟩 **Parte de los Portales** | Completa el requerimiento 1.6 pendiente de visualización detallada de cuotas, pagos, becas y recibos del alumno. |
+| **Dashboard Cajera + Turnos/Arqueo base + Morosidad** | Portal Contabilidad / Cajera (6.1, 6.2, 6.10) | 🟩 **Parte de los Portales** | Cumple los indicadores gerenciales, arqueo de turno y reportes financieros exigidos para Caja. |
+| **Finalización de Gestión (`ReportesCajeraPage.tsx`) + Cierre por Período** | Portal Contabilidad / Cajera (6.10) | 🟩 **Parte de los Portales** + 🟧 **Adición PDFs** | Cierra la brecha 5 pendiente en reportes contables; los PDFs ejecutivos (`Informe Ejecutivo` y `Padrón de Deudores`) amplían el alcance base. |
+| **Bloqueo de Matrícula por Deuda Financiera Previa** | Secretaría / Caja | 🟧 **Adición (`EXTRA`)** | Validación cruzada en `Matriculaciones.tsx` para impedir nuevas inscripciones con deudas previas impagas. |
+| **Sub-rol Operativo `CAJAS` + Panel de Control + Reportes de Cobro PDF** | Ventanilla / Caja (`CAJAS`) | 🟧 **Adición (`EXTRA`)** | Desdoblamiento no previsto inicialmente en dos perfiles (`ADMIN_CAJERA` vs `CAJAS`) con menú y reportería propia. |
+| **Monitor Multi-Caja en Vivo y Auditoría de Cobros por Cajero** | Supervisión Caja (`ADMIN_CAJERA`) | 🟧 **Adición (`EXTRA`)** | Extensión del Módulo 6.2 para visualizar en vivo terminales activos/sin iniciar y auditar por operador. |
+| **Validación Obligatoria de Jornada Abierta para `CAJAS`** | Seguridad Operativa Caja | 🟧 **Adición (`EXTRA`)** | Candado en frontend y backend para exigir turno `ABIERTO` antes de cobrar o registrar, manteniendo libre la consulta. |
+| **Bloqueo de Cobros a Bajas y Filtro Abandono/Congelado en Morosidad** | Integridad Académico ↔ Caja | 🟧 **Adición (`EXTRA`)** | Regla de negocio transversal que evita cobrar a estudiantes retirados/abandonados y depura los cálculos de morosidad. |
+| **Limpieza de Código, Scripts Scratch, Tests Obsoletos y Boilerplate** | Mantenimiento Técnico | 🛠 **Higiene del Repo** | Eliminación de scripts temporales, archivos PDF/PNG de prueba, páginas/componentes huérfanos e imports muertos. |
 
 ---
 
@@ -191,16 +213,16 @@ Las siguientes capacidades se encuentran desarrolladas y funcionando en el siste
 
 ## 6. Problemas Técnicos, Inconsistencias y Brechas Detectadas
 
-1. **Ausencia total del Rol y Portal de Estudiantes:**
-   - La tabla `sgetecba.estudiantes` no tiene relación `usuario_id` con `sgetecba.usuarios`. Los alumnos no poseen credenciales para iniciar sesión.
+1. ~~**Ausencia total del Rol y Portal de Estudiantes:**~~ **[RESUELTO]**
+   - Habilitado el rol `ESTUDIANTE`, autenticación directa por CI/código/correo y las vistas `PortalEstudiante.tsx`, `MiPerfil.tsx`, `MiKardex.tsx`, `MiHorario.tsx` y `MiEstadoCuenta.tsx` (quedan pendientes únicamente vistas dedicadas para desglose parcial de calificaciones y asistencias por materia).
 2. **Modelo de Calificaciones Simplificado:**
    - La tabla `calificaciones` únicamente almacena una nota numérica en la columna `valor` con `tipo_nota = 'FINAL'`. No existe esquema para almacenar notas de Parcial 1, Parcial 2, Evaluaciones Continuas ni ponderaciones porcentuales.
 3. **Falta de Módulo de Aulas Físicas:**
    - Las aulas están desacopladas: en `horario_clases` se guarda como una cadena de texto libre (`aula: "Aula 102"`), lo que impide validar cruces de espacio físico o aforo máximo de alumnos.
 4. **Validación de Cruces en Matriculación:**
    - Al inscribir materias, el sistema comprueba la pertenencia de carrera y período, pero no evalúa solapamientos de horas (`hora_inicio` y `hora_fin`) entre dos asignaturas seleccionadas en el mismo día.
-5. **Vista de Reportes Financieros en Cajera Incompleta:**
-   - El archivo `ReportesCajeraPage.tsx` es una maqueta estática que no llama a ningún endpoint de backend para arqueos de caja o balances contables.
+5. ~~**Vista de Reportes Financieros en Cajera Incompleta:**~~ **[RESUELTO]**
+   - `ReportesCajeraPage.tsx` ahora implementa el sistema completo de **Finalización de Gestión y Cierre Financiero**, con snapshots inmutables en PostgreSQL, gráficos Recharts y exportación en PDF (*Informe Ejecutivo de Cierre* y *Padrón de Deudores*), complementado además con `ReportesCobroCajeraPage.tsx` para los operadores `CAJAS`.
 6. ~~**Asistencia no disponible en la interfaz del Docente:**~~ **[RESUELTO]**
    - El docente ahora cuenta con el botón *"Llamar Asistencia de Hoy"* en `MisMateriasDocente.tsx`, permitiendo pasar lista directamente a sus estudiantes matriculados con sincronización en tiempo real, protección de licencias y bloqueo contra modificaciones una vez enviada a supervisión.
 
@@ -221,21 +243,21 @@ Para alcanzar el 100% de los requerimientos especificados por la institución, s
 3. Incorporar la importación/exportación de actas de notas en Excel para los docentes.
 4. Agregar el flujo de cierre y bloqueo definitivo de actas para Secretaría/Admin.
 
-### Fase 3: Portal del Estudiante (Prioridad Media-Alta - Avance: 78.6%)
+### Fase 3: Portal del Estudiante (Prioridad Media-Alta - Avance: 85.7%)
 1. ~~Crear el rol `ROLE_ESTUDIANTE` en backend y autenticación directa por C.I. / código.~~ *(Completado al 100%)*
 2. ~~Desarrollar `EstudianteLayout.tsx` y navegación institucional.~~ *(Completado al 100%)*
 3. ~~Implementar Dashboard del Estudiante (`PortalEstudiante.tsx`) con métricas en vivo, rendimiento y próximas clases.~~ *(Completado al 100%)*
 4. ~~Implementar módulo de Mi Perfil (`MiPerfil.tsx`) con edición de datos personales, fotografía y ficha financiera.~~ *(Completado al 100%)*
 5. ~~Implementar módulo de Mi Kardex (`MiKardex.tsx`) con historial completo de materias, filtros de gestión y descarga oficial en PDF.~~ *(Completado al 100%)*
 6. ~~Implementar módulo de Mi Horario (`MiHorario.tsx`) con calendario semanal interactivo, materias codificadas por color, selector de período y tarjetas de resumen.~~ *(Completado al 100% el 25/Nov/2026)*
-7. Desarrollar las vistas dedicadas pendientes de la barra de navegación:
+7. ~~Implementar Estado de Cuenta Financiero (`/estudiantes/cuenta` en `MiEstadoCuenta.tsx`) con cronograma de cuotas, historial, becas y recibos.~~ *(Completado al 100%)*
+8. Desarrollar las vistas dedicadas pendientes de la barra de navegación:
    - `/estudiantes/calificaciones`: Desglose detallado de notas por parciales e hitos en curso.
    - `/estudiantes/asistencias`: Detalle histórico de faltas, licencias y retrasos materia por materia.
-   - `/estudiantes/cuenta`: Cronograma de vencimientos de cuotas, recibos de caja y estado financiero extendido.
 
 ### Fase 4: Completitud de Caja y Reportes Especiales (Prioridad Media)
-1. ~~Implementar la tabla y endpoints de **Apertura y Cierre de Turno de Caja** (saldo inicial, saldo final, arqueo y reporte de cuadre).~~ (Completado al 100%)
-2. Desarrollar la lógica funcional de `ReportesCajeraPage.tsx` para generar balances diarios, semanales y mensuales en PDF/Excel.
+1. ~~Implementar la tabla y endpoints de **Apertura y Cierre de Turno de Caja** (saldo inicial, saldo final, arqueo y reporte de cuadre).~~ *(Completado al 100%, incluyendo monitor multi-caja y validación de jornada para `CAJAS`)*
+2. ~~Desarrollar la lógica funcional de `ReportesCajeraPage.tsx` para generar balances financieros y exportaciones en PDF.~~ *(Completado al 100% con Finalización de Gestión, Informe Ejecutivo PDF, Padrón de Deudores PDF y Reportes de Cobro PDF por cajero)*
 3. Diseñar los formatos de exportación para la **Dirección Departamental de Educación (DDE)** y reportes para **Comunicación**.
 4. Modelar la entidad **Aulas** para control de aforo y prevención de conflictos físicos.
 
@@ -244,6 +266,49 @@ Para alcanzar el 100% de los requerimientos especificados por la institución, s
 ## 8. Bitácora de Avances, Mejoras y Funcionalidades Adicionales Implementadas
 
 En esta sección se documentan de forma cronológica y técnica todos los avances, nuevas características y mejoras implementadas en la plataforma para facilitar su posterior documentación oficial:
+
+### 📅 Sesión: 01 de Diciembre de 2026
+
+#### 1. Validación Obligatoria de Jornada de Caja para Rol `CAJAS` (`cajera.py`, `useTurnoCajaCajero.ts`, `PagoPlanDetalleCajeraPage.tsx`, `CobrosCajeraPage.tsx`, `PagosPlanCajeraPage.tsx`, `PanelControlCajeraPage.tsx`) *(🟧 Adición de Control Operativo sobre Módulo 6.2)*
+- **Objetivo:** Exigir que todo operador de caja (`CAJAS`) inicie formalmente su jornada (`turno ABIERTO`) antes de registrar cualquier cobro, anticipo, cargo adicional o eliminación, sin impedir que consulte información, planes de pago, historiales ni reportes.
+- **Cambios realizados:**
+  - **Backend (`cajera.py`, `test_cajera_turno_guard.py`):**
+    - Creación de `_require_turno_si_es_cajero(db, current_user)`: verifica el rol `CAJAS` (vía `role_code` del JWT con respaldo en `usuario_roles`) y exige un turno `ABIERTO` mediante `_obtener_turno_caja_activo`, retornando HTTP `400` descriptivo si no está iniciado. Los roles `ADMIN` y `ADMIN_CAJERA` quedan exentos.
+    - Aplicado a `POST /pagos`, `POST /planes/{plan_id}/pagos`, `POST /planes/{plan_id}/agregar-cargo`, `POST /registrar-cobro`, `POST /planes/{plan_id}/beca`, `POST /planes`, creación en `POST /estudiantes/{id}/obtener-o-crear-plan` y endpoints `DELETE` financieros.
+    - Suite de 7 pruebas unitarias y de API en `backend/tests/test_cajera_turno_guard.py` verificando libre consulta `GET /planes`, bloqueo `400` a `CAJAS` sin turno y acceso normal a `ADMIN`/`ADMIN_CAJERA`.
+  - **Frontend:**
+    - Nuevo hook compartido `useTurnoCajaCajero.ts` suscrito en tiempo real al módulo `turnos_caja` vía SSE.
+    - Integración de `TurnoCajaBanner` en `PanelControlCajeraPage.tsx`, `PagosPlanCajeraPage.tsx` y `PagoPlanDetalleCajeraPage.tsx` (además de `CobrosCajeraPage.tsx`) para permitir iniciar/cerrar jornada sin abandonar la pantalla actual.
+    - Inhabilitación visual y funcional de acciones de cobro, creación de cargos, aplicación de becas y anulaciones cuando `sinJornada` es verdadero, conservando libre la visualización de planes, historial y PDFs.
+
+#### 2. Limpieza de Código Muerto, Tests Temporales y Boilerplate de Repositorio *(🛠 Higiene Técnica)*
+- **Eliminación de scripts y pruebas temporales obsoletas:** Remoción de `backend/scratch/` (incluyendo `test_backend_endpoints.py` que rompía la recolección global de `pytest`), archivos PDF/PNG de prueba en raíz y `backend/` (`test_*.pdf`, `preview_*.png`, `test_reporte_cobros_output.pdf`), volcado temporal `db_report_data.json`, script `check_cols.py`, `package-lock.json` accidental y archivos vacíos (`cl`, `cls`, `git`, `python`).
+- **Limpieza de código sin uso en Frontend:** Eliminación de boilerplate inicial de Vite (`App.tsx`, `App.css`, `react.svg`, `vite.svg`, `hero.png`), páginas legacy reemplazadas (`Mallas.tsx`, `Periodos.tsx`, `Usuarios.tsx`, `AsistenciasSecretaria.tsx`), componentes huérfanos (`DataTable.tsx`, `ImportarDatos.tsx`, `SearchBar.tsx`) e imports/variables sin uso en `AppRouter.tsx` y páginas de Caja, Docente, Estudiante y Académico.
+- **Limpieza de imports muertos en Backend:** Depuración de importaciones no utilizadas en rutas (`cajera.py`, `carreras.py`, `convalidaciones.py`, `faltas.py`, `historial_academico.py`, `horario_clases.py`, `mallas.py`, `matriculaciones.py`, `pensum.py`, `reglas_promocion.py`, `sesiones.py`), middleware, esquemas y servicios PDF.
+
+---
+
+### 📅 Sesión: 30 de Noviembre de 2026
+
+#### 1. Portal Operativo para Rol `CAJAS`: Panel de Control y Reportes de Cobro en PDF (`PanelControlCajeraPage.tsx`, `ReportesCobroCajeraPage.tsx`, `reporte_cobros_cajera_pdf.py`, `CajeraLayout.tsx`, `roles.ts`) *(🟧 Adición sobre Portal Cajera)*
+- **Objetivo:** Separar la vista gerencial/supervisión (`ADMIN_CAJERA`) del trabajo diario de ventanilla (`CAJAS`), brindando al cajero un espacio limpio para revisar sus ingresos diarios, su historial de recibos y emitir su reporte formal de recaudación.
+- **Cambios realizados:**
+  - Ruta por defecto para `CAJAS` ajustada a `/cajera/panel-control` y menú lateral acotado a 4 módulos: *Panel de control*, *Cobros y anticipos*, *Búsqueda de plan* y *Reportes de Cobro*.
+  - Endpoints `GET /api/v1/cajera/mi-panel`, `GET /api/v1/cajera/mis-reportes` y `GET /api/v1/cajera/mis-reportes/exportar-pdf` con detalle diario o por rango de fechas, método de pago y carrera.
+  - Generador PDF `reporte_cobros_cajera_pdf.py` con resumen de totales por método y listado formal de recibos emitidos por el usuario.
+
+#### 2. Validación de Estados Académicos (Abandono / Retirado / Inactivo / Congelado) en Caja y Morosidad (`cajera.py`, `PagoPlanDetalleCajeraPage.tsx`, `PagosPlanCajeraPage.tsx`, `ReporteMorosidadPage.tsx`) *(🟧 Adición de Integridad Inter-Módulos)*
+- **Objetivo:** Evitar que Caja cobre por error a estudiantes dados de baja por Administración/Secretaría y depurar los reportes de morosidad y cierre para que los abandonos no distorsionen la cartera exigible.
+- **Cambios realizados:**
+  - **Cobro bloqueado por baja:** `_plan_detail`, `listar_planes_pago`, `pagar_items_plan` y `registrar_pago_estudiante` exponen `estudiante_activo`, `estado_estudiante_codigo` y `estado_estudiante_nombre`; si el estudiante está inactivo o en `ABANDONO`/`RETIRADO`/`INACTIVO`/`SUSPENDIDO`, se muestra un banner rojo con foto/ficha informativa y se rechaza el cobro tanto en UI como en backend (`HTTP 400`).
+  - **Clasificación en Morosidad y Cierres:** `ReporteMorosidadPage.tsx` y `GET /cajera/reporte-morosidad` incorporan filtro por `estado_academico`, contabilizan `total_estudiantes_abandonos` y `total_estudiantes_congelados` y etiquetan explícitamente `Abandono / Baja` y `Congelado` en lugar de clasificarlos como morosos activos (`3+ meses`).
+
+#### 3. Control de Cajas en Vivo, Auditoría Integral de Cobros, Rediseño de Dashboard Cajera y PDFs Oficiales de Cierre (`DashboardCajera.tsx`, `TurnosCajaPage.tsx`, `ReportesCajeraPage.tsx`, `acta_arqueo_caja_pdf.py`, `informe_ejecutivo_cierre_pdf.py`, `padron_deudores_pdf.py`) *(🟩 Parte de Módulos 6.1, 6.2 y 6.10 + 🟧 Adiciones de Monitoreo en Vivo y Reportes PDF)*
+- **Control Multi-Caja y Auditoría (`TurnosCajaPage.tsx`):** Monitor en tiempo real vía `GET /cajera/control-cajas/estado` mostrando tarjetas por terminal (*En Función* / *Sin Iniciar*), pestaña dedicada de *Auditoría y Registro de Cobros* (`GET /cajera/auditoria-cobros`) con filtros temporales, de concepto, método y cajero, y rediseño integral del *Acta de Arqueo PDF*.
+- **Dashboard Cajera Rediseñado (`DashboardCajera.tsx`):** Segmentación de población (`INSCRITO`, `ABANDONO`, `CONGELADO`), diferenciación de ingresos recaudados entre `Admin Cajera` y operadores `Cajas`, filtros múltiples de períodos y modales explorables por carrera/estado.
+- **Paquete Ejecutivo PDF de Finalización de Gestión (`ReportesCajeraPage.tsx`):** Endpoints `GET /cierres-gestion/{periodo_id}/informe-pdf` y `GET /cierres-gestion/{periodo_id}/padron-deudores-pdf` respaldados por `informe_ejecutivo_cierre_pdf.py` y `padron_deudores_pdf.py` para descargar el informe gerencial gráfico y el padrón completo de deudores al cierre.
+
+---
 
 ### 📅 Sesión: 29 de Noviembre de 2026
 

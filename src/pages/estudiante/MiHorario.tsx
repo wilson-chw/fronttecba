@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   BookOpen,
@@ -11,11 +11,8 @@ import {
   Eye,
   Filter,
   GraduationCap,
-  Info,
   Landmark,
-  Layers,
   RotateCw,
-  Search,
   User,
   Users,
   X,

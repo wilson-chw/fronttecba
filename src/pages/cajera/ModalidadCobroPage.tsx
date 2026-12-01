@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import {
   CreditCard,
-  DollarSign,
   Search,
   Plus,
   Edit2,
@@ -11,7 +10,6 @@ import {
   Calendar,
   Layers,
   GraduationCap,
-  Briefcase,
   X,
   HelpCircle,
   Info
