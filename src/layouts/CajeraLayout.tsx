@@ -28,6 +28,13 @@ const navItems = [
   { label: "Finalización de Gestión", path: "/cajera/reportes",   icon: FileBarChart    },
 ];
 
+const cajeroNavItems = [
+  { label: "Panel de control",   path: "/cajera/panel-control", icon: LayoutDashboard },
+  { label: "Cobros y anticipos",  path: "/cajera/cobros",        icon: Receipt         },
+  { label: "Búsqueda de plan",    path: "/cajera/pagos-plan",    icon: Search          },
+  { label: "Reportes de Cobro",   path: "/cajera/mis-reportes",  icon: FileBarChart    },
+];
+
 function getInitials(name: string) {
   return name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 }
@@ -40,13 +47,8 @@ export function CajeraLayout() {
   const roleCode = getUserRoleCode(user);
   const esCajasOperativo = roleCode === ROLE_CAJAS;
 
-  // El rol CAJAS tendrá acceso a "Cobros y anticipos", "Turnos y Arqueo" y "Búsqueda de plan"
-  const visibleNavItems = navItems.filter((item) => {
-    if (esCajasOperativo) {
-      return item.path === "/cajera/cobros" || item.path === "/cajera/turnos" || item.path === "/cajera/pagos-plan";
-    }
-    return true;
-  });
+  // Para el rol CAJAS: Panel de control, Cobros y anticipos, Búsqueda de plan y Reportes de Cobro (sin Control de Cajas)
+  const visibleNavItems = esCajasOperativo ? cajeroNavItems : navItems;
 
   const handleLogout = () => {
     clearSession();

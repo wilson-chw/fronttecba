@@ -56,7 +56,7 @@ export function getDefaultRouteForUser(user: UserSummary | null | undefined): st
   if (roleCode === ROLE_MKT) return "/mkt/dashboard";
   if (roleCode === ROLE_DIRECCION) return "/direccion/dashboard";
   if (roleCode === ROLE_ADMIN_CAJERA) return "/cajera/dashboard";
-  if (roleCode === ROLE_CAJAS) return "/cajera/cobros";
+  if (roleCode === ROLE_CAJAS) return "/cajera/panel-control";
   if (roleCode === ROLE_ADMIN) return "/dashboard";
   return "/login";
 }

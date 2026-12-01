@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
+  AlertCircle,
+  AlertOctagon,
   ArrowLeft,
   CheckCircle2,
   Download,
@@ -9,6 +11,7 @@ import {
   GraduationCap,
   History,
   Lock,
+  PauseCircle,
   Receipt,
   Trash2,
   UserRound,
@@ -21,8 +24,10 @@ import {
   HelpCircle,
 } from "lucide-react";
 
+import { TurnoCajaBanner } from "../../components/cajera/TurnoCajaBanner";
 import { Toast } from "../../components/Toast";
 import { useToast } from "../../hooks/useToast";
+import { useTurnoCajaCajero } from "../../hooks/useTurnoCajaCajero";
 import { formatFecha } from "../../utils/format";
 import {
   agregarCargoAPlan,
@@ -130,6 +135,7 @@ export function PagoPlanDetalleCajeraPage() {
   const [guardandoCargo, setGuardandoCargo] = useState(false);
   const [errorCargo, setErrorCargo] = useState("");
 
+  const { esCajasOperativo, sinJornada, cargarEstadoTurno } = useTurnoCajaCajero();
   const { toast, showToast } = useToast();
 
   useEffect(() => {
@@ -139,6 +145,10 @@ export function PagoPlanDetalleCajeraPage() {
   }, []);
 
   const abrirModalCargo = () => {
+    if (sinJornada) {
+      showToast("Debes iniciar tu jornada de caja antes de agregar cargos.");
+      return;
+    }
     setConceptoSeleccionadoId("");
     setCargoDescripcion("");
     setCargoMonto("");
@@ -178,6 +188,10 @@ export function PagoPlanDetalleCajeraPage() {
 
   const handleGuardarCargo = async () => {
     if (!plan) return;
+    if (sinJornada) {
+      setErrorCargo("Debes iniciar tu jornada de caja antes de agregar cargos o registrar pagos.");
+      return;
+    }
     const desc = cargoDescripcion.trim();
     const monto = Number(cargoMonto);
     if (!desc) {
@@ -241,7 +255,11 @@ export function PagoPlanDetalleCajeraPage() {
         });
       }
     } catch (err: any) {
-      setErrorCargo(err?.response?.data?.detail || "No se pudo agregar el cargo.");
+      const detail = err?.response?.data?.detail;
+      if (typeof detail === "string" && detail.toLowerCase().includes("jornada")) {
+        void cargarEstadoTurno();
+      }
+      setErrorCargo(detail || "No se pudo agregar el cargo.");
     } finally {
       setGuardandoCargo(false);
     }
@@ -351,6 +369,10 @@ export function PagoPlanDetalleCajeraPage() {
 
   // ── Abrir modal de cobro con seleccionados pre-cargados al monto total ──
   const abrirModalCobro = () => {
+    if (sinJornada) {
+      showToast("Debes iniciar tu jornada de caja antes de registrar un cobro.");
+      return;
+    }
     if (seleccionados.size === 0) return;
     const init: FormState = {};
     for (const item of items) {
@@ -383,6 +405,10 @@ export function PagoPlanDetalleCajeraPage() {
 
   const registrarPago = async () => {
     if (!plan) return;
+    if (sinJornada) {
+      setPagoError("Debes iniciar tu jornada de caja antes de registrar pagos.");
+      return;
+    }
     const payload = items
       .filter((item) => seleccionados.has(item.id) && pendienteDe(item) > 0)
       .map((item) => ({ item_id: item.id, monto: Number(montos[item.id]) }))
@@ -429,6 +455,9 @@ export function PagoPlanDetalleCajeraPage() {
       showToast("Pago registrado correctamente");
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      if (typeof detail === "string" && detail.toLowerCase().includes("jornada")) {
+        void cargarEstadoTurno();
+      }
       setPagoError(typeof detail === "string" ? detail : "No se pudo registrar el pago.");
     } finally {
       setSaving(false);
@@ -481,6 +510,10 @@ export function PagoPlanDetalleCajeraPage() {
 
   // ── Modal beca ──
   const abrirModalBeca = () => {
+    if (sinJornada) {
+      showToast("Debes iniciar tu jornada de caja antes de aplicar cobertura de beca.");
+      return;
+    }
     if (!plan || !beca) return;
     const iniciales: Record<number, string> = {};
     for (const item of plan.items) {
@@ -576,6 +609,9 @@ export function PagoPlanDetalleCajeraPage() {
       showToast("Cobertura de beca aplicada correctamente");
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      if (typeof detail === "string" && detail.toLowerCase().includes("jornada")) {
+        void cargarEstadoTurno();
+      }
       setBecaError(typeof detail === "string" ? detail : "No se pudo aplicar la cobertura de beca.");
     } finally {
       setSavingBeca(false);
@@ -638,8 +674,9 @@ export function PagoPlanDetalleCajeraPage() {
             <button
               type="button"
               onClick={abrirModalCargo}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 px-3.5 py-2 text-xs font-black shadow-md shadow-amber-950/20 transition-all hover:scale-[1.02]"
-              title="Agregar otro cargo (Kardex, Certificado, 2da/3ra Instancia u otros conceptos)"
+              disabled={sinJornada}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 px-3.5 py-2 text-xs font-black shadow-md shadow-amber-950/20 transition-all hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:scale-100"
+              title={sinJornada ? "Inicia tu jornada de caja para agregar cargos" : "Agregar otro cargo (Kardex, Certificado, 2da/3ra Instancia u otros conceptos)"}
             >
               <PlusCircle size={14} className="text-slate-900" />
               <span>Agregar Otro Costo</span>
@@ -663,14 +700,27 @@ export function PagoPlanDetalleCajeraPage() {
             </button>
             <button
               type="button"
-              onClick={() => setConfirmarEliminarPlan(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-red-500/80 px-3 py-2 text-xs font-bold text-white hover:bg-red-500 transition-colors"
+              onClick={() => {
+                if (sinJornada) {
+                  showToast("Debes iniciar tu jornada de caja para eliminar el plan.");
+                  return;
+                }
+                setConfirmarEliminarPlan(true);
+              }}
+              disabled={sinJornada}
+              title={sinJornada ? "Inicia tu jornada de caja para eliminar el plan" : "Eliminar plan"}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-red-500/80 px-3 py-2 text-xs font-bold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-45 transition-colors"
             >
               <Trash2 size={13} /> Eliminar
             </button>
           </div>
         </div>
       </div>
+
+      {/* Banner de Jornada / Turno de Caja (obligatorio para rol CAJAS antes de cobrar o registrar) */}
+      {esCajasOperativo && (
+        <TurnoCajaBanner onShiftChanged={() => void cargarEstadoTurno()} />
+      )}
 
       {/* Modal confirmar eliminar plan */}
       {confirmarEliminarPlan && (
@@ -731,6 +781,15 @@ export function PagoPlanDetalleCajeraPage() {
                   <h2 className="truncate text-sm font-black text-white">{plan.nombre_completo}</h2>
                   <p className="mt-0.5 text-[11px] text-slate-300">CI: {plan.cedula_identidad || "S/CI"}</p>
                   <p className="text-[11px] text-slate-400">Cód: {plan.codigo_estudiante || "—"}</p>
+                  {plan.estudiante_activo === false || ["ABANDONO", "RETIRADO", "INACTIVO", "SUSPENDIDO"].includes((plan.estado_estudiante_codigo ?? "").toUpperCase()) ? (
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-red-600 px-2 py-0.5 text-[9px] font-black text-white shadow-xs">
+                      <AlertOctagon size={10} /> DADO DE BAJA ({plan.estado_estudiante_nombre ?? "Abandono"})
+                    </span>
+                  ) : (plan.estado_estudiante_codigo ?? "").toUpperCase() === "CONGELADO" ? (
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-500 px-2 py-0.5 text-[9px] font-black text-slate-900 shadow-xs">
+                      <PauseCircle size={10} /> MATRÍCULA CONGELADA
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -819,8 +878,16 @@ export function PagoPlanDetalleCajeraPage() {
               <p className="mt-1 text-[10px] text-indigo-600">El total del plan ya lo tiene descontado.</p>
               <button
                 type="button"
-                onClick={() => { setConfirmarEliminarAnticipo(true); setMensajeAnticipo(""); }}
-                className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-[10px] font-bold text-red-700 hover:bg-red-50 transition-colors"
+                onClick={() => {
+                  if (sinJornada) {
+                    showToast("Debes iniciar tu jornada de caja antes de quitar un anticipo.");
+                    return;
+                  }
+                  setConfirmarEliminarAnticipo(true);
+                  setMensajeAnticipo("");
+                }}
+                disabled={sinJornada}
+                className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-[10px] font-bold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45 transition-colors"
               >
                 <X size={11} /> Quitar anticipo
               </button>
@@ -868,7 +935,7 @@ export function PagoPlanDetalleCajeraPage() {
                   <p className="mt-1 text-[10px] font-semibold text-amber-700">Documento pendiente</p>
                 )}
                 {beca.observacion && <p className="mt-1 text-[10px] text-slate-500">{beca.observacion}</p>}
-                <button type="button" onClick={abrirModalBeca} className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sky-300 bg-white px-3 py-2 text-[11px] font-bold text-sky-700 hover:bg-sky-100 transition-colors">
+                <button type="button" onClick={abrirModalBeca} disabled={sinJornada} className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sky-300 bg-white px-3 py-2 text-[11px] font-bold text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-45 transition-colors">
                   <Gift size={13} /> Aplicar cobertura de beca
                 </button>
               </div>
@@ -888,6 +955,41 @@ export function PagoPlanDetalleCajeraPage() {
             PANEL DERECHO — Cuotas & Cobro
         ══════════════════════════════════ */}
         <div className="space-y-3">
+
+          {/* Banner de estudiante dado de baja */}
+          {(plan.estudiante_activo === false || ["ABANDONO", "RETIRADO", "INACTIVO", "SUSPENDIDO"].includes((plan.estado_estudiante_codigo ?? "").toUpperCase())) && (
+            <div className="rounded-2xl border-2 border-red-400 bg-red-50 p-4 shadow-sm text-red-900 flex items-start gap-3.5">
+              <div className="rounded-xl bg-red-600 p-2 text-white shrink-0 shadow-md">
+                <AlertOctagon size={22} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-black text-red-950 uppercase tracking-wide">
+                  COBRO BLOQUEADO — ESTUDIANTE DADO DE BAJA ({plan.estado_estudiante_nombre ?? "ABANDONO"})
+                </h3>
+                <p className="mt-1 text-xs text-red-800 leading-relaxed">
+                  Este estudiante ha sido retirado o se encuentra en estado de abandono académico. La institución no tiene servicio activo para este alumno.
+                  <strong> La recepción de cobros y adición de cargos ha sido inhabilitada</strong> para proteger el registro financiero.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Banner de estudiante congelado */}
+          {(plan.estado_estudiante_codigo ?? "").toUpperCase() === "CONGELADO" && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-sm text-amber-900 flex items-start gap-3.5">
+              <div className="rounded-xl bg-amber-500 p-2 text-slate-900 shrink-0 shadow-md">
+                <PauseCircle size={22} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-black text-amber-950 uppercase tracking-wide">
+                  MATRÍCULA CONGELADA
+                </h3>
+                <p className="mt-1 text-xs text-amber-800 leading-relaxed">
+                  El estudiante cuenta con matrícula en pausa/congelada. Sus cuotas pendientes no constituyen mora activa exigible mientras dure el período de suspensión autorizada.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Header de cuotas */}
           <div className="overflow-hidden rounded-2xl shadow-md">
@@ -918,24 +1020,39 @@ export function PagoPlanDetalleCajeraPage() {
                     Quitar selección
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={abrirModalCargo}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/20 px-3 py-1.5 text-[10px] font-black text-amber-300 hover:bg-amber-500/30 transition-colors shadow-xs"
-                  title="Agregar Kardex, Certificado, 2da/3ra Instancia u otros conceptos a cobrar"
-                >
-                  <PlusCircle size={12} />
-                  <span>Agregar Cargo</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={abrirModalCobro}
-                  disabled={seleccionados.size === 0}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-1.5 text-[10px] font-black text-white hover:bg-emerald-400 disabled:opacity-40 transition-colors shadow-md shadow-emerald-900/30"
-                >
-                  <ShoppingCart size={12} />
-                  Cobrar ({seleccionados.size})
-                </button>
+                {/* Acciones principales de cobro */}
+                {plan.estudiante_activo === false || ["ABANDONO", "RETIRADO", "INACTIVO", "SUSPENDIDO"].includes((plan.estado_estudiante_codigo ?? "").toUpperCase()) ? (
+                  <div className="rounded-lg bg-red-500/20 border border-red-500/40 px-3 py-1.5 text-[10px] font-bold text-red-200 flex items-center gap-1.5">
+                    <Lock size={12} className="text-red-300" />
+                    <span>Cobros bloqueados por baja</span>
+                  </div>
+                ) : sinJornada ? (
+                  <div className="rounded-lg bg-amber-500/20 border border-amber-400/50 px-3 py-1.5 text-[10px] font-bold text-amber-200 flex items-center gap-1.5">
+                    <Lock size={12} className="text-amber-300" />
+                    <span>Inicia tu jornada arriba para cobrar</span>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={abrirModalCargo}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/20 px-3 py-1.5 text-[10px] font-black text-amber-300 hover:bg-amber-500/30 transition-colors shadow-xs"
+                      title="Agregar Kardex, Certificado, 2da/3ra Instancia u otros conceptos a cobrar"
+                    >
+                      <PlusCircle size={12} />
+                      <span>Agregar Cargo</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={abrirModalCobro}
+                      disabled={seleccionados.size === 0}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-1.5 text-[10px] font-black text-white hover:bg-emerald-400 disabled:opacity-40 transition-colors shadow-md shadow-emerald-900/30"
+                    >
+                      <ShoppingCart size={12} />
+                      Cobrar ({seleccionados.size})
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 

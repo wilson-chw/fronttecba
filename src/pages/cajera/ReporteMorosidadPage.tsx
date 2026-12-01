@@ -1011,6 +1011,28 @@ export function ReporteMorosidadPage() {
           >
             🟡 Pendientes sin vencimiento ({data?.total_estudiantes_pendientes ?? 0})
           </button>
+          <button
+            type="button"
+            onClick={() => setEstadoPago("ABANDONO")}
+            className={`rounded-xl px-3.5 py-2 text-xs font-black transition-all ${
+              estadoPago === "ABANDONO"
+                ? "bg-red-700 text-white shadow-sm"
+                : "bg-white border border-red-200 text-red-700 hover:bg-red-50"
+            }`}
+          >
+            🚫 Bajas / Abandonos ({data?.total_estudiantes_abandonos ?? data?.distribucion_niveles?.ABANDONO ?? 0})
+          </button>
+          <button
+            type="button"
+            onClick={() => setEstadoPago("CONGELADO")}
+            className={`rounded-xl px-3.5 py-2 text-xs font-black transition-all ${
+              estadoPago === "CONGELADO"
+                ? "bg-amber-600 text-white shadow-sm"
+                : "bg-white border border-amber-200 text-amber-800 hover:bg-amber-50"
+            }`}
+          >
+            ❄️ Congelados ({data?.total_estudiantes_congelados ?? data?.distribucion_niveles?.CONGELADO ?? 0})
+          </button>
         </div>
 
         {/* Botones de Descarga */}
@@ -1120,7 +1142,19 @@ export function ReporteMorosidadPage() {
                   return (
                     <tr key={`${e.estudiante_id}-${e.plan_id}`} className="hover:bg-slate-50/80 transition-colors">
                       <td className="px-3 py-2.5">
-                        <span className="font-bold text-slate-900 block text-xs">{e.nombre_completo}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-900 block text-xs">{e.nombre_completo}</span>
+                          {(e.estado_pago === "ABANDONO" || e.es_baja) && (
+                            <span className="rounded bg-red-600 px-1.5 py-0.2 text-[8px] font-black text-white uppercase">
+                              Baja
+                            </span>
+                          )}
+                          {(e.estado_pago === "CONGELADO" || e.es_congelado) && (
+                            <span className="rounded bg-amber-500 px-1.5 py-0.2 text-[8px] font-black text-slate-900 uppercase">
+                              Congelado
+                            </span>
+                          )}
+                        </div>
                         <span className="text-[10px] text-slate-500 font-mono">
                           CI: {e.cedula_identidad}
                           {e.codigo_estudiante && ` · ${e.codigo_estudiante}`}
@@ -1146,7 +1180,11 @@ export function ReporteMorosidadPage() {
                       <td className="px-3 py-2.5 text-center">
                         <span
                           className={`inline-flex rounded-full border px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
-                            esMoroso
+                            e.estado_pago === "ABANDONO" || e.es_baja
+                              ? "border-red-300 bg-red-100 text-red-800"
+                              : e.estado_pago === "CONGELADO" || e.es_congelado
+                              ? "border-amber-300 bg-amber-100 text-amber-800"
+                              : esMoroso
                               ? e.nivel_atraso === "SEVERA"
                                 ? "border-rose-200 bg-rose-50 text-rose-700"
                                 : e.nivel_atraso === "MEDIA"
@@ -1157,7 +1195,15 @@ export function ReporteMorosidadPage() {
                               : "border-yellow-200 bg-yellow-50 text-yellow-700"
                           }`}
                         >
-                          {esMoroso ? e.nivel_atraso_label : esAlDia ? "Al día" : "Pendiente"}
+                          {e.estado_pago === "ABANDONO" || e.es_baja
+                            ? "Abandono / Retirado"
+                            : e.estado_pago === "CONGELADO" || e.es_congelado
+                            ? "Congelado"
+                            : esMoroso
+                            ? e.nivel_atraso_label
+                            : esAlDia
+                            ? "Al día"
+                            : "Pendiente"}
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-center">

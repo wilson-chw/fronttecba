@@ -2505,10 +2505,15 @@ export interface EstudianteMoraItem {
   total_items: number;
   items_pagados: number;
   monto_mora: number;
-  nivel_atraso: "LEVE" | "MEDIA" | "SEVERA" | "AL_DIA" | "PENDIENTE";
+  nivel_atraso: "LEVE" | "MEDIA" | "SEVERA" | "AL_DIA" | "PENDIENTE" | "ABANDONO" | "CONGELADO";
   nivel_atraso_label: string;
-  estado_pago: "MOROSO" | "AL_DIA" | "PENDIENTE";
+  estado_pago: "MOROSO" | "AL_DIA" | "PENDIENTE" | "ABANDONO" | "CONGELADO";
   estado_estudiante: string;
+  estado_estudiante_codigo?: string;
+  estudiante_activo?: boolean;
+  condicion_academica?: "REGULAR" | "ABANDONO" | "CONGELADO";
+  es_baja?: boolean;
+  es_congelado?: boolean;
   cuotas_detalle: CuotaMoraItem[];
 }
 
@@ -2556,7 +2561,11 @@ export interface ReporteMorosidadResponse {
     SEVERA: number;
     AL_DIA: number;
     PENDIENTE: number;
+    ABANDONO?: number;
+    CONGELADO?: number;
   };
+  total_estudiantes_abandonos?: number;
+  total_estudiantes_congelados?: number;
   por_carrera: CarreraMoraItem[];
   por_turno: Array<{ turno: string; turno_id?: number; monto_mora?: number; total_estudiantes?: number; morosos?: number; al_dia?: number }>;
   por_grupo: Array<{ grupo: string; grupo_id?: number; monto_mora?: number; total_estudiantes?: number; morosos?: number }>;
@@ -2574,6 +2583,7 @@ export async function fetchReporteMorosidad(params?: {
   anio?: number | "";
   nivel_atraso?: string;
   estado_pago?: string;
+  estado_academico?: string;
 }): Promise<ReporteMorosidadResponse> {
   const cleanParams: Record<string, any> = {};
   if (params?.carrera_id) cleanParams.carrera_id = params.carrera_id;
@@ -2585,6 +2595,7 @@ export async function fetchReporteMorosidad(params?: {
   if (params?.anio) cleanParams.anio = params.anio;
   if (params?.nivel_atraso) cleanParams.nivel_atraso = params.nivel_atraso;
   if (params?.estado_pago) cleanParams.estado_pago = params.estado_pago;
+  if (params?.estado_academico) cleanParams.estado_academico = params.estado_academico;
 
   const { data } = await api.get<ReporteMorosidadResponse>("/cajera/reporte-morosidad", {
     params: cleanParams,
@@ -2729,6 +2740,9 @@ export interface PlanPagoGuardado {
   telefono?: string | null;
   correo?: string | null;
   foto_perfil_url?: string | null;
+  estudiante_activo?: boolean;
+  estado_estudiante_codigo?: string | null;
+  estado_estudiante_nombre?: string | null;
   carrera_nombre?: string | null;
   periodo_nombre?: string | null;
   items: PlanPagoItem[];
@@ -2748,6 +2762,9 @@ export interface PlanPagoResumen {
   cedula_identidad?: string | null;
   codigo_estudiante?: string | null;
   carrera_nombre?: string | null;
+  estudiante_activo?: boolean;
+  estado_estudiante_codigo?: string | null;
+  estado_estudiante_nombre?: string | null;
   periodo_nombre?: string | null;
   total_items: number;
   items_pendientes: number;
@@ -3949,6 +3966,77 @@ export async function exportarPadronDeudoresPdf(periodoId: number): Promise<Blob
 
 export async function verificarDeudaEstudiante(estudianteId: number): Promise<VerificarDeudaEstudianteData> {
   const { data } = await api.get<VerificarDeudaEstudianteData>(`/cajera/estudiantes/${estudianteId}/verificar-deuda`);
+  return data;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PANEL DE CONTROL CAJERA
+// ═══════════════════════════════════════════════════════════════════════
+
+export interface PagoCobroCajera {
+  id: number;
+  numero_recibo: string;
+  fecha_pago: string | null;
+  creado_en: string | null;
+  monto: number;
+  metodo_pago: string;
+  concepto: string;
+  estado: string;
+  nombre_completo: string;
+  cedula_identidad: string;
+  carrera_nombre: string;
+}
+
+export interface ResumenCobrosCajera {
+  total_cobrado: number;
+  efectivo: number;
+  qr: number;
+  transferencia: number;
+  otros: number;
+  cantidad_recibos: number;
+}
+
+export interface MiPanelCajeraData {
+  fecha: string;
+  es_hoy: boolean;
+  cajera: string;
+  resumen: ResumenCobrosCajera;
+  pagos: PagoCobroCajera[];
+}
+
+export interface MisReportesCajeraData {
+  tipo_filtro: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  cajera: string;
+  resumen: ResumenCobrosCajera;
+  pagos: PagoCobroCajera[];
+}
+
+export interface MisReportesCajeraParams {
+  tipo_filtro?: "diario" | "semanal" | "personalizado";
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  metodo_pago?: string;
+}
+
+export async function fetchMiPanelCajera(fecha?: string): Promise<MiPanelCajeraData> {
+  const params: Record<string, string> = {};
+  if (fecha) params.fecha = fecha;
+  const { data } = await api.get<MiPanelCajeraData>("/cajera/mi-panel", { params });
+  return data;
+}
+
+export async function fetchMisReportesCajera(params: MisReportesCajeraParams): Promise<MisReportesCajeraData> {
+  const { data } = await api.get<MisReportesCajeraData>("/cajera/mis-reportes", { params });
+  return data;
+}
+
+export async function exportarReporteCobrosCajeraPdf(params: MisReportesCajeraParams): Promise<Blob> {
+  const { data } = await api.get<Blob>("/cajera/mis-reportes/exportar-pdf", {
+    params,
+    responseType: "blob",
+  });
   return data;
 }
 

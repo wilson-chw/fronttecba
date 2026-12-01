@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Receipt, Search, Trash2, WalletCards, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Lock, Receipt, Search, Trash2, WalletCards, X } from "lucide-react";
 
 import { PageHeader } from "../../components/PageHeader";
 import { TurnoCajaBanner } from "../../components/cajera/TurnoCajaBanner";
 import { Toast } from "../../components/Toast";
 import { useToast } from "../../hooks/useToast";
+import { useTurnoCajaCajero } from "../../hooks/useTurnoCajaCajero";
 import { useRealtimeRefresh } from "../../realtime/useRealtimeRefresh";
 import {
   eliminarPagosAnticiposEstudiante,
@@ -47,6 +48,7 @@ export function CobrosCajeraPage() {
   const [eliminando, setEliminando] = useState(false);
   const [mensajeElim, setMensajeElim] = useState("");
 
+  const { sinJornada, cargarEstadoTurno } = useTurnoCajaCajero();
   const { toast, showToast } = useToast();
 
   const load = async (term = search) => {
@@ -67,11 +69,18 @@ export function CobrosCajeraPage() {
   }, [search]);
 
   useRealtimeRefresh({
-    modules: ["estudiantes", "cajera", "matriculaciones"],
-    onRefresh: () => void load(),
+    modules: ["estudiantes", "cajera", "matriculaciones", "turnos_caja"],
+    onRefresh: () => {
+      void load();
+      void cargarEstadoTurno();
+    },
   });
 
   const abrirCobro = (item: EstudiantePorCobrar) => {
+    if (sinJornada) {
+      showToast("Debes iniciar tu jornada de caja antes de registrar un cobro.");
+      return;
+    }
     setStudent(item);
     setConcepto("GARANTIA");
     setMonto("50");
@@ -89,6 +98,10 @@ export function CobrosCajeraPage() {
 
   const registrar = async () => {
     if (!student) return;
+    if (sinJornada) {
+      setModalError("Debes iniciar tu jornada de caja antes de registrar pagos.");
+      return;
+    }
     const montoNum = Number(monto);
     if (!Number.isFinite(montoNum) || montoNum <= 0) {
       setModalError("Ingresá un monto mayor a cero.");
@@ -110,6 +123,9 @@ export function CobrosCajeraPage() {
       showToast("Cobro registrado correctamente");
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      if (typeof detail === "string" && detail.toLowerCase().includes("jornada")) {
+        void cargarEstadoTurno();
+      }
       setModalError(typeof detail === "string" ? detail : "No se pudo registrar el cobro.");
     } finally {
       setSaving(false);
@@ -118,6 +134,10 @@ export function CobrosCajeraPage() {
 
   const confirmarEliminarPagos = async () => {
     if (!estudianteAEliminar) return;
+    if (sinJornada) {
+      showToast("Debes iniciar tu jornada de caja antes de realizar operaciones.");
+      return;
+    }
     setEliminando(true);
     setMensajeElim("");
     try {
@@ -126,8 +146,9 @@ export function CobrosCajeraPage() {
       setEstudianteAEliminar(null);
       await load();
       showToast(res.mensaje);
-    } catch {
-      setMensajeElim("Error al eliminar los pagos/anticipos.");
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      setMensajeElim(typeof detail === "string" ? detail : "Error al eliminar los pagos/anticipos.");
     } finally {
       setEliminando(false);
     }
@@ -141,7 +162,12 @@ export function CobrosCajeraPage() {
         description="Registrá garantías o anticipos de estudiantes preinscritos antes de que el administrador les asigne materias."
       />
 
-      <TurnoCajaBanner onShiftChanged={() => void load()} />
+      <TurnoCajaBanner
+        onShiftChanged={() => {
+          void load();
+          void cargarEstadoTurno();
+        }}
+      />
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="relative">
@@ -221,17 +247,27 @@ export function CobrosCajeraPage() {
                   <button
                     type="button"
                     onClick={() => abrirCobro(item)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[10.5px] font-bold text-white hover:bg-emerald-700 transition-colors"
+                    disabled={sinJornada}
+                    title={sinJornada ? "Inicia tu jornada de caja para cobrar" : "Registrar cobro"}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[10.5px] font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 transition-colors"
                   >
-                    <Receipt size={11} />
+                    {sinJornada ? <Lock size={11} /> : <Receipt size={11} />}
                     Cobrar
                   </button>
                   {item.cantidad_pagos > 0 && (
                     <button
                       type="button"
-                      onClick={() => { setEstudianteAEliminar(item); setMensajeElim(""); }}
-                      title="Eliminar pagos/anticipos"
-                      className="inline-flex items-center justify-center rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 hover:bg-red-100 transition-colors"
+                      onClick={() => {
+                        if (sinJornada) {
+                          showToast("Debes iniciar tu jornada de caja antes de eliminar pagos.");
+                          return;
+                        }
+                        setEstudianteAEliminar(item);
+                        setMensajeElim("");
+                      }}
+                      disabled={sinJornada}
+                      title={sinJornada ? "Inicia tu jornada de caja para eliminar pagos" : "Eliminar pagos/anticipos"}
+                      className="inline-flex items-center justify-center rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
                     >
                       <Trash2 size={12} />
                     </button>

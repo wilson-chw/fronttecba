@@ -67,6 +67,8 @@ import { PagoPlanDetalleCajeraPage } from "../pages/cajera/PagoPlanDetalleCajera
 import { HistorialPagosPlanCajeraPage } from "../pages/cajera/HistorialPagosPlanCajeraPage";
 import { ReporteMorosidadPage } from "../pages/cajera/ReporteMorosidadPage";
 import { TurnosCajaPage } from "../pages/cajera/TurnosCajaPage";
+import PanelControlCajeraPage from "../pages/cajera/PanelControlCajeraPage";
+import ReportesCobroCajeraPage from "../pages/cajera/ReportesCobroCajeraPage";
 import { ReporteAbandonoPage } from "../pages/ReporteAbandono";
 import { EstadoEstudiantePage } from "../pages/EstadoEstudiante";
 
@@ -170,13 +172,15 @@ export function AppRouter() {
         </Route>
 
         <Route element={<CajeraLayout />}>
-          {/* Rutas habilitadas para el operador de CAJAS: Cobros, Búsqueda de plan, Detalle de cuotas y comprobantes */}
+          {/* Rutas habilitadas para el operador de CAJAS: Panel de control, Cobros, Búsqueda de plan, Reportes de Cobro */}
           <Route element={<RolGuard allowed={[ROLE_ADMIN_CAJERA, ROLE_ADMIN, ROLE_CAJAS]} />}>
+            <Route path="/cajera/panel-control"   element={<PanelControlCajeraPage />} />
             <Route path="/cajera/cobros"          element={<CobrosCajeraPage />} />
             <Route path="/cajera/turnos"          element={<TurnosCajaPage />} />
             <Route path="/cajera/pagos-plan"      element={<PagosPlanCajeraPage />} />
             <Route path="/cajera/pagos-plan/:planId" element={<PagoPlanDetalleCajeraPage />} />
             <Route path="/cajera/pagos-plan/:planId/historial" element={<HistorialPagosPlanCajeraPage />} />
+            <Route path="/cajera/mis-reportes"    element={<ReportesCobroCajeraPage />} />
           </Route>
           {/* Rutas reservadas para ADMIN_CAJERA y ADMIN */}
           <Route element={<RolGuard allowed={[ROLE_ADMIN_CAJERA, ROLE_ADMIN]} />}>

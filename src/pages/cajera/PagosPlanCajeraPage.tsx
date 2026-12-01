@@ -3,7 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { AlertCircle, Receipt, Search, Trash2, WalletCards } from "lucide-react";
 
 import { PageHeader } from "../../components/PageHeader";
+import { TurnoCajaBanner } from "../../components/cajera/TurnoCajaBanner";
 import { PaginationControls } from "../../components/PaginationControls";
+import { useTurnoCajaCajero } from "../../hooks/useTurnoCajaCajero";
 import { useRealtimeRefresh } from "../../realtime/useRealtimeRefresh";
 import {
   eliminarPlanPago,
@@ -38,6 +40,8 @@ export function PagosPlanCajeraPage() {
   const [eliminando, setEliminando] = useState(false);
   const [mensajeElim, setMensajeElim] = useState("");
 
+  const { esCajasOperativo, sinJornada, cargarEstadoTurno } = useTurnoCajaCajero();
+
   const cargar = async (term = search) => {
     setLoading(true);
     setError("");
@@ -57,8 +61,11 @@ export function PagosPlanCajeraPage() {
   }, [search]);
 
   useRealtimeRefresh({
-    modules: ["cajera", "estudiantes", "matriculaciones"],
-    onRefresh: () => void cargar(),
+    modules: ["cajera", "estudiantes", "matriculaciones", "turnos_caja"],
+    onRefresh: () => {
+      void cargar();
+      void cargarEstadoTurno();
+    },
   });
 
   const totalPages = Math.max(1, Math.ceil(planes.length / pageSize));
@@ -90,6 +97,10 @@ export function PagosPlanCajeraPage() {
         title="Búsqueda de plan"
         description="Buscá estudiantes con plan registrado y abrí el detalle para cobrar cuotas, conceptos o ver su historial."
       />
+
+      {esCajasOperativo && (
+        <TurnoCajaBanner onShiftChanged={() => void cargarEstadoTurno()} />
+      )}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="relative">
@@ -147,7 +158,18 @@ export function PagosPlanCajeraPage() {
                   onClick={() => navigate(`/cajera/pagos-plan/${item.id}`)}
                   className="col-span-4 text-left hover:opacity-80 transition-opacity"
                 >
-                  <p className="text-sm font-bold text-slate-800">{item.nombre_completo}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-bold text-slate-800">{item.nombre_completo}</p>
+                    {item.estudiante_activo === false || ["ABANDONO", "RETIRADO", "INACTIVO", "SUSPENDIDO"].includes((item.estado_estudiante_codigo ?? "").toUpperCase()) ? (
+                      <span className="rounded-md bg-red-100 text-red-700 border border-red-200 px-1.5 py-0.2 text-[9px] font-bold">
+                        Baja ({item.estado_estudiante_nombre ?? "Abandono"})
+                      </span>
+                    ) : (item.estado_estudiante_codigo ?? "").toUpperCase() === "CONGELADO" ? (
+                      <span className="rounded-md bg-amber-100 text-amber-700 border border-amber-200 px-1.5 py-0.2 text-[9px] font-bold">
+                        Congelado
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="text-[11px] text-slate-500">
                     CI: {item.cedula_identidad || "S/CI"} · Plan #{item.id}
                   </p>
@@ -194,9 +216,14 @@ export function PagosPlanCajeraPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => { setPlanAEliminar(item); setMensajeElim(""); }}
-                    title="Eliminar plan"
-                    className="inline-flex items-center justify-center rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 hover:bg-red-100 transition-colors"
+                    onClick={() => {
+                      if (sinJornada) return;
+                      setPlanAEliminar(item);
+                      setMensajeElim("");
+                    }}
+                    disabled={sinJornada}
+                    title={sinJornada ? "Inicia tu jornada de caja para eliminar planes" : "Eliminar plan"}
+                    className="inline-flex items-center justify-center rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
                   >
                     <Trash2 size={12} />
                   </button>
