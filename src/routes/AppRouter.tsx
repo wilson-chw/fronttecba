@@ -66,6 +66,7 @@ import { TurnosCajaPage } from "../pages/cajera/TurnosCajaPage";
 import PanelControlCajeraPage from "../pages/cajera/PanelControlCajeraPage";
 import ReportesCobroCajeraPage from "../pages/cajera/ReportesCobroCajeraPage";
 import { LicenciasPage } from "../pages/Licencias";
+import { RevisionNotasPage } from "../pages/RevisionNotas";
 import { EstadoEstudiantePage } from "../pages/EstadoEstudiante";
 
 function ProtectedRoute() {
@@ -220,6 +221,7 @@ export function AppRouter() {
             <Route path="/admin/panel-alumnos"     element={<PanelAlumnosPage />} />
             <Route path="/admin/asistencias"       element={<AsistenciasPage />} />
             <Route path="/admin/licencias" element={<LicenciasPage />} />
+            <Route path="/admin/revision-notas" element={<RevisionNotasPage />} />
             <Route path="/admin/estado-estudiante" element={<EstadoEstudiantePage />} />
           </Route>
 
