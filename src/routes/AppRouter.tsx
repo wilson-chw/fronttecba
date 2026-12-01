@@ -43,6 +43,7 @@ import { ReportesPage } from "../pages/Reportes";
 import { DashboardDocentePage } from "../pages/docente/DashboardDocente";
 import { MisMateriasDocentePage } from "../pages/docente/MisMateriasDocente";
 import { HorarioDocentePage } from "../pages/docente/HorarioDocente";
+import { AsignacionNotasDocentePage } from "../pages/docente/AsignacionNotasDocente";
 import { DashboardSecretariaPage } from "../pages/secretaria/DashboardSecretaria";
 import { DashboardMKTPage } from "../pages/mkt/DashboardMKT";
 import { InscripcionMKTPage } from "../pages/mkt/InscripcionMKT";
@@ -142,6 +143,8 @@ export function AppRouter() {
             <Route path="/docente/materias"       element={<MisMateriasDocentePage />} />
             <Route path="/docente/horario"        element={<HorarioDocentePage />} />
             <Route path="/docente/calificaciones" element={<CalificacionesPage />} />
+            <Route path="/docente/asignacion-notas" element={<AsignacionNotasDocentePage />} />
+            <Route path="/docente/desglose-notas" element={<AsignacionNotasDocentePage />} />
           </Route>
         </Route>
 

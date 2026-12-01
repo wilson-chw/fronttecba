@@ -772,3 +772,15 @@ En esta sección se documentan de forma cronológica y técnica todos los avance
 #### 5. Correcciones de Integridad y Robustez en Backend
 - Eliminación de consultas con referencias a columnas inexistentes (`oa.aula`, `u.username` ajustado a `u.nombre_usuario`).
 - Corrección de filtros de estado en tablas catálogo reemplazando `eliminado_en IS NULL` por `activo IS TRUE`.
+
+## Actualizaciones recientes (Caja, Licencias y Notas)
+- **Panel de Control de Caja (`DashboardCajera.tsx`)**:
+  - Desglose de **Ingreso Actual**, **Ingreso Extra (Deuda Anterior)** y **Recaudado Total** por carrera y en el modal de detalle por estudiante.
+  - Botón **Exportar PDF** tanto en el encabezado del Panel de Control de Caja como en el modal de detalle de alumnos.
+- **Planes de Pago (`PlanPagoCajera.tsx`)**:
+  - Aislamiento de anticipos/pagos de gestiones anteriores al generar un nuevo plan (`solo_disponibles=true`).
+  - Visualización de **Semestre / Nivel** y **Turno** en la tarjeta de verificación del estudiante.
+- **Licencias y Permisos (`Licencias.tsx`)**:
+  - Reemplazo de *Reporte Abandono* por **Licencias** (`/admin/licencias` y `/secretaria/licencias`) con justificación automática de faltas previas.
+- **Revisión de Notas (`RevisionNotas.tsx`)**:
+  - Nueva vista `/admin/revision-notas` para revisar el emparejamiento de notas finales importadas e importar lotes CSV.

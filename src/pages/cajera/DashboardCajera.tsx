@@ -21,7 +21,31 @@ import {
   Square,
   RefreshCw,
   Layers,
+  FileDown,
 } from "lucide-react";
+
+function openPrintPdf(title: string, subtitle: string, headers: string[], rows: (string | number)[][]) {
+  const win = window.open("", "_blank", "width=1024,height=768");
+  if (!win) return;
+  const ths = headers.map((h) => `<th>${h}</th>`).join("");
+  const trs = rows
+    .map((r) => `<tr>${r.map((c) => `<td>${String(c)}</td>`).join("")}</tr>`)
+    .join("");
+  win.document.write(`<!doctype html><html><head><title>${title}</title>
+    <style>
+      body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}
+      h1{font-size:16px;margin:0 0 4px} p{font-size:11px;color:#64748b;margin:0 0 14px}
+      table{width:100%;border-collapse:collapse;font-size:10px}
+      th,td{border:1px solid #cbd5e1;padding:5px 7px;text-align:left}
+      th{background:#f1f5f9;font-weight:700}
+      @media print{body{padding:0}}
+    </style></head><body>
+    <h1>${title}</h1><p>${subtitle}</p>
+    <table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>
+    <script>window.onload=()=>{window.print();}</script>
+  </body></html>`);
+  win.document.close();
+}
 import {
   fetchDashboardCajera,
   type DashboardCajeraEstudiante,
@@ -365,6 +389,37 @@ export function DashboardCajeraPage() {
         eyebrow="Módulo de Caja"
         title="Panel de control de Caja"
         description="Filtro de períodos académicos, segmentación de estudiantes, balance financiero y recaudación por carrera."
+        action={
+          <button
+            type="button"
+            disabled={!data}
+            onClick={() => {
+              if (!data) return;
+              openPrintPdf(
+                "TECBA — Panel de Control de Caja",
+                `Generado: ${new Date().toLocaleString("es-BO")}`,
+                ["Carrera", "Total", "Inscriptos", "Becados", "Abandonos", "Congelados", "Ingreso Actual (Bs)", "Ingreso Extra (Bs)", "Recaudado Total (Bs)", "Becas (Bs)", "Deuda Real (Bs)"],
+                carreras.map((c) => [
+                  c.carrera_nombre,
+                  c.total_estudiantes ?? c.estudiantes_con_plan ?? 0,
+                  c.inscritos ?? c.estudiantes_con_plan ?? 0,
+                  c.becados ?? 0,
+                  c.abandonos ?? 0,
+                  c.congelados ?? 0,
+                  fmtMoney(c.total_pagado),
+                  fmtMoney(Number((c as any).ingreso_extra || 0)),
+                  fmtMoney((c.total_pagado || 0) + Number((c as any).ingreso_extra || 0)),
+                  fmtMoney(c.total_beca ?? 0),
+                  fmtMoney(c.saldo),
+                ]),
+              );
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-700 disabled:opacity-40"
+          >
+            <FileDown size={14} />
+            Exportar PDF
+          </button>
+        }
       />
 
       <TurnoCajaBanner className="mb-6" />
@@ -1031,14 +1086,43 @@ export function DashboardCajeraPage() {
                   <p className="mt-0.5 text-[11px] text-slate-500">{detalleFiltro.subtitulo}</p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setDetalleFiltro(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                aria-label="Cerrar detalle"
-              >
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={detalleRows.length === 0}
+                  onClick={() => {
+                    openPrintPdf(
+                      `TECBA — ${detalleFiltro.titulo}`,
+                      `Estudiantes listados: ${detalleRows.length} · ${new Date().toLocaleString("es-BO")}`,
+                      ["Estudiante", "CI", "Código", "Carrera", "Estado", "Total Plan", "Beca", "Extra", "Pagado", "Deuda Real"],
+                      detalleRows.map((e) => [
+                        e.nombre_completo,
+                        e.cedula_identidad || "S/CI",
+                        e.codigo_estudiante || "S/C",
+                        e.carrera_nombre,
+                        e.estado_estudiante || "INSCRITO",
+                        e.plan_id ? `Bs ${fmtMoney(e.total_plan)}` : "Sin plan",
+                        e.total_beca > 0 ? `Bs ${fmtMoney(e.total_beca)}` : "—",
+                        Number((e as any).ingreso_extra || 0) > 0 ? `Bs ${fmtMoney(Number((e as any).ingreso_extra || 0))}` : "—",
+                        e.plan_id ? `Bs ${fmtMoney(e.total_pagado)}` : "—",
+                        (e.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO" && e.plan_id ? `Bs ${fmtMoney(e.saldo)}` : "—",
+                      ]),
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-700 disabled:opacity-40"
+                >
+                  <FileDown size={14} />
+                  Exportar PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetalleFiltro(null)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  aria-label="Cerrar detalle"
+                >
                 <X size={18} />
               </button>
+              </div>
             </div>
 
             <div className="space-y-4 p-5">

@@ -24,6 +24,7 @@ const navItems = [
   { label: "Mis Materias",    path: "/docente/materias",       icon: BookOpen        },
   { label: "Mi Horario",      path: "/docente/horario",        icon: CalendarDays    },
   { label: "Notas Finales",   path: "/docente/calificaciones", icon: Award           },
+  { label: "Desglose de Notas", path: "/docente/desglose-notas", icon: Award         },
 ];
 
 export function DocenteLayout() {
