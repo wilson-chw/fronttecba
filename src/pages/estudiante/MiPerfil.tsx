@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { api } from "../../api/client";
 import {
   AlertCircle,
   Award,
@@ -1001,7 +1002,7 @@ export function MiPerfilPage() {
         </div>
       </div>
 
-      {/* BLOQUE 4: Información Adicional */}
+      {/* BLOQUE 4: Documentos Personales (Título de Bachiller y Fotocopia de CI) */}
       <div
         style={{
           background: "#ffffff",
@@ -1011,7 +1012,6 @@ export function MiPerfilPage() {
           overflow: "hidden",
         }}
       >
-        {/* Encabezado Azul Marino */}
         <div
           style={{
             background: "#0b1d3a",
@@ -1036,9 +1036,112 @@ export function MiPerfilPage() {
               fontWeight: 800,
             }}
           >
-            i
+            D
           </div>
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Información Adicional</h3>
+          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Documentos Personales (PDF / Foto)</h3>
+        </div>
+
+        <div style={{ padding: 20, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 }}>
+          {[
+            { key: "bachiller", label: "Título de Bachiller", url: (perfil as any)?.titulo_bachiller_url || (perfil as any)?.datos_personales?.titulo_bachiller_url },
+            { key: "ci", label: "Fotocopia de CI", url: (perfil as any)?.fotocopia_ci_url || (perfil as any)?.datos_personales?.fotocopia_ci_url },
+          ].map((docItem) => {
+            const cargado = Boolean(docItem.url);
+            return (
+              <div
+                key={docItem.key}
+                style={{
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 12,
+                  padding: 14,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  background: "#f8fafc",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>{docItem.label}</div>
+                  <span
+                    style={{
+                      display: "inline-block",
+                      marginTop: 4,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: "2px 8px",
+                      borderRadius: 999,
+                      background: cargado ? "#dcfce7" : "#fef3c7",
+                      color: cargado ? "#166534" : "#92400e",
+                    }}
+                  >
+                    {cargado ? "Cargado" : "No cargado"}
+                  </span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {cargado && (
+                    <a
+                      href={docItem.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Ver documento"
+                      style={{
+                        padding: "6px 10px",
+                        borderRadius: 8,
+                        border: "1px solid #cbd5e1",
+                        background: "#fff",
+                        color: "#0f172a",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        textDecoration: "none",
+                      }}
+                    >
+                      👁 Ver
+                    </a>
+                  )}
+                  <label
+                    style={{
+                      padding: "6px 12px",
+                      borderRadius: 8,
+                      background: "#0d9488",
+                      color: "#fff",
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {cargado ? "Actualizar" : "Cargar"}
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      style={{ display: "none" }}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const fd = new FormData();
+                        fd.append("file", file);
+                        try {
+                          await api.post(`/estudiantes/mi-perfil/documento?tipo=${docItem.key}`, fd, {
+                            headers: { "Content-Type": "multipart/form-data" },
+                          });
+                          window.location.reload();
+                        } catch {
+                          alert("No se pudo subir el documento.");
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {false && (
+      <div>
+        <div>
+          <h3>Información Adicional</h3>
         </div>
 
         {/* 3 Columnas Horizontales */}
@@ -1148,6 +1251,7 @@ export function MiPerfilPage() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }
