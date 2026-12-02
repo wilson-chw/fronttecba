@@ -1,581 +1,530 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
-  ArrowRight,
-  BookOpen,
+  Award,
   Calendar,
-  CalendarRange,
-  CheckCircle2,
-  GraduationCap,
-  Layers,
-  Trash2,
-  UserPlus,
-  UsersRound,
-  WalletCards,
+  CheckSquare,
+  ChevronDown,
+  CreditCard,
+  Search,
+  Snowflake,
+  Square,
+  UserCheck,
+  UserMinus,
+  Users,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-
-import "../assets/css/statcard.css";
-import { fetchDashboardResumen, limpiarTodasMatriculaciones } from "../api/client";
+import { api } from "../api/client";
 import { PageHeader } from "../components/PageHeader";
-import { StatCard } from "../components/StatCard";
-import {
-  EstudiantesCarreraChart,
-  EvolucionMatriculasChart,
-  ModalidadDonutChart,
-  TopMateriasChart,
-} from "../components/charts/DashboardCharts";
-import { useRealtimeRefresh } from "../realtime/useRealtimeRefresh";
-import type { DashboardResumen } from "../types/api";
-import { formatFecha } from "../utils/format";
 
-function fmt(value: number) {
-  return value.toLocaleString("es-BO");
+interface PeriodoOption {
+  id: number;
+  nombre: string;
+  codigo: string;
+  activo: boolean;
+  actual: boolean;
 }
 
-function iniciales(nombre: string) {
-  return nombre
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join("")
-    .toUpperCase();
+interface EstudianteResumen {
+  estudiante_id: number;
+  nombre_completo: string;
+  cedula_identidad: string;
+  codigo_estudiante: string;
+  estado_codigo: string;
+  estado_nombre: string;
+  carrera_nombre: string;
+  tiene_plan: boolean;
+  es_becado: boolean;
 }
 
-/** Extrae un texto seguro de un error de axios; `detail` puede ser string, lista u objeto. */
-function mensajeError(err: unknown, fallback: string): string {
-  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-  if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) {
-    const partes = detail
-      .map((item) =>
-        item && typeof item === "object" && "msg" in item
-          ? String((item as { msg: unknown }).msg)
-          : String(item)
-      )
-      .filter(Boolean);
-    return partes.length > 0 ? partes.join(" ") : fallback;
-  }
-  if (detail && typeof detail === "object" && "msg" in detail) {
-    return String((detail as { msg: unknown }).msg);
-  }
-  return fallback;
+interface AcademicoResumenResponse {
+  periodos_disponibles: PeriodoOption[];
+  periodos_seleccionados: number[];
+  total_inscritos: number;
+  regulares: number;
+  con_plan_pagos: number;
+  becados: number;
+  abandonos: number;
+  congelados: number;
+  carreras_resumen?: { carrera_nombre: string; cantidad: number }[];
+  carreras_detalle?: { carrera_nombre: string; grupo_nombre: string; turno_nombre: string; cantidad: number }[];
+  estudiantes: EstudianteResumen[];
 }
+
+const DONUT_COLORS = ["#0d9488", "#0284c7", "#7c3aed", "#d97706", "#e11d48", "#059669", "#4f46e5"];
+
+type CardKey =
+  | "total_inscritos"
+  | "regulares"
+  | "con_plan_pagos"
+  | "becados"
+  | "abandonos"
+  | "congelados";
 
 export function DashboardPage() {
-  const navigate = useNavigate();
-
-  const [data, setData] = useState<DashboardResumen | null>(null);
+  const [data, setData] = useState<AcademicoResumenResponse | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [initialized, setInitialized] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Estado del modal de limpieza
-  const [modalLimpiar, setModalLimpiar] = useState(false);
-  const [limpiando, setLimpiando] = useState(false);
-  const [resultadoLimpieza, setResultadoLimpieza] = useState<{
-    mensaje: string;
-    eliminados: {
-      inscripciones: number;
-      matriculaciones: number;
-      detalle_asistencia: number;
-      estudiante_carreras: number;
-    };
-    estudiantes_actualizados: number;
-  } | null>(null);
-  const [errorLimpieza, setErrorLimpieza] = useState("");
+  const [modalCard, setModalCard] = useState<{ key: CardKey; title: string } | null>(null);
+  const [modalSearch, setModalSearch] = useState("");
 
-  const load = async () => {
+  const loadResumen = useCallback(async (ids?: number[]) => {
+    setLoading(true);
     try {
-      setError("");
-      const res = await fetchDashboardResumen();
-      setData(res);
-    } catch {
-      setError("No se pudo cargar el resumen. Verificá la conexión con el servidor.");
+      const params: Record<string, string> = {};
+      if (ids && ids.length > 0) {
+        params.periodos = ids.join(",");
+      }
+      const res = await api.get<AcademicoResumenResponse>("/dashboard/academico-resumen", { params });
+      setData(res.data);
+      if (!initialized) {
+        setSelectedIds(res.data.periodos_seleccionados || []);
+        setInitialized(true);
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, [initialized]);
 
   useEffect(() => {
-    void load();
+    void loadResumen();
+  }, [loadResumen]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  useRealtimeRefresh({
-    modules: ["dashboard", "carreras", "asignaturas", "estudiantes", "matriculaciones", "asistencias", "mallas"],
-    onRefresh: () => void load(),
-  });
-
-  const handleLimpiarMatriculaciones = async () => {
-    setLimpiando(true);
-    setErrorLimpieza("");
-    try {
-      const res = await limpiarTodasMatriculaciones();
-      setResultadoLimpieza({
-        mensaje: res?.mensaje ?? "Se eliminaron los registros de matrículas e inscripciones.",
-        eliminados: {
-          inscripciones: res?.eliminados?.inscripciones ?? 0,
-          matriculaciones: res?.eliminados?.matriculaciones ?? 0,
-          detalle_asistencia: res?.eliminados?.detalle_asistencia ?? 0,
-          estudiante_carreras: res?.eliminados?.estudiante_carreras ?? 0,
-        },
-        estudiantes_actualizados: res?.estudiantes_actualizados ?? 0,
-      });
-      void load(); // Recargar métricas del dashboard
-    } catch (err) {
-      setErrorLimpieza(
-        mensajeError(err, "No se pudo ejecutar la limpieza. Intenta de nuevo.")
-      );
-    } finally {
-      setLimpiando(false);
+  const togglePeriodo = (id: number) => {
+    const next = selectedIds.includes(id)
+      ? selectedIds.filter((x) => x !== id)
+      : [...selectedIds, id];
+    setSelectedIds(next);
+    if (next.length > 0) {
+      void loadResumen(next);
     }
   };
 
-  const cerrarModal = () => {
-    setModalLimpiar(false);
-    setResultadoLimpieza(null);
-    setErrorLimpieza("");
+  const selectAllPeriodos = () => {
+    const allIds = (data?.periodos_disponibles || []).map((p) => p.id);
+    setSelectedIds(allIds);
+    if (allIds.length > 0) {
+      void loadResumen(allIds);
+    }
   };
 
-  const totalCarreras = data?.total_carreras ?? 0;
-  const carrerasActivas = data?.total_carreras_activas ?? 0;
-  const totalEstudiantes = data?.total_estudiantes ?? 0;
-  const estudiantesActivos = data?.total_estudiantes_activos ?? totalEstudiantes;
-  const totalMatriculas = data?.total_matriculas ?? 0;
-  const totalInscripciones = data?.total_inscripciones ?? data?.total_matriculaciones ?? 0;
-  const totalEstudiantesInscriptos = data?.total_estudiantes_inscriptos ?? 0;
-  const materiasMalla = data?.total_asignaturas_malla ?? data?.malla_vigente?.total_asignaturas ?? 0;
+  const clearPeriodos = () => {
+    setSelectedIds([]);
+  };
 
-  const carreras = data?.matriculaciones_por_carrera ?? [];
-  const maxEstudiantesCarrera = Math.max(...carreras.map((c) => c.total_estudiantes), 1);
-  const periodo = data?.periodo_actual;
-  const malla = data?.malla_vigente;
+  const periodosLabel = useMemo(() => {
+    const total = data?.periodos_disponibles.length ?? 0;
+    if (selectedIds.length === 0) return "Ningún período seleccionado";
+    if (total > 0 && selectedIds.length === total) return `Todos los períodos (${total})`;
+    if (selectedIds.length === 1) {
+      const found = data?.periodos_disponibles.find((p) => p.id === selectedIds[0]);
+      return found ? found.nombre : "1 período";
+    }
+    return `${selectedIds.length} períodos seleccionados`;
+  }, [data, selectedIds]);
 
-  const rangoPeriodo = periodo?.fecha_inicio
-    ? `${formatFecha(periodo.fecha_inicio)} — ${
-        periodo.fecha_fin ? formatFecha(periodo.fecha_fin) : "presente"
-      }`
-    : "Fechas no definidas";
+  const cards: {
+    key: CardKey;
+    title: string;
+    value: number;
+    subtitle: string;
+    icon: typeof Users;
+    accent: string;
+    bg: string;
+  }[] = [
+    {
+      key: "total_inscritos",
+      title: "Total Inscriptos",
+      value: selectedIds.length === 0 ? 0 : (data?.total_inscritos ?? 0),
+      subtitle: "Estudiantes activos en los períodos",
+      icon: Users,
+      accent: "text-emerald-700",
+      bg: "border-emerald-200 bg-emerald-50/60",
+    },
+    {
+      key: "regulares",
+      title: "Estudiantes Regulares",
+      value: selectedIds.length === 0 ? 0 : (data?.regulares ?? 0),
+      subtitle: "Inscriptos sin beca activa",
+      icon: UserCheck,
+      accent: "text-sky-700",
+      bg: "border-sky-200 bg-sky-50/60",
+    },
+    {
+      key: "con_plan_pagos",
+      title: "Con Plan de Pagos",
+      value: selectedIds.length === 0 ? 0 : (data?.con_plan_pagos ?? 0),
+      subtitle: "Tienen plan generado en caja",
+      icon: CreditCard,
+      accent: "text-teal-700",
+      bg: "border-teal-200 bg-teal-50/60",
+    },
+    {
+      key: "becados",
+      title: "Becados",
+      value: selectedIds.length === 0 ? 0 : (data?.becados ?? 0),
+      subtitle: "Cuentan con beca activa",
+      icon: Award,
+      accent: "text-violet-700",
+      bg: "border-violet-200 bg-violet-50/60",
+    },
+    {
+      key: "abandonos",
+      title: "Abandonos",
+      value: selectedIds.length === 0 ? 0 : (data?.abandonos ?? 0),
+      subtitle: "Estudiantes en estado abandono",
+      icon: UserMinus,
+      accent: "text-red-700",
+      bg: "border-red-200 bg-red-50/60",
+    },
+    {
+      key: "congelados",
+      title: "Congelados",
+      value: selectedIds.length === 0 ? 0 : (data?.congelados ?? 0),
+      subtitle: "Matrícula congelada",
+      icon: Snowflake,
+      accent: "text-amber-700",
+      bg: "border-amber-200 bg-amber-50/60",
+    },
+  ];
+
+  const modalStudents = useMemo(() => {
+    if (!modalCard || !data || selectedIds.length === 0) return [];
+    const base = data.estudiantes.filter((e) => {
+      switch (modalCard.key) {
+        case "total_inscritos":
+          return e.estado_codigo === "INSCRITO";
+        case "regulares":
+          return e.estado_codigo === "INSCRITO" && !e.es_becado;
+        case "con_plan_pagos":
+          return e.tiene_plan;
+        case "becados":
+          return e.es_becado;
+        case "abandonos":
+          return e.estado_codigo === "ABANDONO";
+        case "congelados":
+          return e.estado_codigo === "CONGELADO";
+      }
+    });
+    const q = modalSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (e) =>
+        e.nombre_completo.toLowerCase().includes(q) ||
+        e.cedula_identidad.toLowerCase().includes(q) ||
+        e.codigo_estudiante.toLowerCase().includes(q) ||
+        e.carrera_nombre.toLowerCase().includes(q),
+    );
+  }, [modalCard, data, selectedIds, modalSearch]);
 
   return (
-    <section className="space-y-3 pb-6">
+    <div className="space-y-6">
       <PageHeader
-        eyebrow="Principal / Dashboard"
-        title="Dashboard académico"
-        description="Resumen general de la gestión académica de la institución"
+        eyebrow="Panel Académico"
+        title="Dashboard Académico"
+        description="Selecciona uno o varios períodos académicos para ver el reporte de población estudiantil."
         action={
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {periodo && (
-              <span className="app-badge app-badge-success">
-                <Calendar size={12} />
-                {periodo.nombre}
-              </span>
+          <div className="relative" ref={dropdownRef}>
+            <button
+              type="button"
+              onClick={() => setDropdownOpen((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm hover:border-teal-400"
+            >
+              <Calendar className="h-4 w-4 text-teal-600" />
+              <span>{periodosLabel}</span>
+              <ChevronDown className="h-4 w-4 text-slate-400" />
+            </button>
+
+            {dropdownOpen && (
+              <div className="absolute right-0 z-30 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={selectAllPeriodos}
+                    className="font-bold text-teal-700 hover:underline"
+                  >
+                    Seleccionar todos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearPeriodos}
+                    className="font-semibold text-slate-500 hover:text-slate-800"
+                  >
+                    Limpiar
+                  </button>
+                </div>
+
+                <div className="max-h-64 space-y-1 overflow-y-auto">
+                  {(data?.periodos_disponibles || []).map((p) => {
+                    const checked = selectedIds.includes(p.id);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => togglePeriodo(p.id)}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs hover:bg-slate-50"
+                      >
+                        {checked ? (
+                          <CheckSquare className="h-4 w-4 shrink-0 text-teal-600" />
+                        ) : (
+                          <Square className="h-4 w-4 shrink-0 text-slate-300" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-slate-800">{p.nombre}</p>
+                          <p className="text-[10px] text-slate-400">{p.codigo}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             )}
-            <button
-              type="button"
-              className="app-btn app-btn-primary"
-              onClick={() => navigate("/admin/matriculaciones")}
-            >
-              <UserPlus size={14} />
-              Nueva matrícula
-            </button>
-            <button
-              type="button"
-              className="app-btn app-btn-secondary"
-              onClick={() => navigate("/admin/academico")}
-            >
-              <Layers size={14} />
-              Malla curricular
-            </button>
-            <button
-              id="btn-limpiar-matriculaciones"
-              type="button"
-              onClick={() => setModalLimpiar(true)}
-              className="inline-flex h-[34px] items-center gap-1.5 rounded-[7px] border border-red-200 bg-white px-3 text-[12.5px] font-semibold text-red-700 transition-colors hover:border-red-300 hover:bg-red-50"
-            >
-              <Trash2 size={13} />
-              Limpiar matrículas
-            </button>
           </div>
         }
       />
 
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
-          {error}
+      {loading && !data ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
+          Cargando reporte académico...
         </div>
-      )}
-
-      {/* ── 1. Cuatro tarjetas de indicadores ── */}
-      <div className="adm-kpi-grid adm-kpi-grid--compact">
-        <StatCard
-          label="Estudiantes activos"
-          value={estudiantesActivos}
-          trend={{ value: data?.tendencias?.estudiantes ?? 5.2 }}
-          sublabel="Estudiantes registrados"
-          icon={<UsersRound />}
-          className="stat-estudiantes"
-        />
-        <StatCard
-          label="Matrículas vigentes"
-          value={totalMatriculas}
-          trend={{ value: data?.tendencias?.matriculas ?? 0.0 }}
-          sublabel="Matrículas registradas"
-          icon={<Calendar />}
-          className="stat-matriculaciones"
-        />
-        <StatCard
-          label="Inscripciones a materias"
-          value={totalInscripciones}
-          trend={{ value: data?.tendencias?.inscripciones ?? 15.0 }}
-          sublabel="Inscripciones activas"
-          icon={<BookOpen />}
-          className="stat-asignaturas"
-        />
-        <StatCard
-          label="Carreras activas"
-          value={carrerasActivas}
-          trend={{ value: data?.tendencias?.carreras ?? 0.0 }}
-          sublabel="Carreras habilitadas"
-          icon={<GraduationCap />}
-          className="stat-carreras"
-        />
-      </div>
-
-      <div className="adm-main-grid">
-        <section className="app-card overflow-hidden">
-          <div className="app-card-head">
-            <div>
-              <h2 className="app-card-title">Matrículas por carrera</h2>
-              <p className="app-card-sub">Estudiantes y materias registradas en el período actual</p>
-            </div>
-            <span className="app-badge app-badge-brand">{fmt(totalMatriculas)} matrículas</span>
+      ) : (
+        <>
+          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+            {cards.map((card) => {
+              const Icon = card.icon;
+              return (
+                <button
+                  key={card.key}
+                  type="button"
+                  onClick={() => {
+                    setModalSearch("");
+                    setModalCard({ key: card.key, title: card.title });
+                  }}
+                  className={`group flex flex-col justify-between rounded-2xl border p-3.5 text-left shadow-sm transition hover:shadow-md ${card.bg}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        {card.title}
+                      </p>
+                      <p className={`mt-1 text-2xl font-black ${card.accent}`}>{card.value}</p>
+                    </div>
+                    <span className={`rounded-lg bg-white p-2 shadow-sm ${card.accent}`}>
+                      <Icon className="h-4 w-4" />
+                    </span>
+                  </div>
+                  <p className="mt-2 truncate text-[10px] font-medium text-slate-500 group-hover:text-slate-700">
+                    Clic para ver lista
+                  </p>
+                </button>
+              );
+            })}
           </div>
 
-          {loading ? (
-            <div className="px-4 py-10 text-center text-[12px] text-slate-400">
-              Cargando matrículas...
-            </div>
-          ) : carreras.length === 0 ? (
-            <div className="app-empty py-8">
-              <WalletCards size={20} />
-              <p className="app-empty-title">Aún no hay matrículas registradas</p>
-              <p className="app-empty-text">
-                Cuando inscribas estudiantes, la distribución por carrera aparecerá acá.
+          <div className="grid gap-5 lg:grid-cols-12">
+            {/* Dona de Carreras */}
+            <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-700">
+                Distribución por Carrera
+              </h3>
+              <p className="text-[11px] text-slate-400 mb-4">
+                Carreras con mayor cantidad de estudiantes en los períodos seleccionados
               </p>
-              <button
-                type="button"
-                className="app-btn app-btn-primary mt-2"
-                onClick={() => navigate("/admin/matriculaciones")}
-              >
-                Ir a Matriculaciones
-                <ArrowRight size={13} />
-              </button>
+              {(() => {
+                const list = selectedIds.length === 0 ? [] : (data?.carreras_resumen || []);
+                const total = list.reduce((s, c) => s + c.cantidad, 0);
+                if (total === 0) {
+                  return <p className="py-10 text-center text-xs text-slate-400">Sin datos para mostrar.</p>;
+                }
+                const r = 56;
+                const circ = 2 * Math.PI * r;
+                let offset = 0;
+                return (
+                  <div className="flex flex-col sm:flex-row items-center gap-5">
+                    <svg width="144" height="144" viewBox="0 0 144 144" className="shrink-0">
+                      {list.map((c, idx) => {
+                        const pct = c.cantidad / total;
+                        const dash = pct * circ;
+                        const seg = (
+                          <circle
+                            key={c.carrera_nombre}
+                            cx="72"
+                            cy="72"
+                            r={r}
+                            fill="transparent"
+                            stroke={DONUT_COLORS[idx % DONUT_COLORS.length]}
+                            strokeWidth="22"
+                            strokeDasharray={`${dash} ${circ - dash}`}
+                            strokeDashoffset={-offset}
+                            transform="rotate(-90 72 72)"
+                          />
+                        );
+                        offset += dash;
+                        return seg;
+                      })}
+                      <text x="72" y="69" textAnchor="middle" className="fill-slate-800 text-lg font-black">
+                        {total}
+                      </text>
+                      <text x="72" y="84" textAnchor="middle" className="fill-slate-400 text-[9px] font-bold uppercase">
+                        Alumnos
+                      </text>
+                    </svg>
+                    <div className="w-full space-y-2">
+                      {list.map((c, idx) => (
+                        <div key={c.carrera_nombre} className="flex items-center justify-between text-xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: DONUT_COLORS[idx % DONUT_COLORS.length] }}
+                            />
+                            <span className="truncate font-semibold text-slate-700">{c.carrera_nombre}</span>
+                          </div>
+                          <span className="ml-2 shrink-0 font-mono font-bold text-slate-800">
+                            {c.cantidad} ({Math.round((c.cantidad / total) * 100)}%)
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
-          ) : (
-            <div className="max-h-[320px] overflow-auto">
-              <table className="w-full min-w-[520px] table-fixed text-left text-[11.5px]">
-                <colgroup>
-                  <col className="w-[38%]" />
-                  <col className="w-[15%]" />
-                  <col className="w-[14%]" />
-                  <col className="w-[14%]" />
-                  <col className="w-[19%]" />
-                </colgroup>
-                <thead>
-                  <tr className="border-y border-slate-100 bg-slate-50/70 text-[9px] uppercase tracking-normal text-slate-500">
-                    <th className="px-3 py-2.5 font-bold">Carrera</th>
-                    <th className="px-2 py-2.5 font-bold">Modalidad</th>
-                    <th className="px-2 py-2.5 text-center font-bold">Estudiantes</th>
-                    <th className="px-2 py-2.5 text-center font-bold">Materias</th>
-                    <th className="px-3 py-2.5 font-bold">Participación</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {carreras.map((c) => {
-                    const pct = Math.round((c.total_estudiantes / maxEstudiantesCarrera) * 100);
-                    return (
-                      <tr key={c.carrera_id} className="transition-colors hover:bg-slate-50/70">
-                        <td className="px-3 py-3">
-                          <div className="flex items-center gap-2.5">
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#fdf1e9] text-[10px] font-black text-[#dc661f]">
-                              {iniciales(c.carrera_nombre)}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="truncate font-bold text-slate-800">{c.carrera_nombre}</p>
-                              <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                                {c.carrera_codigo}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-2 py-3">
-                          <span className="app-badge app-badge-neutral">{c.modalidad ?? "—"}</span>
-                        </td>
-                        <td className="px-2 py-3 text-center text-[13px] font-black text-slate-900">
-                          {fmt(c.total_estudiantes)}
-                        </td>
-                        <td className="px-2 py-3 text-center text-[13px] font-black text-slate-900">
-                          {fmt(c.total_materias)}
-                        </td>
-                        <td className="px-3 py-3">
-                          <div className="flex items-center gap-2">
-                            <div className="h-1.5 min-w-[60px] flex-1 overflow-hidden rounded-full bg-slate-100">
-                              <div
-                                className="h-full rounded-full bg-[#dc661f]"
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                            <span className="w-8 text-right text-[10px] font-bold text-slate-400">
-                              {pct}%
-                            </span>
-                          </div>
+
+            {/* Tabla Carrera / Cantidad / Grupo / Turno */}
+            <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-700">
+                Detalle por Carrera, Grupo y Turno
+              </h3>
+              <p className="text-[11px] text-slate-400 mb-3">
+                Cantidad de estudiantes distribuidos por paralelo y turno
+              </p>
+              <div className="max-h-72 overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2">Carrera</th>
+                      <th className="px-3 py-2 text-center">Cantidad</th>
+                      <th className="px-3 py-2 text-center">Grupo</th>
+                      <th className="px-3 py-2 text-center">Turno</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {selectedIds.length === 0 || !(data?.carreras_detalle || []).length ? (
+                      <tr>
+                        <td colSpan={4} className="px-3 py-8 text-center text-slate-400">
+                          Sin registros para los períodos seleccionados.
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    ) : (
+                      (data?.carreras_detalle || []).map((row, idx) => (
+                        <tr key={`${row.carrera_nombre}-${row.grupo_nombre}-${row.turno_nombre}-${idx}`} className="hover:bg-slate-50/70">
+                          <td className="px-3 py-2 font-semibold text-slate-800">{row.carrera_nombre}</td>
+                          <td className="px-3 py-2 text-center font-mono font-bold text-teal-700">{row.cantidad}</td>
+                          <td className="px-3 py-2 text-center">
+                            <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 font-bold text-slate-700">
+                              {row.grupo_nombre}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-center text-slate-600">{row.turno_nombre}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          )}
+          </div>
+        </>
+      )}
 
-          {carreras.length > 0 && (
-            <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2.5">
-              <span className="text-[10px] font-medium text-slate-400">
-                {fmt(carreras.length)} carreras con matrícula · {fmt(totalEstudiantesInscriptos)} estudiantes ·{" "}
-                {fmt(totalInscripciones)} materias
-              </span>
+      {modalCard && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="flex max-h-[85vh] w-full max-w-4xl flex-col rounded-3xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+              <div>
+                <h3 className="text-lg font-black text-slate-800">{modalCard.title}</h3>
+                <p className="text-xs text-slate-500">
+                  {modalStudents.length} estudiante(s) encontrado(s)
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => navigate("/admin/matriculaciones")}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#dc661f] hover:underline"
+                onClick={() => setModalCard(null)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
-                Ver matrículas
-                <ArrowRight size={12} />
+                <X className="h-5 w-5" />
               </button>
             </div>
-          )}
-        </section>
 
-        <aside className="space-y-3">
-          <section className="app-card">
-            <div className="app-card-head">
-              <div>
-                <h2 className="app-card-title">Período actual</h2>
-                <p className="app-card-sub">Contexto de la operación</p>
-              </div>
-              <span className={periodo ? "app-badge app-badge-success" : "app-badge app-badge-neutral"}>
-                {periodo ? "Activo" : "Sin período"}
-              </span>
-            </div>
-
-            <div className="space-y-2.5 p-3">
-              <div className="flex items-start gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ecfdf3] text-[#027a48]">
-                  <CalendarRange size={15} />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-[13px] font-bold text-slate-800">
-                    {periodo?.nombre ?? "Sin período activo"}
-                  </p>
-                  <p className="mt-0.5 text-[10.5px] text-slate-500">{rangoPeriodo}</p>
-                </div>
-              </div>
-
-              <div className="h-px bg-slate-100" />
-
-              <div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="app-badge app-badge-brand">{malla?.codigo ?? "SIN MALLA"}</span>
-                  <span className="text-[11px] font-semibold text-slate-600">
-                    {malla?.nombre ?? "Sin malla activa"}
-                  </span>
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <div className="adm-meta">
-                    <p className="adm-meta-label">Materias en malla</p>
-                    <p className="adm-meta-value">{fmt(materiasMalla)}</p>
-                  </div>
-                  <div className="adm-meta">
-                    <p className="adm-meta-label">Carreras</p>
-                    <p className="adm-meta-value">{fmt(malla?.total_carreras ?? totalCarreras)}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5">
-                <div className="flex items-center justify-between text-[9.5px] font-bold uppercase tracking-wider text-slate-500">
-                  <span>Carreras con matrícula</span>
-                  <span className="text-slate-700">
-                    {carreras.length} / {carrerasActivas}
-                  </span>
-                </div>
-                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                  <div
-                    className="h-full rounded-full bg-[#dc661f]"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round((carreras.length / Math.max(carrerasActivas, 1)) * 100)
-                      )}%`,
-                    }}
-                  />
-                </div>
+            <div className="border-b border-slate-100 px-6 py-3">
+              <div className="relative">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={modalSearch}
+                  onChange={(e) => setModalSearch(e.target.value)}
+                  placeholder="Buscar por nombre, CI, código o carrera..."
+                  className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-2 text-sm outline-none focus:border-teal-500"
+                />
               </div>
             </div>
-          </section>
-        </aside>
-      </div>
 
-      {/* ── 3. Tercera sección: Primera fila de gráficas ── */}
-      <div className="adm-split-grid">
-        <EvolucionMatriculasChart items={data?.evolucion_matriculas ?? []} />
-        <EstudiantesCarreraChart items={data?.estudiantes_por_carrera_grafica ?? []} />
-      </div>
-
-      {/* ── 4. Cuarta sección: Segunda fila de gráficas ── */}
-      <div className="adm-split-grid">
-        <ModalidadDonutChart items={data?.matriculas_por_modalidad ?? []} />
-        <TopMateriasChart items={data?.top_materias_inscripciones ?? []} />
-      </div>
-
-      {/* ── Modal de confirmación de limpieza ─────────────────────────────── */}
-      {modalLimpiar && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
-
-            {resultadoLimpieza ? (
-              /* Resultado exitoso */
-              <div className="text-center">
-                <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100">
-                  <CheckCircle2 size={28} className="text-emerald-600" />
-                </div>
-                <h3 className="text-base font-black text-slate-900">¡Limpieza completada!</h3>
-                <p className="mt-1 text-sm text-slate-600">{resultadoLimpieza.mensaje}</p>
-
-                <div className="mt-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-left space-y-2">
-                  <div className="flex justify-between text-[12px]">
-                    <span className="text-slate-500">Matrículas eliminadas</span>
-                    <span className="font-black text-slate-900">
-                      {fmt(resultadoLimpieza.eliminados.matriculaciones)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-[12px]">
-                    <span className="text-slate-500">Inscripciones a materias eliminadas</span>
-                    <span className="font-black text-slate-900">
-                      {fmt(resultadoLimpieza.eliminados.inscripciones)}
-                    </span>
-                  </div>
-                  {resultadoLimpieza.eliminados.detalle_asistencia > 0 && (
-                    <div className="flex justify-between text-[12px]">
-                      <span className="text-slate-500">Detalles de asistencia eliminados</span>
-                      <span className="font-black text-slate-900">
-                        {fmt(resultadoLimpieza.eliminados.detalle_asistencia)}
-                      </span>
-                    </div>
-                  )}
-                  {resultadoLimpieza.eliminados.estudiante_carreras > 0 && (
-                    <div className="flex justify-between text-[12px]">
-                      <span className="text-slate-500">Carreras asignadas eliminadas</span>
-                      <span className="font-black text-slate-900">
-                        {fmt(resultadoLimpieza.eliminados.estudiante_carreras)}
-                      </span>
-                    </div>
-                  )}
-                  {resultadoLimpieza.estudiantes_actualizados > 0 && (
-                    <div className="flex justify-between text-[12px]">
-                      <span className="text-slate-500">Fichas de estudiantes actualizadas</span>
-                      <span className="font-black text-slate-900">
-                        {fmt(resultadoLimpieza.estudiantes_actualizados)}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={cerrarModal}
-                  className="mt-5 w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 transition"
-                >
-                  Entendido
-                </button>
-              </div>
-            ) : (
-              /* Confirmación */
-              <>
-                <div className="flex items-start justify-between gap-2 mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-100 shrink-0">
-                      <AlertTriangle size={20} className="text-red-600" />
-                    </div>
-                    <div>
-                      <h3 className="text-base font-black text-slate-900">¿Eliminar todo?</h3>
-                      <p className="text-[11px] text-slate-500">Esta acción es irreversible</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={cerrarModal}
-                    className="text-slate-400 hover:text-slate-700 p-1"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-
-                <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-[12px] text-red-800 leading-relaxed mb-4">
-                  <p className="font-bold mb-1">⚠ Estás a punto de eliminar permanentemente:</p>
-                  <ul className="list-disc list-inside space-y-0.5 text-red-700">
-                    <li>Todas las <strong>matrículas</strong> registradas en el sistema</li>
-                    <li>Todas las <strong>inscripciones a materias</strong> (incluyendo Fisioterapia, Rayos X, etc.)</li>
-                    <li>Todos los <strong>detalles de asistencia</strong> ligados a esas inscripciones</li>
-                    <li>La <strong>carrera, período, turno y plan de pago</strong> asignados en la ficha de cada estudiante</li>
-                  </ul>
-                  <p className="mt-2 font-black text-red-900">
-                    Las fichas personales de los estudiantes y el catálogo de carreras NO serán eliminados.
-                  </p>
-                </div>
-
-                {errorLimpieza && (
-                  <p className="mb-3 rounded-lg bg-red-100 px-3 py-2 text-[12px] font-semibold text-red-700">
-                    {errorLimpieza}
-                  </p>
-                )}
-
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={cerrarModal}
-                    disabled={limpiando}
-                    className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition disabled:opacity-50"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    id="btn-confirmar-limpiar"
-                    type="button"
-                    onClick={() => void handleLimpiarMatriculaciones()}
-                    disabled={limpiando}
-                    className="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700 transition disabled:opacity-50 flex items-center justify-center gap-2"
-                  >
-                    {limpiando ? (
-                      <>
-                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                        Eliminando...
-                      </>
-                    ) : (
-                      <>
-                        <Trash2 size={14} />
-                        Sí, eliminar todo
-                      </>
-                    )}
-                  </button>
-                </div>
-              </>
-            )}
+            <div className="flex-1 overflow-y-auto p-6">
+              {modalStudents.length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-400">
+                  No hay estudiantes en esta categoría para los períodos seleccionados.
+                </p>
+              ) : (
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2.5">Estudiante</th>
+                      <th className="px-3 py-2.5">CI</th>
+                      <th className="px-3 py-2.5">Código</th>
+                      <th className="px-3 py-2.5">Carrera</th>
+                      <th className="px-3 py-2.5 text-center">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {modalStudents.map((e) => (
+                      <tr key={e.estudiante_id} className="hover:bg-slate-50/70">
+                        <td className="px-3 py-2.5 font-semibold text-slate-800">
+                          {e.nombre_completo}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-xs text-slate-600">
+                          {e.cedula_identidad || "—"}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-xs text-slate-600">
+                          {e.codigo_estudiante || "—"}
+                        </td>
+                        <td className="px-3 py-2.5 text-xs text-slate-600">{e.carrera_nombre}</td>
+                        <td className="px-3 py-2.5 text-center">
+                          <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+                            {e.estado_nombre}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

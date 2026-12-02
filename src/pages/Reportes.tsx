@@ -907,15 +907,11 @@ function TabMalla({ carreras }: { carreras: Carrera[] }) {
 }
 
 // ── COMPONENTE PRINCIPAL ──────────────────────────────────────────────────────
-type Tab = "dashboard" | "gerencial" | "asistencias" | "matriculaciones" | "padron" | "malla";
+type Tab = "dashboard" | "comparativa";
 
 const TABS: { key: Tab; label: string; icon: React.ElementType }[] = [
-  { key: "dashboard",      label: "Dashboard académico", icon: LayoutDashboard },
-  { key: "gerencial",      label: "Gerencial",           icon: GraduationCap   },
-  { key: "asistencias",    label: "Asistencias",         icon: AlertTriangle    },
-  { key: "matriculaciones",label: "Matriculaciones",     icon: BookOpen         },
-  { key: "padron",         label: "Padrón",              icon: Users            },
-  { key: "malla",          label: "Malla curricular",    icon: FileText         },
+  { key: "dashboard",   label: "Dashboard académico", icon: LayoutDashboard },
+  { key: "comparativa", label: "Comparativa",         icon: LayoutDashboard },
 ];
 
 export function ReportesPage() {
@@ -937,7 +933,7 @@ export function ReportesPage() {
       <PageHeader
         eyebrow="Dirección"
         title="Reportes institucionales"
-        description="Dashboard académico, asistencias, matrículas, padrón y malla curricular."
+        description="Dashboard académico y comparativa de estudiantes por carrera y período."
       />
 
       {/* Tabs */}
@@ -965,12 +961,8 @@ export function ReportesPage() {
         })}
       </div>
 
-      {tab === "dashboard"       && <DashboardAcademico />}
-      {tab === "gerencial"       && <TabGerencial />}
-      {tab === "asistencias"     && <TabAsistencias carreras={carreras} periodos={periodos} />}
-      {tab === "matriculaciones" && <TabMatriculaciones carreras={carreras} periodos={periodos} />}
-      {tab === "padron"          && <TabPadron />}
-      {tab === "malla"           && <TabMalla carreras={carreras} />}
+      {tab === "dashboard"   && <DashboardAcademico modo="dashboard" />}
+      {tab === "comparativa" && <DashboardAcademico modo="comparativa" />}
     </section>
   );
 }

@@ -104,7 +104,7 @@ type TipoEstudiante =
   | "inactivos"
   | "licencias";
 
-export function DashboardAcademico() {
+export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" | "comparativa" }) {
   // ── ESTADOS DE FILTROS ─────────────────────────────────────────────────────
   const [filtrosCatalog, setFiltrosCatalog] = useState<DashboardAcademicoFiltrosData>({
     modalidades: [],
@@ -451,6 +451,8 @@ export function DashboardAcademico() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+      {modo === "dashboard" && (
+      <>
       {/* ── BANNER INSTITUCIONAL EXPLICATIVO ─────────────────────────────────── */}
       <div
         style={{
@@ -947,7 +949,11 @@ export function DashboardAcademico() {
         </div>
       </div>
 
+      </>
+      )}
+
       {/* COMPARATIVA ACADÉMICA ENTRE PERÍODOS EN BARRAS */}
+      {modo === "comparativa" && (
       <div style={{ ...cardStyle, background: "#fff" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
           <div>
@@ -977,6 +983,93 @@ export function DashboardAcademico() {
               Compara dos períodos simultáneamente con filtros tipo check. Haz clic en cualquier barra para ver la nómina detallada en una ventana emergente.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              const win = window.open("", "_blank", "width=1200,height=800");
+              if (!win) return;
+              const renderTabla = (titulo: string, rows: typeof comp1DataFiltrada, colorBar: string) => {
+                const tot = rows.reduce((s, x) => s + Number(x.total_estudiantes || 0), 0);
+                const reg = rows.reduce((s, x) => s + Number((x as any).regulares ?? x.total_estudiantes ?? 0), 0);
+                const bec = rows.reduce((s, x) => s + Number((x as any).becados || 0), 0);
+                const maxVal = Math.max(1, ...rows.map((r) => Number(r.total_estudiantes || 0)));
+                const barW = rows.length > 0 ? Math.min(48, Math.floor(420 / rows.length) - 10) : 36;
+                const svgW = Math.max(440, rows.length * (barW + 18) + 40);
+                const barsSvg = rows
+                  .map((r, i) => {
+                    const v = Number(r.total_estudiantes || 0);
+                    const h = Math.round((v / maxVal) * 110);
+                    const x = 28 + i * (barW + 18);
+                    const y = 128 - h;
+                    const label = (r.carrera_nombre || "").slice(0, 14);
+                    return `
+                      <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="4" fill="${i % 2 === 0 ? colorBar : "#1e3a5f"}" />
+                      <text x="${x + barW / 2}" y="${y - 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">${v}</text>
+                      <text x="${x + barW / 2}" y="144" text-anchor="middle" font-size="8" font-weight="600" fill="#475569">${label}</text>
+                    `;
+                  })
+                  .join("");
+                const trs = rows
+                  .map((r) => {
+                    const v = Number(r.total_estudiantes || 0);
+                    return `<tr><td style="font-weight:600">${r.carrera_nombre}</td><td style="text-align:center;font-weight:800;color:${colorBar}">${v}</td></tr>`;
+                  })
+                  .join("");
+                return `
+                  <div style="flex:1;border:1px solid #cbd5e1;border-radius:12px;padding:12px;background:#fff">
+                    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid ${colorBar};padding-bottom:6px;margin-bottom:10px">
+                      <h2 style="font-size:13px;margin:0;color:#1e3a5f">${titulo}</h2>
+                      <span style="font-size:10px;font-weight:700;color:${colorBar}">${rows.length} carrera(s)</span>
+                    </div>
+                    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px;margin-bottom:10px;text-align:center">
+                      <svg width="100%" height="155" viewBox="0 0 ${svgW} 155" preserveAspectRatio="xMidYMid meet">
+                        <line x1="20" y1="128" x2="${svgW - 10}" y2="128" stroke="#cbd5e1" stroke-width="1" />
+                        ${barsSvg || `<text x="${svgW / 2}" y="80" text-anchor="middle" font-size="11" fill="#94a3b8">Sin datos</text>`}
+                      </svg>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px;font-size:10px">
+                      <div style="background:#f1f5f9;padding:6px 8px;border-radius:6px"><div style="color:#64748b;font-weight:700;font-size:8px">TOTAL</div><div style="font-size:14px;font-weight:900">${tot}</div></div>
+                      <div style="background:#e0f2fe;padding:6px 8px;border-radius:6px"><div style="color:#0284c7;font-weight:700;font-size:8px">REGULARES</div><div style="font-size:14px;font-weight:900;color:#0369a1">${reg}</div></div>
+                      <div style="background:#ede9fe;padding:6px 8px;border-radius:6px"><div style="color:#7c3aed;font-weight:700;font-size:8px">BECADOS</div><div style="font-size:14px;font-weight:900;color:#6d28d9">${bec}</div></div>
+                      <div style="background:#ccfbf1;padding:6px 8px;border-radius:6px"><div style="color:#0d9488;font-weight:700;font-size:8px">CARRERAS</div><div style="font-size:14px;font-weight:900;color:#0f766e">${rows.length}</div></div>
+                    </div>
+                    <table style="width:100%;border-collapse:collapse;font-size:10px">
+                      <thead><tr style="background:#f8fafc"><th style="text-align:left;border-bottom:1px solid #cbd5e1;padding:5px">Carrera</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Cantidad</th></tr></thead>
+                      <tbody>${trs || "<tr><td colspan='2' style='text-align:center;padding:8px'>Sin datos</td></tr>"}</tbody>
+                    </table>
+                  </div>`;
+              };
+              win.document.write(`<!doctype html><html><head><title>Comparativa de Estudiantes</title>
+                <style>@page{size:landscape;margin:10mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,sans-serif;color:#0f172a;margin:0;background:#f8fafc}td{padding:4px 5px;border-bottom:1px solid #f1f5f9}</style>
+              </head><body>
+                <div style="background:#1e3a5f;color:#fff;padding:12px 16px;border-radius:10px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #ea580c">
+                  <div>
+                    <h1 style="font-size:15px;margin:0;letter-spacing:0.04em">TECBA — COMPARATIVA DE ESTUDIANTES POR CARRERA Y PERÍODO</h1>
+                    <p style="font-size:10px;color:#cbd5e1;margin:2px 0 0">Reporte Comparativo Institucional</p>
+                  </div>
+                  <div style="font-size:10px;color:#e2e8f0">Emisión: ${new Date().toLocaleString("es-BO")}</div>
+                </div>
+                <div style="display:flex;gap:14px">${renderTabla("Gráfica Comparativa 1", comp1DataFiltrada, "#ea580c")}${renderTabla("Gráfica Comparativa 2", comp2DataFiltrada, "#0d9488")}</div>
+                <script>window.onload=()=>{window.print();}</script>
+              </body></html>`);
+              win.document.close();
+            }}
+            style={{
+              background: "#0d9488",
+              color: "#fff",
+              border: "none",
+              borderRadius: 10,
+              padding: "8px 14px",
+              fontSize: 12,
+              fontWeight: 800,
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            Exportar PDF (Horizontal)
+          </button>
         </div>
 
         {/* Contenedor de Dos Gráficas de Barras */}
@@ -1212,6 +1305,33 @@ export function DashboardAcademico() {
                 </ResponsiveContainer>
               )}
             </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginTop: 12, paddingTop: 10, borderTop: "1px solid #e2e8f0" }}>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Total Inscriptos</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0f172a" }}>{comp1DataFiltrada.reduce((s, x) => s + Number(x.total_estudiantes || 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#0284c7", textTransform: "uppercase" }}>Regulares</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0369a1" }}>{comp1DataFiltrada.reduce((s, x) => s + Number((x as any).regulares ?? x.total_estudiantes ?? 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#7c3aed", textTransform: "uppercase" }}>Becados</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#6d28d9" }}>{comp1DataFiltrada.reduce((s, x) => s + Number((x as any).becados || 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#0d9488", textTransform: "uppercase" }}>Carreras</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0f766e" }}>{comp1DataFiltrada.length}</div>
+              </div>
+            </div>
+            {comp1DataFiltrada.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                {comp1DataFiltrada.map((c) => (
+                  <span key={c.carrera_nombre} style={{ fontSize: 11, fontWeight: 700, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: "4px 8px", color: "#334155" }}>
+                    {c.carrera_nombre}: <strong style={{ color: NARANJA }}>{c.total_estudiantes}</strong>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* ── PANEL COMPARATIVO 2 ── */}
@@ -1445,11 +1565,40 @@ export function DashboardAcademico() {
                 </ResponsiveContainer>
               )}
             </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginTop: 12, paddingTop: 10, borderTop: "1px solid #e2e8f0" }}>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Total Inscriptos</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0f172a" }}>{comp2DataFiltrada.reduce((s, x) => s + Number(x.total_estudiantes || 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#0284c7", textTransform: "uppercase" }}>Regulares</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0369a1" }}>{comp2DataFiltrada.reduce((s, x) => s + Number((x as any).regulares ?? x.total_estudiantes ?? 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#7c3aed", textTransform: "uppercase" }}>Becados</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#6d28d9" }}>{comp2DataFiltrada.reduce((s, x) => s + Number((x as any).becados || 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#0d9488", textTransform: "uppercase" }}>Carreras</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0f766e" }}>{comp2DataFiltrada.length}</div>
+              </div>
+            </div>
+            {comp2DataFiltrada.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                {comp2DataFiltrada.map((c) => (
+                  <span key={c.carrera_nombre} style={{ fontSize: 11, fontWeight: 700, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: "4px 8px", color: "#334155" }}>
+                    {c.carrera_nombre}: <strong style={{ color: AZUL }}>{c.total_estudiantes}</strong>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
+      )}
 
       {/* ── DETALLE DE ESTUDIANTES ─────────────────────────────────────────── */}
+      {false && (
       <div style={cardStyle}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14, marginBottom: 18 }}>
           <div>
@@ -1742,6 +1891,7 @@ export function DashboardAcademico() {
           />
         )}
       </div>
+      )}
 
       {/* ── VENTANA MODAL: DETALLE DE ESTUDIANTES POR CARRERA ───────────────── */}
       {carreraModal && (
