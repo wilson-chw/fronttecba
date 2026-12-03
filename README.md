@@ -784,3 +784,14 @@ En esta sección se documentan de forma cronológica y técnica todos los avance
   - Reemplazo de *Reporte Abandono* por **Licencias** (`/admin/licencias` y `/secretaria/licencias`) con justificación automática de faltas previas.
 - **Revisión de Notas (`RevisionNotas.tsx`)**:
   - Nueva vista `/admin/revision-notas` para revisar el emparejamiento de notas finales importadas e importar lotes CSV.
+- **Dashboard Académico (`Dashboard.tsx`)**:
+  - Selector desplegable de períodos con checkboxes, 6 tarjetas compactas clicables con modal de estudiantes, gráfica de dona por carrera y tabla de detalle por carrera, grupo y turno.
+- **Reportes Institucionales (`Reportes.tsx`, `DashboardAcademico.tsx`)**:
+  - Pestaña **Comparativa** dedicada con resumen de totales por período, desglose por carrera y exportación a **PDF Horizontal** con gráficas de barras en SVG.
+- **Portal Docente (`AsignacionNotasDocente.tsx`, `DocenteLayout.tsx`)**:
+  - Nueva vista **Desglose de Notas** (`/docente/desglose-notas`) con selección por carrera/asignatura, detección automática de régimen **ANUAL** (4 evaluaciones) o **SEMESTRAL** (3 parciales), bloques desplegables y cálculo en vivo de `NOTA FINAL TOTAL`, `2DA INSTANCIA`, `NOTA FINAL`, `NOTA EN LITERAL` y `OBSERVACIONES`.
+- **Portal Estudiante (`PortalEstudiante.tsx`, `MiPerfil.tsx`, `MisCalificaciones.tsx`, `MiEstadoCuenta.tsx`)**:
+  - **Inicio** conectado a datos reales sin información estática.
+  - **Mi Perfil**: carga y vista previa de **Título de Bachiller** y **Fotocopia de CI** (`/estudiantes/mi-perfil/documento`).
+  - **Mis Calificaciones** (`/estudiantes/calificaciones`): muestra notas finales históricas importadas (`sgetecba.notas_finales`) y materias matriculadas actuales.
+  - **Estado de Cuenta**: vista simplificada de plan vigente, cuotas/comprobantes e historial de gestiones anteriores.
