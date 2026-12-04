@@ -373,7 +373,7 @@ export async function downloadFichaInscripcionPdf(estudianteId: number, codigo?:
 // ── DASHBOARD ACADÉMICO ────────────────────────────────────────────────────────
 export interface DashboardAcademicoFiltrosData {
   modalidades: Array<{ id: number; codigo: string; nombre: string }>;
-  periodos: Array<{ id: number; codigo: string; nombre: string; modalidad_academica_id: number; actual: boolean; modalidad_nombre?: string }>;
+  periodos: Array<{ id: number; codigo: string; nombre: string; modalidad_academica_id: number; actual: boolean; activo?: boolean; modalidad_nombre?: string }>;
   carreras: Array<{ id: number; codigo: string; nombre: string }>;
 }
 
@@ -465,6 +465,9 @@ export interface DashboardAcademicoComparativaCarrera {
   carrera_id: number;
   carrera_nombre: string;
   total_estudiantes: number;
+  regulares?: number;
+  becados?: number;
+  congelados?: number;
   activos: number;
   abandonos: number;
 }

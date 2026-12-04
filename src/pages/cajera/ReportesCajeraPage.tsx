@@ -15,6 +15,7 @@ import {
   Filter,
   RefreshCw,
   Info,
+  Check,
 } from "lucide-react";
 import {
   BarChart,
@@ -30,6 +31,7 @@ import {
   Legend,
 } from "recharts";
 import { PageHeader } from "../../components/PageHeader";
+import { ComparativaCajera } from "../../components/ComparativaCajera";
 import {
   fetchPeriodosParaCierre,
   fetchReporteCierreGestion,
@@ -42,9 +44,166 @@ import {
 
 const COLORS_PIE = ["#10b981", "#ef4444", "#f59e0b", "#6366f1"];
 
+function consolidarReportesGestion(list: ReporteCierreGestionData[]): ReporteCierreGestionData {
+  if (list.length === 1) return list[0];
+
+  let totalIngresos = 0;
+  let totalProyectado = 0;
+  let totalDeuda = 0;
+  let evaluados = 0;
+  let concluidos = 0;
+  let conDeuda = 0;
+  let abandono = 0;
+  let congelados = 0;
+
+  const carrerasMap = new Map<
+    number,
+    ReporteCierreGestionData["resumen_carreras"][number]
+  >();
+  const turnosMap = new Map<
+    string,
+    ReporteCierreGestionData["resumen_turnos"][number]
+  >();
+  const gruposMap = new Map<
+    string,
+    ReporteCierreGestionData["resumen_grupos"][number]
+  >();
+  const deudoresAll: ReporteCierreGestionData["deudores_snapshot"] = [];
+
+  for (const rep of list) {
+    const rg = rep.resumen_general;
+    totalIngresos += Number(rg.total_ingresos_recaudados || 0);
+    totalProyectado += Number(rg.total_proyectado || 0);
+    totalDeuda += Number(rg.total_deuda_pendiente || 0);
+    evaluados += Number(
+      rg.total_estudiantes_evaluados ??
+        (Number(rg.total_estudiantes_concluidos || 0) +
+          Number(rg.total_estudiantes_con_deuda || 0) +
+          Number(rg.total_estudiantes_abandono || 0) +
+          Number(rg.total_estudiantes_congelados || 0))
+    );
+    concluidos += Number(rg.total_estudiantes_concluidos || 0);
+    conDeuda += Number(rg.total_estudiantes_con_deuda || 0);
+    abandono += Number(rg.total_estudiantes_abandono || 0);
+    congelados += Number(rg.total_estudiantes_congelados || 0);
+
+    for (const c of rep.resumen_carreras || []) {
+      const prev = carrerasMap.get(c.carrera_id);
+      if (!prev) {
+        carrerasMap.set(c.carrera_id, { ...c });
+      } else {
+        prev.total_estudiantes += c.total_estudiantes;
+        prev.total_recaudado += c.total_recaudado;
+        prev.total_proyectado += c.total_proyectado;
+        prev.total_deuda += c.total_deuda;
+        prev.al_dia_count += c.al_dia_count;
+        prev.deudores_count += c.deudores_count;
+      }
+    }
+
+    for (const t of rep.resumen_turnos || []) {
+      const prev = turnosMap.get(t.turno_nombre);
+      if (!prev) {
+        turnosMap.set(t.turno_nombre, { ...t });
+      } else {
+        prev.total_estudiantes += t.total_estudiantes;
+        prev.total_recaudado += t.total_recaudado;
+        prev.total_proyectado += t.total_proyectado;
+        prev.total_deuda += t.total_deuda;
+      }
+    }
+
+    for (const g of rep.resumen_grupos || []) {
+      const prev = gruposMap.get(g.grupo_codigo);
+      if (!prev) {
+        gruposMap.set(g.grupo_codigo, { ...g });
+      } else {
+        prev.total_estudiantes += g.total_estudiantes;
+        prev.total_recaudado += g.total_recaudado;
+        prev.total_deuda += g.total_deuda;
+      }
+    }
+
+    if (rep.deudores_snapshot) {
+      deudoresAll.push(...rep.deudores_snapshot);
+    }
+  }
+
+  const resumenCarreras = Array.from(carrerasMap.values())
+    .map((c) => ({
+      ...c,
+      total_recaudado: Number(c.total_recaudado.toFixed(2)),
+      total_proyectado: Number(c.total_proyectado.toFixed(2)),
+      total_deuda: Number(c.total_deuda.toFixed(2)),
+      porcentaje_cobranza:
+        c.total_proyectado > 0
+          ? Number(((c.total_recaudado / c.total_proyectado) * 100).toFixed(2))
+          : 0,
+    }))
+    .sort((a, b) => b.total_recaudado - a.total_recaudado);
+
+  const resumenTurnos = Array.from(turnosMap.values())
+    .map((t) => ({
+      ...t,
+      total_recaudado: Number(t.total_recaudado.toFixed(2)),
+      total_proyectado: Number(t.total_proyectado.toFixed(2)),
+      total_deuda: Number(t.total_deuda.toFixed(2)),
+      porcentaje_cobranza:
+        t.total_proyectado > 0
+          ? Number(((t.total_recaudado / t.total_proyectado) * 100).toFixed(2))
+          : 0,
+    }))
+    .sort((a, b) => b.total_recaudado - a.total_recaudado);
+
+  const resumenGrupos = Array.from(gruposMap.values())
+    .map((g) => ({
+      ...g,
+      total_recaudado: Number(g.total_recaudado.toFixed(2)),
+      total_deuda: Number(g.total_deuda.toFixed(2)),
+    }))
+    .sort((a, b) => b.total_recaudado - a.total_recaudado);
+
+  const pctGlobal =
+    totalProyectado > 0
+      ? Number(((totalIngresos / totalProyectado) * 100).toFixed(2))
+      : 0;
+
+  return {
+    periodo: {
+      id: 0,
+      nombre: `Consolidado (${list.length} períodos): ${list.map((r) => r.periodo.nombre).join(" + ")}`,
+      codigo: list.map((r) => r.periodo.codigo).join(", "),
+      activo: list.some((r) => r.periodo.activo),
+      actual: list.some((r) => r.periodo.actual),
+      academico_cerrado: list.every((r) => r.periodo.academico_cerrado),
+    },
+    es_historico_fijo: list.every((r) => r.es_historico_fijo),
+    cierre_info: null,
+    resumen_general: {
+      total_ingresos_recaudados: Number(totalIngresos.toFixed(2)),
+      total_proyectado: Number(totalProyectado.toFixed(2)),
+      total_deuda_pendiente: Number(totalDeuda.toFixed(2)),
+      porcentaje_cobranza: pctGlobal,
+      total_estudiantes_evaluados: evaluados,
+      total_estudiantes_concluidos: concluidos,
+      total_estudiantes_con_deuda: conDeuda,
+      total_estudiantes_abandono: abandono,
+      total_estudiantes_congelados: congelados,
+      carrera_mayor_ingreso: resumenCarreras[0]?.carrera_nombre || "Ninguna",
+      carrera_menor_ingreso: resumenCarreras[resumenCarreras.length - 1]?.carrera_nombre || "Ninguna",
+    },
+    resumen_carreras: resumenCarreras,
+    resumen_turnos: resumenTurnos,
+    resumen_grupos: resumenGrupos,
+    deudores_snapshot: deudoresAll.sort((a, b) => b.saldo - a.saldo),
+  };
+}
+
 export function ReportesCajeraPage() {
+  const [vistaPrincipal, setVistaPrincipal] = useState<"gestion" | "comparativa">("gestion");
   const [periodos, setPeriodos] = useState<PeriodoCierreInfo[]>([]);
-  const [periodoSeleccionadoId, setPeriodoSeleccionadoId] = useState<number | null>(null);
+  const [periodosSeleccionados, setPeriodosSeleccionados] = useState<number[]>([]);
+  const periodoSeleccionadoId = periodosSeleccionados.length === 1 ? periodosSeleccionados[0] : null;
   const [reporte, setReporte] = useState<ReporteCierreGestionData | null>(null);
   const [cargandoPeriodos, setCargandoPeriodos] = useState(true);
   const [cargandoReporte, setCargandoReporte] = useState(false);
@@ -74,7 +233,7 @@ export function ReportesCajeraPage() {
         // Seleccionar por defecto el que requiera cierre o el primero
         const requiere = data.find((p) => p.requiere_cierre_caja);
         const inicial = requiere ? requiere.periodo_id : data[0].periodo_id;
-        setPeriodoSeleccionadoId((prev) => (prev ? prev : inicial));
+        setPeriodosSeleccionados((prev) => (prev.length > 0 ? prev : [inicial]));
       }
     } catch (err: any) {
       console.error("Error al cargar períodos para cierre:", err);
@@ -88,26 +247,34 @@ export function ReportesCajeraPage() {
     cargarPeriodos();
   }, []);
 
-  // Cargar reporte del período seleccionado
-  const cargarReporte = async (periodoId: number) => {
+  // Cargar reporte consolidado para los períodos seleccionados
+  const cargarReporte = async (ids: number[]) => {
+    if (ids.length === 0) {
+      setReporte(null);
+      return;
+    }
     try {
       setCargandoReporte(true);
       setError(null);
-      const data = await fetchReporteCierreGestion(periodoId);
-      setReporte(data);
+      const resultados = await Promise.all(ids.map((id) => fetchReporteCierreGestion(id)));
+      setReporte(consolidarReportesGestion(resultados));
     } catch (err: any) {
       console.error("Error al cargar reporte de cierre:", err);
-      setError("No se pudo cargar el reporte del período seleccionado.");
+      setError("No se pudo cargar el reporte de los períodos seleccionados.");
     } finally {
       setCargandoReporte(false);
     }
   };
 
   useEffect(() => {
-    if (periodoSeleccionadoId) {
-      cargarReporte(periodoSeleccionadoId);
-    }
-  }, [periodoSeleccionadoId]);
+    cargarReporte(periodosSeleccionados);
+  }, [periodosSeleccionados]);
+
+  const togglePeriodoCheck = (id: number) => {
+    setPeriodosSeleccionados((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
 
   // Períodos que requieren cierre de caja
   const periodosPendientesCierre = useMemo(() => {
@@ -221,6 +388,39 @@ export function ReportesCajeraPage() {
         description="Consolidación integral de ingresos, control de morosidad institucional y cierre financiero definitivo de períodos académicos."
       />
 
+      {/* PESTAÑAS PRINCIPALES: Finalización de Gestión | Comparativa */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setVistaPrincipal("gestion")}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            vistaPrincipal === "gestion"
+              ? "bg-[#dc661f] text-white shadow-sm"
+              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+          }`}
+        >
+          <FileBarChart className="h-4 w-4" />
+          Finalización de Gestión
+        </button>
+        <button
+          type="button"
+          onClick={() => setVistaPrincipal("comparativa")}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            vistaPrincipal === "comparativa"
+              ? "bg-[#dc661f] text-white shadow-sm"
+              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+          }`}
+        >
+          <TrendingUp className="h-4 w-4" />
+          Comparativa
+        </button>
+      </div>
+
+      {vistaPrincipal === "comparativa" ? (
+        <ComparativaCajera periodos={periodos} />
+      ) : (
+        <>
+
       {error && (
         <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           <AlertCircle className="h-5 w-5 shrink-0 text-red-500" />
@@ -257,7 +457,7 @@ export function ReportesCajeraPage() {
             </div>
             <button
               onClick={() => {
-                setPeriodoSeleccionadoId(periodosPendientesCierre[0].periodo_id);
+                setPeriodosSeleccionados([periodosPendientesCierre[0].periodo_id]);
               }}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/25 transition hover:brightness-110 active:scale-95"
             >
@@ -268,23 +468,47 @@ export function ReportesCajeraPage() {
         </div>
       )}
 
-      {/* SELECTOR DE PERÍODOS */}
+      {/* SELECTOR DE PERÍODOS CON CHECK */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h4 className="text-sm font-bold uppercase tracking-wider text-slate-700">Períodos Académicos ({periodos.length})</h4>
-            <p className="text-xs text-slate-500">Seleccione la gestión para consultar el balance contable o ejecutar su cierre.</p>
+            <h4 className="text-sm font-bold uppercase tracking-wider text-slate-700">
+              Períodos Académicos ({periodosSeleccionados.length} de {periodos.length} seleccionados)
+            </h4>
+            <p className="text-xs text-slate-500">
+              Marca con un check uno o más períodos para ver el total acumulado de recaudación, saldos, estados y tablas.
+            </p>
           </div>
-          <button
-            onClick={() => {
-              cargarPeriodos();
-              if (periodoSeleccionadoId) cargarReporte(periodoSeleccionadoId);
-            }}
-            className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${cargandoPeriodos || cargandoReporte ? "animate-spin" : ""}`} />
-            Actualizar
-          </button>
+          <div className="flex items-center gap-2 self-start">
+            {periodos.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPeriodosSeleccionados(periodos.map((p) => p.periodo_id))}
+                  className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                >
+                  Marcar todos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPeriodosSeleccionados([])}
+                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                >
+                  Limpiar
+                </button>
+              </>
+            )}
+            <button
+              onClick={() => {
+                cargarPeriodos();
+                if (periodosSeleccionados.length > 0) cargarReporte(periodosSeleccionados);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${cargandoPeriodos || cargandoReporte ? "animate-spin" : ""}`} />
+              Actualizar
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
@@ -292,18 +516,28 @@ export function ReportesCajeraPage() {
             <div className="py-2 text-xs text-slate-400">Cargando períodos...</div>
           ) : (
             periodos.map((p) => {
-              const esSeleccionado = p.periodo_id === periodoSeleccionadoId;
+              const esSeleccionado = periodosSeleccionados.includes(p.periodo_id);
               const tieneCierre = !!p.cierre_financiero;
               return (
                 <button
                   key={p.periodo_id}
-                  onClick={() => setPeriodoSeleccionadoId(p.periodo_id)}
+                  type="button"
+                  onClick={() => togglePeriodoCheck(p.periodo_id)}
                   className={`group relative flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
                     esSeleccionado
                       ? "border-blue-600 bg-blue-50/70 text-blue-900 shadow-sm ring-2 ring-blue-500/20"
                       : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
                   }`}
                 >
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
+                      esSeleccionado
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-slate-300 bg-white text-transparent"
+                    }`}
+                  >
+                    <Check className="h-3 w-3 stroke-[3]" />
+                  </span>
                   <div className="flex flex-col">
                     <span className="font-bold">{p.nombre}</span>
                     <span className="text-[11px] text-slate-500">Código: {p.codigo}</span>
@@ -350,9 +584,13 @@ export function ReportesCajeraPage() {
           {/* HEADER DE ESTADO DE CIERRE */}
           <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-lg font-bold text-slate-900">{reporte.periodo.nombre}</h3>
-                {reporte.es_historico_fijo ? (
+                {periodosSeleccionados.length > 1 ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-800">
+                    <Check className="h-3.5 w-3.5" /> Suma Consolidada ({periodosSeleccionados.length} períodos)
+                  </span>
+                ) : reporte.es_historico_fijo ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-bold text-purple-800">
                     <Lock className="h-3.5 w-3.5" /> Cierre Financiero Consolidado
                   </span>
@@ -363,7 +601,9 @@ export function ReportesCajeraPage() {
                 )}
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                {reporte.es_historico_fijo ? (
+                {periodosSeleccionados.length > 1 ? (
+                  "Mostrando la suma total consolidada de todos los períodos marcados con check. Seleccione un solo período para exportar PDFs o ejecutar su cierre individual."
+                ) : reporte.es_historico_fijo ? (
                   <>
                     Cerrado por <strong>{reporte.cierre_info?.cerrado_por_nombre}</strong> el{" "}
                     {reporte.cierre_info?.fecha_cierre
@@ -381,8 +621,9 @@ export function ReportesCajeraPage() {
               {/* PDF Nº 1 — Informe Ejecutivo */}
               <button
                 onClick={handleExportarInforme}
-                disabled={exportandoInforme}
-                className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 shadow-sm transition hover:bg-blue-100 active:scale-95 disabled:opacity-60"
+                disabled={exportandoInforme || periodosSeleccionados.length !== 1}
+                title={periodosSeleccionados.length !== 1 ? "Seleccione un solo período para exportar" : undefined}
+                className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 shadow-sm transition hover:bg-blue-100 active:scale-95 disabled:opacity-50"
               >
                 <FileBarChart className="h-4 w-4" />
                 {exportandoInforme ? "Generando…" : "Informe Ejecutivo (PDF)"}
@@ -391,14 +632,15 @@ export function ReportesCajeraPage() {
               {/* PDF Nº 2 — Padrón de Deudores */}
               <button
                 onClick={handleExportarPadron}
-                disabled={exportandoPadron}
-                className="inline-flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-bold text-orange-700 shadow-sm transition hover:bg-orange-100 active:scale-95 disabled:opacity-60"
+                disabled={exportandoPadron || periodosSeleccionados.length !== 1}
+                title={periodosSeleccionados.length !== 1 ? "Seleccione un solo período para exportar" : undefined}
+                className="inline-flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-bold text-orange-700 shadow-sm transition hover:bg-orange-100 active:scale-95 disabled:opacity-50"
               >
                 <Download className="h-4 w-4" />
                 {exportandoPadron ? "Generando…" : "Padrón Deudores (PDF)"}
               </button>
 
-              {!reporte.es_historico_fijo && (
+              {periodosSeleccionados.length === 1 && !reporte.es_historico_fijo && (
                 <button
                   onClick={() => setModalCierreAbierto(true)}
                   className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 via-orange-600 to-orange-700 px-4 py-2 text-xs font-bold text-white shadow-md shadow-orange-500/25 transition hover:brightness-110 active:scale-95"
@@ -700,8 +942,8 @@ export function ReportesCajeraPage() {
                           </td>
                         </tr>
                       ) : (
-                        deudoresFiltrados.map((d) => (
-                          <tr key={d.plan_id} className="hover:bg-slate-50/80 transition">
+                        deudoresFiltrados.map((d, idx) => (
+                          <tr key={`${d.plan_id}-${idx}`} className="hover:bg-slate-50/80 transition">
                             <td className="px-4 py-3 font-semibold text-slate-900">{d.nombre_completo}</td>
                             <td className="px-3 py-3 font-mono text-[11px] text-slate-600">
                               <div>{d.cedula_identidad}</div>
@@ -916,6 +1158,8 @@ export function ReportesCajeraPage() {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </section>
   );

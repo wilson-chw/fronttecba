@@ -45,7 +45,6 @@ import {
   type DashboardAcademicoEstudianteItem,
   type DashboardAcademicoComparativaCarrera,
 } from "../api/client";
-import { PaginationControls } from "./PaginationControls";
 
 // ── PALETA INSTITUCIONAL TECBA ───────────────────────────────────────────────
 const AZUL = "#1e3a5f";
@@ -135,28 +134,13 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
   const [loadingResumen, setLoadingResumen] = useState(true);
   const [errorResumen, setErrorResumen] = useState("");
 
-  // ── ESTADOS DE LA TABLA DE ESTUDIANTES ──────────────────────────────────────
-  const [tabEstudiantes, setTabEstudiantes] = useState<TipoEstudiante>("inscritos");
-  const [estudiantes, setEstudiantes] = useState<DashboardAcademicoEstudianteItem[]>([]);
-  const [totalEstudiantes, setTotalEstudiantes] = useState(0);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [pageSize] = useState(10);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [loadingEstudiantes, setLoadingEstudiantes] = useState(false);
-  const [errorEstudiantes, setErrorEstudiantes] = useState("");
-
-  // ── EXPORTACIÓN ────────────────────────────────────────────────────────────
-  const [exportingPdf, setExportingPdf] = useState(false);
-  const [exportingExcel, setExportingExcel] = useState(false);
-
   // ── ESTADOS DE COMPARATIVA ACADÉMICA (GRÁFICAS EN BARRAS) ─────────────────
-  const [comp1PeriodoId, setComp1PeriodoId] = useState<number>(0);
+  const [comp1PeriodoIds, setComp1PeriodoIds] = useState<number[]>([]);
   const [comp1Carreras, setComp1Carreras] = useState<DashboardAcademicoComparativaCarrera[]>([]);
   const [comp1CheckedIds, setComp1CheckedIds] = useState<number[]>([]);
   const [loadingComp1, setLoadingComp1] = useState(false);
 
-  const [comp2PeriodoId, setComp2PeriodoId] = useState<number>(0);
+  const [comp2PeriodoIds, setComp2PeriodoIds] = useState<number[]>([]);
   const [comp2Carreras, setComp2Carreras] = useState<DashboardAcademicoComparativaCarrera[]>([]);
   const [comp2CheckedIds, setComp2CheckedIds] = useState<number[]>([]);
   const [loadingComp2, setLoadingComp2] = useState(false);
@@ -166,19 +150,64 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
     if (filtrosCatalog.periodos.length > 0) {
       const act = filtrosCatalog.periodos.find((p) => p.actual)?.id || filtrosCatalog.periodos[0].id;
       const prev = filtrosCatalog.periodos.find((p) => p.id !== act)?.id || act;
-      setComp1PeriodoId(act);
-      setComp2PeriodoId(prev);
+      setComp1PeriodoIds([act]);
+      setComp2PeriodoIds([prev]);
     }
   }, [filtrosCatalog.periodos]);
 
+  const mergeComparativaCarreras = (
+    itemsConPeriodo: Array<{ periodoNombre: string; carreras: DashboardAcademicoComparativaCarrera[] }>
+  ): Array<DashboardAcademicoComparativaCarrera & { periodos_nombres: string[] }> => {
+    const map = new Map<number, DashboardAcademicoComparativaCarrera & { periodos_nombres: string[] }>();
+    for (const { periodoNombre, carreras } of itemsConPeriodo) {
+      for (const c of carreras) {
+        const prev = map.get(c.carrera_id);
+        if (!prev) {
+          map.set(c.carrera_id, {
+            carrera_id: c.carrera_id,
+            carrera_nombre: c.carrera_nombre,
+            total_estudiantes: Number(c.total_estudiantes || 0),
+            regulares: Number(c.regulares ?? 0),
+            becados: Number(c.becados ?? 0),
+            congelados: Number(c.congelados ?? 0),
+            activos: Number(c.activos || 0),
+            abandonos: Number(c.abandonos || 0),
+            periodos_nombres: periodoNombre ? [periodoNombre] : [],
+          });
+        } else {
+          prev.total_estudiantes += Number(c.total_estudiantes || 0);
+          prev.regulares = (prev.regulares ?? 0) + Number(c.regulares ?? 0);
+          prev.becados = (prev.becados ?? 0) + Number(c.becados ?? 0);
+          prev.congelados = (prev.congelados ?? 0) + Number(c.congelados ?? 0);
+          prev.activos += Number(c.activos || 0);
+          prev.abandonos += Number(c.abandonos || 0);
+          if (periodoNombre && !prev.periodos_nombres.includes(periodoNombre)) {
+            prev.periodos_nombres.push(periodoNombre);
+          }
+        }
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => b.total_estudiantes - a.total_estudiantes || a.carrera_nombre.localeCompare(b.carrera_nombre)
+    );
+  };
+
   // Cargar carreras y datos para Gráfica Comparativa 1
   useEffect(() => {
-    if (comp1PeriodoId > 0) {
+    if (comp1PeriodoIds.length > 0) {
       setLoadingComp1(true);
-      fetchDashboardAcademicoComparativaPeriodo(comp1PeriodoId)
-        .then((res) => {
-          setComp1Carreras(res.carreras);
-          setComp1CheckedIds(res.carreras.map((c) => c.carrera_id));
+      Promise.all(
+        comp1PeriodoIds.map((pid) =>
+          fetchDashboardAcademicoComparativaPeriodo(pid).then((r) => ({
+            periodoNombre: filtrosCatalog.periodos.find((p) => p.id === pid)?.nombre || `Período ${pid}`,
+            carreras: r.carreras,
+          }))
+        )
+      )
+        .then((responses) => {
+          const merged = mergeComparativaCarreras(responses);
+          setComp1Carreras(merged);
+          setComp1CheckedIds(merged.map((c) => c.carrera_id));
         })
         .catch((err) => {
           console.error("Error al cargar comparativa 1", err);
@@ -190,16 +219,24 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
       setComp1Carreras([]);
       setComp1CheckedIds([]);
     }
-  }, [comp1PeriodoId]);
+  }, [comp1PeriodoIds, filtrosCatalog.periodos]);
 
   // Cargar carreras y datos para Gráfica Comparativa 2
   useEffect(() => {
-    if (comp2PeriodoId > 0) {
+    if (comp2PeriodoIds.length > 0) {
       setLoadingComp2(true);
-      fetchDashboardAcademicoComparativaPeriodo(comp2PeriodoId)
-        .then((res) => {
-          setComp2Carreras(res.carreras);
-          setComp2CheckedIds(res.carreras.map((c) => c.carrera_id));
+      Promise.all(
+        comp2PeriodoIds.map((pid) =>
+          fetchDashboardAcademicoComparativaPeriodo(pid).then((r) => ({
+            periodoNombre: filtrosCatalog.periodos.find((p) => p.id === pid)?.nombre || `Período ${pid}`,
+            carreras: r.carreras,
+          }))
+        )
+      )
+        .then((responses) => {
+          const merged = mergeComparativaCarreras(responses);
+          setComp2Carreras(merged);
+          setComp2CheckedIds(merged.map((c) => c.carrera_id));
         })
         .catch((err) => {
           console.error("Error al cargar comparativa 2", err);
@@ -211,7 +248,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
       setComp2Carreras([]);
       setComp2CheckedIds([]);
     }
-  }, [comp2PeriodoId]);
+  }, [comp2PeriodoIds]);
 
   const comp1DataFiltrada = useMemo(() => {
     return comp1Carreras.filter((c) => comp1CheckedIds.includes(c.carrera_id));
@@ -282,45 +319,6 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
   useEffect(() => {
     cargarResumen();
   }, [periodoId, carreraFiltroId]);
-
-  // ── 3. CARGA DE LISTADO DE ESTUDIANTES ──────────────────────────────────────
-  const cargarEstudiantes = () => {
-    setLoadingEstudiantes(true);
-    setErrorEstudiantes("");
-    fetchDashboardAcademicoEstudiantes({
-      tipo: tabEstudiantes,
-      periodo_id: periodoId > 0 ? periodoId : undefined,
-      carrera_id: carreraFiltroId > 0 ? carreraFiltroId : undefined,
-      search: searchTerm.trim() || undefined,
-      page,
-      page_size: pageSize,
-    })
-      .then((res) => {
-        setEstudiantes(res.items);
-        setTotalEstudiantes(res.total);
-        setTotalPages(res.total_pages);
-      })
-      .catch((err) => {
-        console.error(err);
-        setErrorEstudiantes("Error al obtener el listado de estudiantes.");
-      })
-      .finally(() => {
-        setLoadingEstudiantes(false);
-      });
-  };
-
-  useEffect(() => {
-    cargarEstudiantes();
-  }, [periodoId, carreraFiltroId, tabEstudiantes, page]);
-
-  // Buscador con debounce simple
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setPage(1);
-      cargarEstudiantes();
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
 
   // ── CARGA DE ESTUDIANTES EN LA VENTANA MODAL (AL HACER CLIC EN BARRA) ────────
   useEffect(() => {
@@ -413,40 +411,6 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
     window.URL.revokeObjectURL(url);
   };
 
-  const handleExportPdf = async () => {
-    setExportingPdf(true);
-    try {
-      const blob = await downloadDashboardAcademicoPdf({
-        tipo: tabEstudiantes,
-        periodo_id: periodoId > 0 ? periodoId : undefined,
-        carrera_id: carreraFiltroId > 0 ? carreraFiltroId : undefined,
-        search: searchTerm.trim() || undefined,
-      });
-      triggerDownload(blob, `Dashboard_Academico_${tabEstudiantes}.pdf`);
-    } catch (err) {
-      alert("No se pudo generar el archivo PDF.");
-    } finally {
-      setExportingPdf(false);
-    }
-  };
-
-  const handleExportExcel = async () => {
-    setExportingExcel(true);
-    try {
-      const blob = await downloadDashboardAcademicoExcel({
-        tipo: tabEstudiantes,
-        periodo_id: periodoId > 0 ? periodoId : undefined,
-        carrera_id: carreraFiltroId > 0 ? carreraFiltroId : undefined,
-        search: searchTerm.trim() || undefined,
-      });
-      triggerDownload(blob, `Dashboard_Academico_${tabEstudiantes}.xlsx`);
-    } catch (err) {
-      alert("No se pudo generar el archivo Excel.");
-    } finally {
-      setExportingExcel(false);
-    }
-  };
-
   const kpis = resumen?.kpis;
 
   return (
@@ -524,10 +488,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
               </strong>
               <button
                 type="button"
-                onClick={() => {
-                  setCarreraFiltroId(0);
-                  setPage(1);
-                }}
+                onClick={() => setCarreraFiltroId(0)}
                 style={{ border: "none", background: "none", color: "#dc2626", cursor: "pointer", fontSize: 11, fontWeight: 700, marginLeft: 4 }}
               >
                 (Limpiar)
@@ -543,15 +504,12 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
             <select
               style={selectStyle}
               value={periodoId}
-              onChange={(e) => {
-                setPeriodoId(Number(e.target.value));
-                setPage(1);
-              }}
+              onChange={(e) => setPeriodoId(Number(e.target.value))}
             >
               <option value={0}>Todos los períodos disponibles</option>
               {periodosDisponibles.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.nombre} {p.actual ? "★ (Actual)" : ""}
+                  {p.nombre} {p.actual ? "★ (Actual)" : p.activo === false ? "(Cerrado)" : ""}
                 </option>
               ))}
             </select>
@@ -584,10 +542,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                 {/* Opción con Check: Todas las Carreras */}
                 <button
                   type="button"
-                  onClick={() => {
-                    setCarreraFiltroId(0);
-                    setPage(1);
-                  }}
+                  onClick={() => setCarreraFiltroId(0)}
                   style={{
                     display: "inline-flex",
                     alignItems: "center",
@@ -629,10 +584,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                     <button
                       key={`filtro-carrera-${c.id}`}
                       type="button"
-                      onClick={() => {
-                        setCarreraFiltroId((prev) => (prev === c.id ? 0 : c.id));
-                        setPage(1);
-                      }}
+                      onClick={() => setCarreraFiltroId((prev) => (prev === c.id ? 0 : c.id))}
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
@@ -813,7 +765,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                 onClick={() => setCarreraFiltroId(0)}
                 style={{ fontSize: 11, fontWeight: 700, color: NARANJA, background: "none", border: "none", cursor: "pointer" }}
               >
-                Ver todas en tabla inferior
+                Limpiar filtro
               </button>
             )}
           </div>
@@ -862,7 +814,6 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                         setModalSearch("");
                         setModalPage(1);
                         setCarreraFiltroId(cid);
-                        setPage(1);
                       }
                     }}
                   >
@@ -877,7 +828,6 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                           setModalSearch("");
                           setModalPage(1);
                           setCarreraFiltroId(entry.carrera_id);
-                          setPage(1);
                         }}
                         fill={
                           carreraFiltroId === entry.carrera_id
@@ -990,8 +940,10 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
               if (!win) return;
               const renderTabla = (titulo: string, rows: typeof comp1DataFiltrada, colorBar: string) => {
                 const tot = rows.reduce((s, x) => s + Number(x.total_estudiantes || 0), 0);
-                const reg = rows.reduce((s, x) => s + Number((x as any).regulares ?? x.total_estudiantes ?? 0), 0);
-                const bec = rows.reduce((s, x) => s + Number((x as any).becados || 0), 0);
+                const reg = rows.reduce((s, x) => s + Number(x.regulares ?? 0), 0);
+                const bec = rows.reduce((s, x) => s + Number(x.becados ?? 0), 0);
+                const aban = rows.reduce((s, x) => s + Number(x.abandonos ?? 0), 0);
+                const cong = rows.reduce((s, x) => s + Number(x.congelados ?? 0), 0);
                 const maxVal = Math.max(1, ...rows.map((r) => Number(r.total_estudiantes || 0)));
                 const barW = rows.length > 0 ? Math.min(48, Math.floor(420 / rows.length) - 10) : 36;
                 const svgW = Math.max(440, rows.length * (barW + 18) + 40);
@@ -1012,7 +964,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                 const trs = rows
                   .map((r) => {
                     const v = Number(r.total_estudiantes || 0);
-                    return `<tr><td style="font-weight:600">${r.carrera_nombre}</td><td style="text-align:center;font-weight:800;color:${colorBar}">${v}</td></tr>`;
+                    return `<tr><td style="font-weight:600">${r.carrera_nombre}</td><td style="text-align:center;font-weight:800;color:${colorBar}">${v}</td><td style="text-align:center">${Number(r.regulares ?? 0)}</td><td style="text-align:center">${Number(r.becados ?? 0)}</td><td style="text-align:center;color:#dc2626">${Number(r.abandonos ?? 0)}</td><td style="text-align:center;color:#0284c7">${Number(r.congelados ?? 0)}</td></tr>`;
                   })
                   .join("");
                 return `
@@ -1027,15 +979,17 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                         ${barsSvg || `<text x="${svgW / 2}" y="80" text-anchor="middle" font-size="11" fill="#94a3b8">Sin datos</text>`}
                       </svg>
                     </div>
-                    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px;font-size:10px">
-                      <div style="background:#f1f5f9;padding:6px 8px;border-radius:6px"><div style="color:#64748b;font-weight:700;font-size:8px">TOTAL</div><div style="font-size:14px;font-weight:900">${tot}</div></div>
+                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;font-size:10px">
+                      <div style="background:#f1f5f9;padding:6px 8px;border-radius:6px"><div style="color:#64748b;font-weight:700;font-size:8px">TOTAL INSCRIPTOS</div><div style="font-size:14px;font-weight:900">${tot}</div></div>
                       <div style="background:#e0f2fe;padding:6px 8px;border-radius:6px"><div style="color:#0284c7;font-weight:700;font-size:8px">REGULARES</div><div style="font-size:14px;font-weight:900;color:#0369a1">${reg}</div></div>
                       <div style="background:#ede9fe;padding:6px 8px;border-radius:6px"><div style="color:#7c3aed;font-weight:700;font-size:8px">BECADOS</div><div style="font-size:14px;font-weight:900;color:#6d28d9">${bec}</div></div>
+                      <div style="background:#fee2e2;padding:6px 8px;border-radius:6px"><div style="color:#dc2626;font-weight:700;font-size:8px">ABANDONOS</div><div style="font-size:14px;font-weight:900;color:#b91c1c">${aban}</div></div>
+                      <div style="background:#e0f2fe;padding:6px 8px;border-radius:6px"><div style="color:#0284c7;font-weight:700;font-size:8px">CONGELA (CONGELADO)</div><div style="font-size:14px;font-weight:900;color:#0369a1">${cong}</div></div>
                       <div style="background:#ccfbf1;padding:6px 8px;border-radius:6px"><div style="color:#0d9488;font-weight:700;font-size:8px">CARRERAS</div><div style="font-size:14px;font-weight:900;color:#0f766e">${rows.length}</div></div>
                     </div>
                     <table style="width:100%;border-collapse:collapse;font-size:10px">
-                      <thead><tr style="background:#f8fafc"><th style="text-align:left;border-bottom:1px solid #cbd5e1;padding:5px">Carrera</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Cantidad</th></tr></thead>
-                      <tbody>${trs || "<tr><td colspan='2' style='text-align:center;padding:8px'>Sin datos</td></tr>"}</tbody>
+                      <thead><tr style="background:#f8fafc"><th style="text-align:left;border-bottom:1px solid #cbd5e1;padding:5px">Carrera</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Total</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Reg.</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Bec.</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Aband.</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Cong.</th></tr></thead>
+                      <tbody>${trs || "<tr><td colspan='6' style='text-align:center;padding:8px'>Sin datos</td></tr>"}</tbody>
                     </table>
                   </div>`;
               };
@@ -1090,23 +1044,52 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                 <BarChart2 size={16} color={AZUL} /> Gráfica Comparativa 1
               </span>
               <span style={{ fontSize: 11, fontWeight: 800, color: NARANJA, background: "#fff7ed", padding: "2px 8px", borderRadius: 8, border: "1px solid #fed7aa" }}>
-                {filtrosCatalog.periodos.find((p) => p.id === comp1PeriodoId)?.nombre || "Seleccionar Período"}
+                {comp1PeriodoIds.length === 0
+                  ? "Seleccionar Período"
+                  : comp1PeriodoIds.length === 1
+                    ? filtrosCatalog.periodos.find((p) => p.id === comp1PeriodoIds[0])?.nombre || "1 período"
+                    : `${comp1PeriodoIds.length} períodos seleccionados`}
               </span>
             </div>
 
-            {/* Filtro 1: Período Académico con Checks */}
+            {/* Filtro 1: Período Académico con Checks (1 o más) */}
             <div style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.05em", display: "block", marginBottom: 6 }}>
-                1. Período Académico (Selecciona con un check):
-              </label>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <label style={{ fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.05em" }}>
+                  1. Período Académico ({comp1PeriodoIds.length} seleccionados):
+                </label>
+                {filtrosCatalog.periodos.length > 1 && (
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={() => setComp1PeriodoIds(filtrosCatalog.periodos.map((p) => p.id))}
+                      style={{ border: "none", background: "none", color: AZUL, fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
+                    >
+                      Marcar todos
+                    </button>
+                    <span style={{ color: "#cbd5e1", fontSize: 10 }}>·</span>
+                    <button
+                      type="button"
+                      onClick={() => setComp1PeriodoIds([])}
+                      style={{ border: "none", background: "none", color: "#64748b", fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
+                    >
+                      Limpiar
+                    </button>
+                  </div>
+                )}
+              </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                 {filtrosCatalog.periodos.map((p) => {
-                  const isSelected = comp1PeriodoId === p.id;
+                  const isSelected = comp1PeriodoIds.includes(p.id);
                   return (
                     <button
                       key={`comp1-p-${p.id}`}
                       type="button"
-                      onClick={() => setComp1PeriodoId(p.id)}
+                      onClick={() =>
+                        setComp1PeriodoIds((prev) =>
+                          prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]
+                        )
+                      }
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
@@ -1138,6 +1121,21 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                         <Check size={10} strokeWidth={3} />
                       </span>
                       {p.nombre} {p.actual ? "★" : ""}
+                      {p.activo === false && (
+                        <span
+                          style={{
+                            fontSize: 9,
+                            fontWeight: 800,
+                            padding: "1px 6px",
+                            borderRadius: 10,
+                            background: "#f1f5f9",
+                            color: "#64748b",
+                            border: "1px solid #cbd5e1",
+                          }}
+                        >
+                          Cerrado
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -1265,10 +1263,22 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                     <YAxis tick={{ fontSize: 10, fill: "#64748b" }} allowDecimals={false} />
                     <RechartsTooltip
                       formatter={(val: any, _name: any, item: any) => [
-                        `${val} estudiantes (Activos: ${item.payload.activos}, Abandonos: ${item.payload.abandonos})`,
+                        `${val} estudiantes (Regulares: ${item.payload.regulares ?? 0}, Becados: ${item.payload.becados ?? 0}, Abandonos: ${item.payload.abandonos ?? 0}, Congelados: ${item.payload.congelados ?? 0})`,
                         "Total Matriculados",
                       ]}
-                      labelFormatter={(l: any) => `Carrera: ${l}`}
+                      labelFormatter={(l: any, payload: any) => {
+                        const pList = payload?.[0]?.payload?.periodos_nombres as string[] | undefined;
+                        return (
+                          <div>
+                            <div style={{ fontWeight: 800 }}>Carrera: {l}</div>
+                            {pList && pList.length > 0 && (
+                              <div style={{ fontSize: 11, color: "#0284c7", fontWeight: 700, marginTop: 2 }}>
+                                Período Académico: {pList.join(", ")}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }}
                       contentStyle={{ borderRadius: 10, fontSize: 11, border: "1px solid #e2e8f0" }}
                     />
                     <Bar
@@ -1279,7 +1289,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                         const item = entry?.payload ?? entry;
                         if (item?.carrera_id) {
                           setCarreraModal({ id: item.carrera_id, nombre: item.carrera_nombre });
-                          setModalPeriodoId(comp1PeriodoId);
+                          setModalPeriodoId(comp1PeriodoIds.length === 1 ? comp1PeriodoIds[0] : 0);
                           setModalTab("inscritos");
                           setModalSearch("");
                           setModalPage(1);
@@ -1293,7 +1303,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                           fill={BAR_COLORS[index % BAR_COLORS.length]}
                           onClick={() => {
                             setCarreraModal({ id: entry.carrera_id, nombre: entry.carrera_nombre });
-                            setModalPeriodoId(comp1PeriodoId);
+                            setModalPeriodoId(comp1PeriodoIds.length === 1 ? comp1PeriodoIds[0] : 0);
                             setModalTab("inscritos");
                             setModalSearch("");
                             setModalPage(1);
@@ -1305,18 +1315,26 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                 </ResponsiveContainer>
               )}
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginTop: 12, paddingTop: 10, borderTop: "1px solid #e2e8f0" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(115px, 1fr))", gap: 8, marginTop: 12, paddingTop: 10, borderTop: "1px solid #e2e8f0" }}>
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Total Inscriptos</div>
                 <div style={{ fontSize: 16, fontWeight: 900, color: "#0f172a" }}>{comp1DataFiltrada.reduce((s, x) => s + Number(x.total_estudiantes || 0), 0)}</div>
               </div>
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#0284c7", textTransform: "uppercase" }}>Regulares</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: "#0369a1" }}>{comp1DataFiltrada.reduce((s, x) => s + Number((x as any).regulares ?? x.total_estudiantes ?? 0), 0)}</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0369a1" }}>{comp1DataFiltrada.reduce((s, x) => s + Number(x.regulares ?? 0), 0)}</div>
               </div>
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#7c3aed", textTransform: "uppercase" }}>Becados</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: "#6d28d9" }}>{comp1DataFiltrada.reduce((s, x) => s + Number((x as any).becados || 0), 0)}</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#6d28d9" }}>{comp1DataFiltrada.reduce((s, x) => s + Number(x.becados ?? 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #fecaca" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: ROJO_ALERTA, textTransform: "uppercase" }}>Abandonos</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#b91c1c" }}>{comp1DataFiltrada.reduce((s, x) => s + Number(x.abandonos ?? 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #bae6fd" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#0284c7", textTransform: "uppercase" }}>Congela (Congelado)</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0369a1" }}>{comp1DataFiltrada.reduce((s, x) => s + Number(x.congelados ?? 0), 0)}</div>
               </div>
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#0d9488", textTransform: "uppercase" }}>Carreras</div>
@@ -1350,23 +1368,52 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                 <BarChart2 size={16} color={NARANJA} /> Gráfica Comparativa 2
               </span>
               <span style={{ fontSize: 11, fontWeight: 800, color: AZUL, background: "#eff6ff", padding: "2px 8px", borderRadius: 8, border: "1px solid #bfdbfe" }}>
-                {filtrosCatalog.periodos.find((p) => p.id === comp2PeriodoId)?.nombre || "Seleccionar Período"}
+                {comp2PeriodoIds.length === 0
+                  ? "Seleccionar Período"
+                  : comp2PeriodoIds.length === 1
+                    ? filtrosCatalog.periodos.find((p) => p.id === comp2PeriodoIds[0])?.nombre || "1 período"
+                    : `${comp2PeriodoIds.length} períodos seleccionados`}
               </span>
             </div>
 
-            {/* Filtro 1: Período Académico con Checks */}
+            {/* Filtro 1: Período Académico con Checks (1 o más) */}
             <div style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.05em", display: "block", marginBottom: 6 }}>
-                1. Período Académico (Selecciona con un check):
-              </label>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <label style={{ fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.05em" }}>
+                  1. Período Académico ({comp2PeriodoIds.length} seleccionados):
+                </label>
+                {filtrosCatalog.periodos.length > 1 && (
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={() => setComp2PeriodoIds(filtrosCatalog.periodos.map((p) => p.id))}
+                      style={{ border: "none", background: "none", color: AZUL, fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
+                    >
+                      Marcar todos
+                    </button>
+                    <span style={{ color: "#cbd5e1", fontSize: 10 }}>·</span>
+                    <button
+                      type="button"
+                      onClick={() => setComp2PeriodoIds([])}
+                      style={{ border: "none", background: "none", color: "#64748b", fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
+                    >
+                      Limpiar
+                    </button>
+                  </div>
+                )}
+              </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                 {filtrosCatalog.periodos.map((p) => {
-                  const isSelected = comp2PeriodoId === p.id;
+                  const isSelected = comp2PeriodoIds.includes(p.id);
                   return (
                     <button
                       key={`comp2-p-${p.id}`}
                       type="button"
-                      onClick={() => setComp2PeriodoId(p.id)}
+                      onClick={() =>
+                        setComp2PeriodoIds((prev) =>
+                          prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]
+                        )
+                      }
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
@@ -1398,6 +1445,21 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                         <Check size={10} strokeWidth={3} />
                       </span>
                       {p.nombre} {p.actual ? "★" : ""}
+                      {p.activo === false && (
+                        <span
+                          style={{
+                            fontSize: 9,
+                            fontWeight: 800,
+                            padding: "1px 6px",
+                            borderRadius: 10,
+                            background: "#f1f5f9",
+                            color: "#64748b",
+                            border: "1px solid #cbd5e1",
+                          }}
+                        >
+                          Cerrado
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -1525,10 +1587,22 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                     <YAxis tick={{ fontSize: 10, fill: "#64748b" }} allowDecimals={false} />
                     <RechartsTooltip
                       formatter={(val: any, _name: any, item: any) => [
-                        `${val} estudiantes (Activos: ${item.payload.activos}, Abandonos: ${item.payload.abandonos})`,
+                        `${val} estudiantes (Regulares: ${item.payload.regulares ?? 0}, Becados: ${item.payload.becados ?? 0}, Abandonos: ${item.payload.abandonos ?? 0}, Congelados: ${item.payload.congelados ?? 0})`,
                         "Total Matriculados",
                       ]}
-                      labelFormatter={(l: any) => `Carrera: ${l}`}
+                      labelFormatter={(l: any, payload: any) => {
+                        const pList = payload?.[0]?.payload?.periodos_nombres as string[] | undefined;
+                        return (
+                          <div>
+                            <div style={{ fontWeight: 800 }}>Carrera: {l}</div>
+                            {pList && pList.length > 0 && (
+                              <div style={{ fontSize: 11, color: "#0284c7", fontWeight: 700, marginTop: 2 }}>
+                                Período Académico: {pList.join(", ")}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }}
                       contentStyle={{ borderRadius: 10, fontSize: 11, border: "1px solid #e2e8f0" }}
                     />
                     <Bar
@@ -1539,7 +1613,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                         const item = entry?.payload ?? entry;
                         if (item?.carrera_id) {
                           setCarreraModal({ id: item.carrera_id, nombre: item.carrera_nombre });
-                          setModalPeriodoId(comp2PeriodoId);
+                          setModalPeriodoId(comp2PeriodoIds.length === 1 ? comp2PeriodoIds[0] : 0);
                           setModalTab("inscritos");
                           setModalSearch("");
                           setModalPage(1);
@@ -1553,7 +1627,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                           fill={BAR_COLORS[(index + 3) % BAR_COLORS.length]}
                           onClick={() => {
                             setCarreraModal({ id: entry.carrera_id, nombre: entry.carrera_nombre });
-                            setModalPeriodoId(comp2PeriodoId);
+                            setModalPeriodoId(comp2PeriodoIds.length === 1 ? comp2PeriodoIds[0] : 0);
                             setModalTab("inscritos");
                             setModalSearch("");
                             setModalPage(1);
@@ -1565,18 +1639,26 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                 </ResponsiveContainer>
               )}
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginTop: 12, paddingTop: 10, borderTop: "1px solid #e2e8f0" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(115px, 1fr))", gap: 8, marginTop: 12, paddingTop: 10, borderTop: "1px solid #e2e8f0" }}>
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Total Inscriptos</div>
                 <div style={{ fontSize: 16, fontWeight: 900, color: "#0f172a" }}>{comp2DataFiltrada.reduce((s, x) => s + Number(x.total_estudiantes || 0), 0)}</div>
               </div>
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#0284c7", textTransform: "uppercase" }}>Regulares</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: "#0369a1" }}>{comp2DataFiltrada.reduce((s, x) => s + Number((x as any).regulares ?? x.total_estudiantes ?? 0), 0)}</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0369a1" }}>{comp2DataFiltrada.reduce((s, x) => s + Number(x.regulares ?? 0), 0)}</div>
               </div>
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#7c3aed", textTransform: "uppercase" }}>Becados</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: "#6d28d9" }}>{comp2DataFiltrada.reduce((s, x) => s + Number((x as any).becados || 0), 0)}</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#6d28d9" }}>{comp2DataFiltrada.reduce((s, x) => s + Number(x.becados ?? 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #fecaca" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: ROJO_ALERTA, textTransform: "uppercase" }}>Abandonos</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#b91c1c" }}>{comp2DataFiltrada.reduce((s, x) => s + Number(x.abandonos ?? 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #bae6fd" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#0284c7", textTransform: "uppercase" }}>Congela (Congelado)</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0369a1" }}>{comp2DataFiltrada.reduce((s, x) => s + Number(x.congelados ?? 0), 0)}</div>
               </div>
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#0d9488", textTransform: "uppercase" }}>Carreras</div>
@@ -1594,302 +1676,6 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
             )}
           </div>
         </div>
-      </div>
-      )}
-
-      {/* ── DETALLE DE ESTUDIANTES ─────────────────────────────────────────── */}
-      {false && (
-      <div style={cardStyle}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14, marginBottom: 18 }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: AZUL, textTransform: "uppercase", letterSpacing: "0.08em" }}>
-              Detalle de Estudiantes
-            </h3>
-            <p style={{ margin: "2px 0 0", fontSize: 12, color: "#64748b" }}>
-              Consulta individual y exportación oficial de nóminas
-            </p>
-          </div>
-
-          {/* Botones de Exportación */}
-          <div style={{ display: "flex", gap: 8 }}>
-            <button
-              type="button"
-              onClick={handleExportPdf}
-              disabled={exportingPdf || loadingEstudiantes}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "8px 14px",
-                borderRadius: 10,
-                fontSize: 12,
-                fontWeight: 800,
-                border: "none",
-                cursor: exportingPdf ? "not-allowed" : "pointer",
-                background: exportingPdf ? "#cbd5e1" : NARANJA,
-                color: "#fff",
-              }}
-            >
-              {exportingPdf ? (
-                <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} />
-              ) : (
-                <FileText size={14} />
-              )}
-              Exportar PDF
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              disabled={exportingExcel || loadingEstudiantes}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "8px 14px",
-                borderRadius: 10,
-                fontSize: 12,
-                fontWeight: 800,
-                border: "none",
-                cursor: exportingExcel ? "not-allowed" : "pointer",
-                background: exportingExcel ? "#cbd5e1" : "#059669",
-                color: "#fff",
-              }}
-            >
-              {exportingExcel ? (
-                <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }} />
-              ) : (
-                <FileSpreadsheet size={14} />
-              )}
-              Exportar Excel
-            </button>
-          </div>
-        </div>
-
-        {/* Pestañas de Estudiantes (Inscritos / Abandonos / Activos) */}
-        <div style={{ display: "flex", gap: 6, borderBottom: "1px solid #e2e8f0", paddingBottom: 10, marginBottom: 16 }}>
-          {[
-            { key: "inscritos", label: "Inscritos", icon: Users, color: AZUL },
-            { key: "abandonos", label: "Abandonos Institucionales", icon: UserX, color: ROJO_ALERTA },
-            { key: "activos", label: "Activos al Cierre", icon: UserCheck, color: VERDE_ACTIVO },
-          ].map(({ key, label, icon: Icon, color }) => {
-            const active = tabEstudiantes === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => {
-                  setTabEstudiantes(key as TipoEstudiante);
-                  setPage(1);
-                }}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 7,
-                  padding: "8px 16px",
-                  borderRadius: 10,
-                  fontSize: 12,
-                  fontWeight: 800,
-                  border: "none",
-                  cursor: "pointer",
-                  background: active ? color : "#f1f5f9",
-                  color: active ? "#fff" : "#475569",
-                  transition: "all 0.15s ease",
-                }}
-              >
-                <Icon size={14} />
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Barra de Búsqueda y Filtros de la Tabla */}
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
-          <div style={{ position: "relative", flex: 1, maxWidth: 380 }}>
-            <Search
-              size={15}
-              style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }}
-            />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Buscar por estudiante, código o C.I..."
-              style={{
-                width: "100%",
-                padding: "8px 12px 8px 36px",
-                borderRadius: 10,
-                fontSize: 12,
-                border: "1px solid #e2e8f0",
-                outline: "none",
-              }}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm("")}
-                style={{
-                  position: "absolute",
-                  right: 10,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  border: "none",
-                  background: "none",
-                  color: "#94a3b8",
-                  cursor: "pointer",
-                }}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          <div style={{ fontSize: 12, color: "#64748b", marginLeft: "auto" }}>
-            Total: <strong>{totalEstudiantes.toLocaleString("es-BO")}</strong> registros
-          </div>
-        </div>
-
-        {/* Tabla de Resultados */}
-        <div style={{ overflowX: "auto", border: "1px solid #f1f5f9", borderRadius: 12 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-            <thead>
-              <tr style={{ background: "#f8fafc", textAlign: "left", color: "#64748b", textTransform: "uppercase", fontSize: 10, letterSpacing: "0.1em" }}>
-                <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>Estudiante</th>
-                <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>Código</th>
-                {tabEstudiantes !== "abandonos" && (
-                  <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>C.I.</th>
-                )}
-                <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>Carrera</th>
-                <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>Período</th>
-                <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>Turno</th>
-                {tabEstudiantes === "inscritos" && (
-                  <>
-                    <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>N° Matrícula</th>
-                    <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>Fecha Matrícula</th>
-                  </>
-                )}
-                {tabEstudiantes === "abandonos" && (
-                  <>
-                    <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>Motivo</th>
-                    <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>Fecha Abandono</th>
-                    <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>Tipo</th>
-                  </>
-                )}
-                {tabEstudiantes === "activos" && (
-                  <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>Estado al Cierre</th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {loadingEstudiantes ? (
-                <tr>
-                  <td colSpan={7} style={{ padding: "36px 16px", textAlign: "center", color: "#94a3b8" }}>
-                    <Loader2 size={18} style={{ animation: "spin 1s linear infinite", display: "inline-block", marginRight: 8 }} />
-                    Cargando listado de estudiantes...
-                  </td>
-                </tr>
-              ) : errorEstudiantes ? (
-                <tr>
-                  <td colSpan={7} style={{ padding: "36px 16px", textAlign: "center", color: ROJO_ALERTA }}>
-                    {errorEstudiantes}
-                  </td>
-                </tr>
-              ) : estudiantes.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ padding: "40px 16px", textAlign: "center", color: "#94a3b8" }}>
-                    No se encontraron estudiantes para los filtros seleccionados.
-                  </td>
-                </tr>
-              ) : (
-                estudiantes.map((est, index) => {
-                  const isEven = index % 2 === 0;
-                  return (
-                    <tr
-                      key={`${est.estudiante_id}-${index}`}
-                      style={{
-                        background: isEven ? "#fff" : "#fafafa",
-                        borderBottom: "1px solid #f1f5f9",
-                      }}
-                    >
-                      <td style={{ padding: "10px 14px", fontWeight: 700, color: "#0f172a" }}>
-                        {est.nombre_completo}
-                      </td>
-                      <td style={{ padding: "10px 14px", color: "#475569" }}>
-                        {est.codigo_estudiante || "—"}
-                      </td>
-                      {tabEstudiantes !== "abandonos" && (
-                        <td style={{ padding: "10px 14px", color: "#475569" }}>
-                          {est.cedula_identidad || "—"}
-                        </td>
-                      )}
-                      <td style={{ padding: "10px 14px", color: AZUL, fontWeight: 600 }}>
-                        {est.carrera_nombre}
-                      </td>
-                      <td style={{ padding: "10px 14px", color: "#64748b" }}>
-                        {est.periodo_nombre}
-                      </td>
-                      <td style={{ padding: "10px 14px", color: "#334155" }}>
-                        <span style={{ background: "#f1f5f9", color: "#334155", borderRadius: 6, padding: "2px 8px", fontSize: 11, fontWeight: 700 }}>
-                          {est.turno_nombre || "—"}
-                        </span>
-                      </td>
-
-                      {/* Columnas específicas: Inscritos */}
-                      {tabEstudiantes === "inscritos" && (
-                        <>
-                          <td style={{ padding: "10px 14px", color: "#0f172a", fontFamily: "monospace" }}>
-                            {est.numero_matricula || "—"}
-                          </td>
-                          <td style={{ padding: "10px 14px", color: "#64748b" }}>
-                            {est.fecha_matricula || "—"}
-                          </td>
-                        </>
-                      )}
-
-                      {/* Columnas específicas: Abandonos */}
-                      {tabEstudiantes === "abandonos" && (
-                        <>
-                          <td style={{ padding: "10px 14px", color: ROJO_ALERTA, fontWeight: 600 }}>
-                            {est.motivo_abandono || "Sin especificar"}
-                          </td>
-                          <td style={{ padding: "10px 14px", color: "#64748b" }}>
-                            {est.fecha_abandono || "—"}
-                          </td>
-                          <td style={{ padding: "10px 14px" }}>
-                            <span style={{ background: "#fee2e2", color: ROJO_ALERTA, borderRadius: 20, padding: "2px 8px", fontSize: 10, fontWeight: 800 }}>
-                              {est.tipo_abandono || "INSTITUCIONAL"}
-                            </span>
-                          </td>
-                        </>
-                      )}
-
-                      {/* Columnas específicas: Activos al cierre */}
-                      {tabEstudiantes === "activos" && (
-                        <td style={{ padding: "10px 14px" }}>
-                          <span style={{ background: "#d1fae5", color: "#065f46", borderRadius: 20, padding: "2px 10px", fontSize: 10, fontWeight: 800 }}>
-                            {est.estado_cierre || "Activo"}
-                          </span>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Paginación */}
-        {totalEstudiantes > pageSize && (
-          <PaginationControls
-            page={page}
-            totalPages={totalPages}
-            total={totalEstudiantes}
-            onPrev={() => setPage((p) => Math.max(p - 1, 1))}
-            onNext={() => setPage((p) => Math.min(p + 1, totalPages))}
-          />
-        )}
       </div>
       )}
 
@@ -2119,7 +1905,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                     <option value={0}>Todos los períodos (Histórico y Nuevos)</option>
                     {filtrosCatalog.periodos.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.nombre} {p.actual ? "★ (Actual)" : ""}
+                        {p.nombre} {p.actual ? "★ (Actual)" : p.activo === false ? "(Cerrado)" : ""}
                       </option>
                     ))}
                   </select>
