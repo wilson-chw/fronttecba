@@ -24,7 +24,6 @@ import {
   type EstudianteKardexData,
   type EstudianteKardexMateria,
 } from "../../api/client";
-import avatarImg from "../../img/estudiante_avatar.jpg";
 import campusImg from "../../img/tecba_campus.jpg";
 
 export function MiKardex() {
@@ -358,20 +357,18 @@ export function MiKardex() {
               flexShrink: 0,
             }}
           >
-            <img
-              src={estudiante.foto_url || avatarImg}
-              alt={estudiante.nombre_completo}
-              style={{
-                width: "100%",
-                height: "100%",
-                borderRadius: "50%",
-                objectFit: "cover",
-                background: "#f1f5f9",
-              }}
-              onError={(e) => {
-                e.currentTarget.src = avatarImg;
-              }}
-            />
+            <div style={{ width: "100%", height: "100%", borderRadius: "50%", background: "#fff", overflow: "hidden" }}>
+              {estudiante.foto_url && (
+                <img
+                  src={estudiante.foto_url}
+                  alt={estudiante.nombre_completo}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+              )}
+            </div>
           </div>
 
           {/* Nombre, Código y Carrera */}

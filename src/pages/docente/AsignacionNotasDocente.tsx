@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, BookOpen, GraduationCap, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, GraduationCap, Users, X } from "lucide-react";
 import {
   fetchEstudiantesOfertaDocente,
   fetchMisAsignaturas,
@@ -78,6 +78,13 @@ export function AsignacionNotasDocentePage() {
   const [loadingAlumnos, setLoadingAlumnos] = useState(false);
   const [filas, setFilas] = useState<FilaNotaEstudiante[]>([]);
   const [visibles, setVisibles] = useState({ p1: true, p2: false, p3: false, ef: false });
+  const [advertencia, setAdvertencia] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!advertencia) return;
+    const t = setTimeout(() => setAdvertencia(null), 4500);
+    return () => clearTimeout(t);
+  }, [advertencia]);
 
   useEffect(() => {
     setLoading(true);
@@ -130,15 +137,36 @@ export function AsignacionNotasDocentePage() {
     }
   };
 
+  const MAX_POR_CAMPO: Record<keyof ParcialNotas, { max: number; label: string }> = {
+    tekno: { max: 30, label: "EXAMEN TEKNO" },
+    mitek: { max: 10, label: "EJERCICIOS MI-TEK" },
+    etek: { max: 20, label: "EJERCICIOS E-TEK" },
+    desing: { max: 20, label: "DESING-LAB" },
+    training: { max: 20, label: "TRAINING TECNOLÓGICO" },
+  };
+
   const updateParcial = (
     idx: number,
     parcialKey: "p1" | "p2" | "p3" | "ef",
     campo: keyof ParcialNotas,
     valor: string,
   ) => {
+    let validado = valor;
+    if (valor !== "") {
+      const parsed = Number(valor);
+      if (Number.isNaN(parsed)) return;
+      const { max, label } = MAX_POR_CAMPO[campo];
+      if (parsed < 0) {
+        validado = "0";
+        setAdvertencia(`La nota mínima para "${label}" es 0 puntos. Se ajustó automáticamente.`);
+      } else if (parsed > max) {
+        validado = String(max);
+        setAdvertencia(`El puntaje máximo para "${label}" es ${max} puntos. No puede exceder ese límite.`);
+      }
+    }
     setFilas((prev) =>
       prev.map((f, i) =>
-        i === idx ? { ...f, [parcialKey]: { ...f[parcialKey], [campo]: valor } } : f,
+        i === idx ? { ...f, [parcialKey]: { ...f[parcialKey], [campo]: validado } } : f,
       ),
     );
   };
@@ -257,27 +285,52 @@ export function AsignacionNotasDocentePage() {
             </span>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-2xl bg-gradient-to-r from-[#1e3a5f] to-[#2b4c7e] p-5 text-white shadow-md">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-slate-800">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="rounded-full bg-[#dc661f] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                    {esAnual ? "Régimen Anual" : "Régimen Semestral"}
+                  </span>
+                  <span className="text-xs text-slate-200">
+                    {selectedOferta.carrera_nombre}
+                  </span>
+                </div>
+                <h3 className="text-lg font-black tracking-tight text-white">
                   {selectedOferta.asignatura_nombre}
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Carrera: {selectedOferta.carrera_nombre} · Turno: {selectedOferta.turno_nombre} · Grupo:{" "}
-                  {selectedOferta.grupo_nombre} · Régimen:{" "}
-                  <strong className="text-teal-700">{esAnual ? "ANUAL" : "SEMESTRAL"}</strong>
+                <p className="mt-0.5 text-xs text-slate-300">
+                  Turno: <strong className="text-white">{selectedOferta.turno_nombre}</strong> · Grupo:{" "}
+                  <strong className="text-white">{selectedOferta.grupo_nombre}</strong>
                 </p>
               </div>
-              <div className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">
-                <Users className="h-4 w-4" />
+              <div className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white backdrop-blur-sm">
+                <Users className="h-4 w-4 text-amber-300" />
                 {detalleOferta?.estudiantes?.length ?? filas.length} estudiante(s)
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-            <span className="text-xs font-bold text-slate-600 mr-1">Mostrar / Ocultar Evaluaciones:</span>
+          {advertencia && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900 shadow-sm">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                <span>{advertencia}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdvertencia(null)}
+                className="rounded-lg p-1 text-amber-700 hover:bg-amber-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mr-1">
+              Evaluaciones:
+            </span>
             {(
               [
                 ["p1", "1er Parcial"],
@@ -292,9 +345,9 @@ export function AsignacionNotasDocentePage() {
                   key={key}
                   type="button"
                   onClick={() => setVisibles((prev) => ({ ...prev, [key]: !prev[key] }))}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${
                     active
-                      ? "bg-teal-600 text-white shadow-sm"
+                      ? "bg-[#1e3a5f] text-white shadow-sm ring-2 ring-[#1e3a5f]/20"
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   }`}
                 >
@@ -305,7 +358,7 @@ export function AsignacionNotasDocentePage() {
             })}
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-md">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-600">
                 <tr>
@@ -386,14 +439,15 @@ export function AsignacionNotasDocentePage() {
                               type="number"
                               min={0}
                               max={maxVal}
+                              placeholder="0"
                               value={f[pKey][campo]}
                               onChange={(e) => updateParcial(idx, pKey, campo, e.target.value)}
-                              className="w-11 rounded border border-slate-200 px-1 py-1 text-center font-mono text-[11px] outline-none focus:border-teal-500"
+                              className="w-12 rounded-lg border border-slate-200 bg-slate-50/60 px-1 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#dc661f] focus:bg-white focus:ring-2 focus:ring-[#dc661f]/20"
                             />
                           </td>
                         ))}
                         <td className="px-1.5 py-1.5 text-center font-mono font-bold text-slate-800">
-                          {total}
+                          {Math.min(total, 100)}
                         </td>
                       </>
                     );
@@ -417,6 +471,7 @@ export function AsignacionNotasDocentePage() {
                             type="number"
                             min={0}
                             max={100}
+                            placeholder="0"
                             value={f.instancia}
                             onChange={(e) =>
                               setFilas((prev) =>

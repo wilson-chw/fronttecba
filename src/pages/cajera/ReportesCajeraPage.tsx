@@ -199,12 +199,32 @@ function consolidarReportesGestion(list: ReporteCierreGestionData[]): ReporteCie
   };
 }
 
+function nombreArchivoPdf(tipo: string, periodo: PeriodoCierreInfo, index: number): string {
+  const identificador = (periodo.codigo || periodo.nombre || String(periodo.periodo_id))
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return `${String(index + 1).padStart(2, "0")}_${tipo}_${identificador}_${periodo.periodo_id}.pdf`;
+}
+
+function descargarPdf(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export function ReportesCajeraPage() {
   const [vistaPrincipal, setVistaPrincipal] = useState<"gestion" | "comparativa">("gestion");
   const [periodos, setPeriodos] = useState<PeriodoCierreInfo[]>([]);
   const [periodosSeleccionados, setPeriodosSeleccionados] = useState<number[]>([]);
-  const periodoSeleccionadoId = periodosSeleccionados.length === 1 ? periodosSeleccionados[0] : null;
   const [reporte, setReporte] = useState<ReporteCierreGestionData | null>(null);
+  const [reportesIndividuales, setReportesIndividuales] = useState<Record<number, ReporteCierreGestionData>>({});
   const [cargandoPeriodos, setCargandoPeriodos] = useState(true);
   const [cargandoReporte, setCargandoReporte] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -251,15 +271,20 @@ export function ReportesCajeraPage() {
   const cargarReporte = async (ids: number[]) => {
     if (ids.length === 0) {
       setReporte(null);
+      setReportesIndividuales({});
       return;
     }
     try {
       setCargandoReporte(true);
       setError(null);
       const resultados = await Promise.all(ids.map((id) => fetchReporteCierreGestion(id)));
+      setReportesIndividuales(
+        Object.fromEntries(ids.map((id, index) => [id, resultados[index]]))
+      );
       setReporte(consolidarReportesGestion(resultados));
     } catch (err: any) {
       console.error("Error al cargar reporte de cierre:", err);
+      setReportesIndividuales({});
       setError("No se pudo cargar el reporte de los períodos seleccionados.");
     } finally {
       setCargandoReporte(false);
@@ -276,6 +301,32 @@ export function ReportesCajeraPage() {
     );
   };
 
+  const periodosSeleccionadosOrdenados = useMemo(
+    () => periodos.filter((periodo) => periodosSeleccionados.includes(periodo.periodo_id)),
+    [periodos, periodosSeleccionados]
+  );
+  const periodosSeleccionadosParaCierre = useMemo(
+    () => periodosSeleccionadosOrdenados.filter((periodo) => !periodo.cierre_financiero),
+    [periodosSeleccionadosOrdenados]
+  );
+  const resumenPeriodosParaCierre = useMemo(
+    () =>
+      periodosSeleccionadosParaCierre.reduce(
+        (totales, periodo) => {
+          const resumenPeriodo = reportesIndividuales[periodo.periodo_id]?.resumen_general;
+          totales.ingresos += Number(resumenPeriodo?.total_ingresos_recaudados || 0);
+          totales.deuda += Number(resumenPeriodo?.total_deuda_pendiente || 0);
+          totales.deudores += Number(resumenPeriodo?.total_estudiantes_con_deuda || 0);
+          return totales;
+        },
+        { ingresos: 0, deuda: 0, deudores: 0 }
+      ),
+    [periodosSeleccionadosParaCierre, reportesIndividuales]
+  );
+  const reportesParaCierreListos =
+    !cargandoReporte &&
+    periodosSeleccionadosParaCierre.every((periodo) => Boolean(reportesIndividuales[periodo.periodo_id]));
+
   // Períodos que requieren cierre de caja
   const periodosPendientesCierre = useMemo(() => {
     return periodos.filter((p) => p.requiere_cierre_caja);
@@ -283,16 +334,35 @@ export function ReportesCajeraPage() {
 
   // Manejar ejecución del cierre irreversible
   const handleConfirmarCierre = async () => {
-    if (!periodoSeleccionadoId) return;
+    if (periodosSeleccionadosParaCierre.length === 0) return;
     try {
       setEjecutandoCierre(true);
       setError(null);
-      const nuevoReporte = await ejecutarCierreGestion(periodoSeleccionadoId, observacionCierre.trim() || undefined);
-      setReporte(nuevoReporte);
+      let cierresCompletados = 0;
+      const fallos: string[] = [];
+
+      for (const periodo of periodosSeleccionadosParaCierre) {
+        try {
+          await ejecutarCierreGestion(periodo.periodo_id, observacionCierre.trim() || undefined);
+          cierresCompletados += 1;
+        } catch (err: any) {
+          const detalle = err?.response?.data?.detail || "Error al cerrar la gestión.";
+          fallos.push(`${periodo.nombre}: ${detalle}`);
+        }
+      }
+
       setModalCierreAbierto(false);
       setObservacionCierre("");
-      // Recargar lista de períodos para refrescar badges
       await cargarPeriodos();
+      await cargarReporte(periodosSeleccionados);
+
+      if (fallos.length > 0) {
+        setError(
+          `${cierresCompletados} de ${periodosSeleccionadosParaCierre.length} períodos cerrados. ${fallos.join(" ")}`
+        );
+      } else {
+        setError(null);
+      }
     } catch (err: any) {
       console.error("Error al ejecutar cierre:", err);
       setError(err?.response?.data?.detail || "Ocurrió un error al ejecutar el cierre de gestión.");
@@ -339,42 +409,48 @@ export function ReportesCajeraPage() {
   }, [reporte]);
 
   const handleExportarInforme = async () => {
-    if (!periodoSeleccionadoId) return;
+    if (periodosSeleccionadosOrdenados.length === 0) return;
+    let periodoEnProceso = periodosSeleccionadosOrdenados[0];
     try {
       setExportandoInforme(true);
-      const blob = await exportarInformeEjecutivoCierrePdf(periodoSeleccionadoId);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `informe_cierre_${periodoSeleccionadoId}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      for (let index = 0; index < periodosSeleccionadosOrdenados.length; index += 1) {
+        const periodo = periodosSeleccionadosOrdenados[index];
+        periodoEnProceso = periodo;
+        const blob = await exportarInformeEjecutivoCierrePdf(periodo.periodo_id);
+        descargarPdf(blob, nombreArchivoPdf("informe_ejecutivo", periodo, index));
+        if (index < periodosSeleccionadosOrdenados.length - 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 400));
+        }
+      }
     } catch (err: any) {
       console.error("Error al exportar informe ejecutivo:", err);
-      setError("No se pudo generar el Informe Ejecutivo PDF.");
+      setError(
+        `No se pudo generar el Informe Ejecutivo PDF de ${periodoEnProceso.nombre}. Los archivos anteriores de la lista sí pudieron descargarse.`
+      );
     } finally {
       setExportandoInforme(false);
     }
   };
 
   const handleExportarPadron = async () => {
-    if (!periodoSeleccionadoId) return;
+    if (periodosSeleccionadosOrdenados.length === 0) return;
+    let periodoEnProceso = periodosSeleccionadosOrdenados[0];
     try {
       setExportandoPadron(true);
-      const blob = await exportarPadronDeudoresPdf(periodoSeleccionadoId);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `padron_deudores_${periodoSeleccionadoId}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      for (let index = 0; index < periodosSeleccionadosOrdenados.length; index += 1) {
+        const periodo = periodosSeleccionadosOrdenados[index];
+        periodoEnProceso = periodo;
+        const blob = await exportarPadronDeudoresPdf(periodo.periodo_id);
+        descargarPdf(blob, nombreArchivoPdf("padron_deudores", periodo, index));
+        if (index < periodosSeleccionadosOrdenados.length - 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 400));
+        }
+      }
     } catch (err: any) {
       console.error("Error al exportar padrón de deudores:", err);
-      setError("No se pudo generar el Padrón de Deudores PDF.");
+      setError(
+        `No se pudo generar el Padrón de Deudores PDF de ${periodoEnProceso.nombre}. Los archivos anteriores de la lista sí pudieron descargarse.`
+      );
     } finally {
       setExportandoPadron(false);
     }
@@ -602,7 +678,7 @@ export function ReportesCajeraPage() {
               </div>
               <p className="mt-1 text-xs text-slate-500">
                 {periodosSeleccionados.length > 1 ? (
-                  "Mostrando la suma total consolidada de todos los períodos marcados con check. Seleccione un solo período para exportar PDFs o ejecutar su cierre individual."
+                  "Mostrando la suma consolidada de los períodos marcados. Los PDF se descargan por separado y el cierre procesa cada período abierto."
                 ) : reporte.es_historico_fijo ? (
                   <>
                     Cerrado por <strong>{reporte.cierre_info?.cerrado_por_nombre}</strong> el{" "}
@@ -621,8 +697,8 @@ export function ReportesCajeraPage() {
               {/* PDF Nº 1 — Informe Ejecutivo */}
               <button
                 onClick={handleExportarInforme}
-                disabled={exportandoInforme || periodosSeleccionados.length !== 1}
-                title={periodosSeleccionados.length !== 1 ? "Seleccione un solo período para exportar" : undefined}
+                disabled={exportandoInforme || periodosSeleccionados.length === 0}
+                title={periodosSeleccionados.length === 0 ? "Seleccione uno o más períodos para exportar" : undefined}
                 className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 shadow-sm transition hover:bg-blue-100 active:scale-95 disabled:opacity-50"
               >
                 <FileBarChart className="h-4 w-4" />
@@ -632,18 +708,20 @@ export function ReportesCajeraPage() {
               {/* PDF Nº 2 — Padrón de Deudores */}
               <button
                 onClick={handleExportarPadron}
-                disabled={exportandoPadron || periodosSeleccionados.length !== 1}
-                title={periodosSeleccionados.length !== 1 ? "Seleccione un solo período para exportar" : undefined}
+                disabled={exportandoPadron || periodosSeleccionados.length === 0}
+                title={periodosSeleccionados.length === 0 ? "Seleccione uno o más períodos para exportar" : undefined}
                 className="inline-flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-bold text-orange-700 shadow-sm transition hover:bg-orange-100 active:scale-95 disabled:opacity-50"
               >
                 <Download className="h-4 w-4" />
                 {exportandoPadron ? "Generando…" : "Padrón Deudores (PDF)"}
               </button>
 
-              {periodosSeleccionados.length === 1 && !reporte.es_historico_fijo && (
+              {periodosSeleccionadosParaCierre.length > 0 && (
                 <button
                   onClick={() => setModalCierreAbierto(true)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 via-orange-600 to-orange-700 px-4 py-2 text-xs font-bold text-white shadow-md shadow-orange-500/25 transition hover:brightness-110 active:scale-95"
+                  disabled={!reportesParaCierreListos}
+                  title={!reportesParaCierreListos ? "Espere a que carguen los totales de cada período" : undefined}
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 via-orange-600 to-orange-700 px-4 py-2 text-xs font-bold text-white shadow-md shadow-orange-500/25 transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Lock className="h-4 w-4" />
                   Finalizar y Cerrar Gestión
@@ -651,6 +729,34 @@ export function ReportesCajeraPage() {
               )}
             </div>
           </div>
+
+          {periodosSeleccionadosOrdenados.length > 1 && (
+            <div className="rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3">
+              <p className="text-xs font-semibold text-blue-900">
+                Los PDF se descargan por separado y en este orden. Cada archivo mantiene su informe actual con el período y sus totales.
+              </p>
+              <ol className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                {periodosSeleccionadosOrdenados.map((periodo, index) => {
+                  const resumenPeriodo = reportesIndividuales[periodo.periodo_id]?.resumen_general;
+                  return (
+                    <li key={periodo.periodo_id} className="flex items-center justify-between gap-3 rounded-lg bg-white/80 px-3 py-2 text-xs">
+                      <span className="font-semibold text-slate-700">
+                        {String(index + 1).padStart(2, "0")}. {periodo.nombre} ({periodo.codigo})
+                      </span>
+                      <span className="shrink-0 text-right text-slate-600">
+                        {resumenPeriodo ? (
+                          <>
+                            Recaudado: Bs. {Number(resumenPeriodo.total_ingresos_recaudados || 0).toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                            {" · "}Deuda: Bs. {Number(resumenPeriodo.total_deuda_pendiente || 0).toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                          </>
+                        ) : "Cargando totales…"}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
 
           {/* TARJETAS DE INDICADORES CLAVE (KPIs) */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1097,20 +1203,44 @@ export function ReportesCajeraPage() {
                 <Lock className="h-6 w-6" />
               </div>
               <div>
-                <h4 className="text-lg font-bold text-slate-900">Cierre Definitivo de Gestión de Pagos</h4>
-                <p className="text-xs text-slate-500">{reporte.periodo.nombre} ({reporte.periodo.codigo})</p>
+                <h4 className="text-lg font-bold text-slate-900">
+                  Cierre Definitivo de {periodosSeleccionadosParaCierre.length} Gestión(es) de Pago
+                </h4>
+                <p className="text-xs text-slate-500">
+                  {periodosSeleccionadosParaCierre.map((periodo) => `${periodo.nombre} (${periodo.codigo})`).join(" · ")}
+                </p>
               </div>
             </div>
 
             <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 space-y-2">
               <p className="font-bold">⚠️ ADVERTENCIA: Esta acción es permanente y no tiene marcha atrás.</p>
               <p>
-                Al ejecutar el cierre financiero, se congelarán de manera inmutable:
+                Se cerrará cada período listado abajo por separado. Los períodos que ya tienen cierre financiero serán omitidos:
               </p>
+              <ol className="list-decimal space-y-1 pl-5 text-slate-700">
+                {periodosSeleccionadosParaCierre.map((periodo, index) => {
+                  const resumenPeriodo = reportesIndividuales[periodo.periodo_id]?.resumen_general;
+                  return (
+                    <li key={periodo.periodo_id}>
+                      <strong>{String(index + 1).padStart(2, "0")}. {periodo.nombre} ({periodo.codigo})</strong>
+                      {" — Recaudado: Bs. "}
+                      {Number(resumenPeriodo?.total_ingresos_recaudados || 0).toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                      {" — Deuda: Bs. "}
+                      {Number(resumenPeriodo?.total_deuda_pendiente || 0).toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+                    </li>
+                  );
+                })}
+              </ol>
+              {periodosSeleccionadosOrdenados.length > periodosSeleccionadosParaCierre.length && (
+                <p className="text-slate-600">
+                  {periodosSeleccionadosOrdenados.length - periodosSeleccionadosParaCierre.length} período(s) ya cerrado(s) no se volverán a procesar.
+                </p>
+              )}
+              <p>Totales de los períodos que se cerrarán:</p>
               <ul className="list-disc pl-5 space-y-1 text-slate-700">
-                <li>Total ingresos recaudados: <strong>Bs. {reporte.resumen_general.total_ingresos_recaudados.toFixed(2)}</strong></li>
-                <li>Deuda pendiente consolidada: <strong>Bs. {reporte.resumen_general.total_deuda_pendiente.toFixed(2)}</strong></li>
-                <li>Nómina oficial de <strong>{reporte.resumen_general.total_estudiantes_con_deuda} deudores</strong> para bloqueo de matrícula posterior.</li>
+                <li>Ingresos recaudados: <strong>Bs. {resumenPeriodosParaCierre.ingresos.toLocaleString("es-BO", { minimumFractionDigits: 2 })}</strong></li>
+                <li>Deuda pendiente: <strong>Bs. {resumenPeriodosParaCierre.deuda.toLocaleString("es-BO", { minimumFractionDigits: 2 })}</strong></li>
+                <li>Suma de las nóminas por período: <strong>{resumenPeriodosParaCierre.deudores} registros de deudores</strong> para bloqueo de matrícula posterior.</li>
                 <li>Ranking final de recaudación por carrera, turnos y grupos.</li>
               </ul>
             </div>
@@ -1146,12 +1276,12 @@ export function ReportesCajeraPage() {
                 {ejecutandoCierre ? (
                   <>
                     <RefreshCw className="h-4 w-4 animate-spin" />
-                    Ejecutando Cierre Fijo...
+                    Cerrando períodos seleccionados...
                   </>
                 ) : (
                   <>
                     <Lock className="h-4 w-4" />
-                    Confirmar y Cerrar Permanentemente
+                    Confirmar y Cerrar {periodosSeleccionadosParaCierre.length} Período(s)
                   </>
                 )}
               </button>

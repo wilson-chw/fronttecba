@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
 import {
   Bell,
@@ -15,19 +15,10 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { useAuth } from "../hooks/AuthProvider";
+import { fetchMiPerfilDetallado } from "../api/client";
 import logo from "../img/Logo.png";
-import avatarImg from "../img/estudiante_avatar.jpg";
 import edificioImg from "../img/tecba_edificio.jpg";
 import "../assets/css/layouts.css";
-
-function getInitials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0].toUpperCase())
-    .join("");
-}
 
 const navItems = [
   { label: "Inicio", path: "/estudiantes", icon: Home },
@@ -46,13 +37,33 @@ export function EstudianteLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [fotoPerfilUrl, setFotoPerfilUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const cargarFotoPerfil = async () => {
+      try {
+        const perfil = await fetchMiPerfilDetallado();
+        if (active) setFotoPerfilUrl(perfil.foto_url ?? null);
+      } catch (error) {
+        console.error("Error al cargar la fotografía del estudiante:", error);
+      }
+    };
+
+    void cargarFotoPerfil();
+    const handleFotoActualizada = () => void cargarFotoPerfil();
+    window.addEventListener("estudiante-foto-actualizada", handleFotoActualizada);
+    return () => {
+      active = false;
+      window.removeEventListener("estudiante-foto-actualizada", handleFotoActualizada);
+    };
+  }, []);
 
   const handleLogout = () => {
     clearSession();
     navigate("/login");
   };
 
-  const initials = getInitials(user?.nombre_completo ?? "E");
   const isPerfil = location.pathname.includes("/perfil");
   const isKardex = location.pathname.includes("/kardex");
 
@@ -232,7 +243,6 @@ export function EstudianteLayout() {
                   width: 34,
                   height: 34,
                   borderRadius: "50%",
-                  background: "#2563eb",
                   color: "#ffffff",
                   display: "flex",
                   alignItems: "center",
@@ -241,17 +251,17 @@ export function EstudianteLayout() {
                   fontWeight: 700,
                   flexShrink: 0,
                   overflow: "hidden",
+                  background: "#ffffff",
                 }}
               >
-                <img
-                  src={avatarImg}
-                  alt="Avatar"
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
-                />
-                <span style={{ position: "absolute" }}>{initials}</span>
+                {fotoPerfilUrl && (
+                  <img
+                    src={fotoPerfilUrl}
+                    alt="Fotografía del estudiante"
+                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    onError={() => setFotoPerfilUrl(null)}
+                  />
+                )}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p
@@ -386,24 +396,23 @@ export function EstudianteLayout() {
                 width: 38,
                 height: 38,
                 borderRadius: "50%",
-                background: "#2563eb",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 overflow: "hidden",
                 border: "2px solid #e2e8f0",
                 cursor: "pointer",
+                background: "#ffffff",
               }}
             >
-              <img
-                src={avatarImg}
-                alt="Avatar"
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                onError={(e) => {
-                  e.currentTarget.style.display = "none";
-                }}
-              />
-              <span style={{ color: "#ffffff", fontSize: 13, fontWeight: 700 }}>{initials}</span>
+              {fotoPerfilUrl && (
+                <img
+                  src={fotoPerfilUrl}
+                  alt="Fotografía del estudiante"
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  onError={() => setFotoPerfilUrl(null)}
+                />
+              )}
             </div>
           </div>
         </header>

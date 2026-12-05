@@ -34,7 +34,6 @@ import {
   uploadFotoPerfilEstudiante,
   type EstudiantePerfilDetalle,
 } from "../../api/client";
-import avatarDefault from "../../img/estudiante_avatar.jpg";
 
 export function MiPerfilPage() {
   const [perfil, setPerfil] = useState<EstudiantePerfilDetalle | null>(null);
@@ -151,6 +150,7 @@ export function MiPerfilPage() {
       const res = await uploadFotoPerfilEstudiante(file);
       setSuccessMsg("Fotografía de perfil actualizada exitosamente.");
       await cargarPerfil();
+      window.dispatchEvent(new Event("estudiante-foto-actualizada"));
       setTimeout(() => setSuccessMsg(""), 4000);
     } catch (err: any) {
       const msg = err?.response?.data?.detail || "No se pudo subir la fotografía.";
@@ -375,14 +375,16 @@ export function MiPerfilPage() {
                 position: "relative",
               }}
             >
-              <img
-                src={p.foto_url || avatarDefault}
-                alt={p.nombre_completo}
-                style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }}
-                onError={(e) => {
-                  e.currentTarget.src = avatarDefault;
-                }}
-              />
+              {p.foto_url && (
+                <img
+                  src={p.foto_url}
+                  alt={p.nombre_completo}
+                  style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }}
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+              )}
               {uploadingFoto && (
                 <div
                   style={{

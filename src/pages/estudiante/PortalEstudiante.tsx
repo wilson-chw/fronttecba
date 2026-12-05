@@ -18,13 +18,6 @@ export function PortalEstudiantePage() {
     perfil?.datos_personales?.nombres ||
     perfil?.datos_personales?.nombre_completo ||
     "Estudiante";
-  const iniciales = nombre
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p: string) => p[0]?.toUpperCase() || "")
-    .join("");
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -39,16 +32,17 @@ export function PortalEstudiantePage() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              {perfil?.foto_perfil_url ? (
+              {perfil?.foto_url ? (
                 <img
-                  src={perfil.foto_perfil_url}
+                  src={perfil.foto_url}
                   alt={nombre}
                   className="h-14 w-14 rounded-2xl object-cover border border-slate-200"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
                 />
               ) : (
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-lg font-black text-slate-600">
-                  {iniciales || "ES"}
-                </div>
+                <div className="h-14 w-14 rounded-2xl border border-slate-200 bg-white" />
               )}
               <div>
                 <h2 className="text-lg font-black text-slate-800">¡Bienvenido, {nombre}!</h2>

@@ -938,26 +938,58 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
             onClick={() => {
               const win = window.open("", "_blank", "width=1200,height=800");
               if (!win) return;
-              const renderTabla = (titulo: string, rows: typeof comp1DataFiltrada, colorBar: string) => {
+              const comp1PeriodosPdf = filtrosCatalog.periodos
+                .filter((p) => comp1PeriodoIds.includes(p.id))
+                .map((p) => `${p.nombre}${p.modalidad_nombre ? ` — ${p.modalidad_nombre}` : ""}`);
+              const comp2PeriodosPdf = filtrosCatalog.periodos
+                .filter((p) => comp2PeriodoIds.includes(p.id))
+                .map((p) => `${p.nombre}${p.modalidad_nombre ? ` — ${p.modalidad_nombre}` : ""}`);
+              const escapeHtml = (value: string) =>
+                value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+              const wrapSvgLabel = (label: string, maxLength: number) => {
+                const lines: string[] = [];
+                let line = "";
+                for (const word of label.trim().split(/\s+/).filter(Boolean)) {
+                  const parts = word.match(new RegExp(`.{1,${maxLength}}`, "g")) || [word];
+                  for (const part of parts) {
+                    if (line && `${line} ${part}`.length > maxLength) {
+                      lines.push(line);
+                      line = part;
+                    } else {
+                      line = line ? `${line} ${part}` : part;
+                    }
+                  }
+                }
+                if (line) lines.push(line);
+                return lines.length > 0 ? lines : [""];
+              };
+              const renderTabla = (titulo: string, rows: typeof comp1DataFiltrada, colorBar: string, periodos: string[]) => {
                 const tot = rows.reduce((s, x) => s + Number(x.total_estudiantes || 0), 0);
                 const reg = rows.reduce((s, x) => s + Number(x.regulares ?? 0), 0);
                 const bec = rows.reduce((s, x) => s + Number(x.becados ?? 0), 0);
                 const aban = rows.reduce((s, x) => s + Number(x.abandonos ?? 0), 0);
                 const cong = rows.reduce((s, x) => s + Number(x.congelados ?? 0), 0);
+                const periodosHtml = periodos.length
+                  ? periodos.map((periodo) => `<li>${escapeHtml(periodo)}</li>`).join("")
+                  : "<li>Sin período seleccionado</li>";
                 const maxVal = Math.max(1, ...rows.map((r) => Number(r.total_estudiantes || 0)));
                 const barW = rows.length > 0 ? Math.min(48, Math.floor(420 / rows.length) - 10) : 36;
                 const svgW = Math.max(440, rows.length * (barW + 18) + 40);
+                const labelsPorCarrera = rows.map((r) => wrapSvgLabel(r.carrera_nombre || "", 10));
+                const svgH = Math.max(175, 143 + Math.max(1, ...labelsPorCarrera.map((lines) => lines.length)) * 10 + 5);
                 const barsSvg = rows
                   .map((r, i) => {
                     const v = Number(r.total_estudiantes || 0);
                     const h = Math.round((v / maxVal) * 110);
                     const x = 28 + i * (barW + 18);
                     const y = 128 - h;
-                    const label = (r.carrera_nombre || "").slice(0, 14);
+                    const labelLines = labelsPorCarrera[i]
+                      .map((line, lineIndex) => `<tspan x="${x + barW / 2}" dy="${lineIndex === 0 ? 0 : 10}">${escapeHtml(line)}</tspan>`)
+                      .join("");
                     return `
                       <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="4" fill="${i % 2 === 0 ? colorBar : "#1e3a5f"}" />
                       <text x="${x + barW / 2}" y="${y - 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">${v}</text>
-                      <text x="${x + barW / 2}" y="144" text-anchor="middle" font-size="8" font-weight="600" fill="#475569">${label}</text>
+                      <text x="${x + barW / 2}" y="144" text-anchor="middle" font-size="8" font-weight="600" fill="#475569">${labelLines}</text>
                     `;
                   })
                   .join("");
@@ -970,11 +1002,17 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                 return `
                   <div style="flex:1;border:1px solid #cbd5e1;border-radius:12px;padding:12px;background:#fff">
                     <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid ${colorBar};padding-bottom:6px;margin-bottom:10px">
-                      <h2 style="font-size:13px;margin:0;color:#1e3a5f">${titulo}</h2>
+                      <h2 style="font-size:13px;margin:0;color:#1e3a5f">${titulo}: Período Académico</h2>
                       <span style="font-size:10px;font-weight:700;color:${colorBar}">${rows.length} carrera(s)</span>
                     </div>
+                    <div style="display:flex;gap:8px;align-items:flex-start;margin-bottom:10px;padding:7px 9px;border-left:4px solid ${colorBar};background:#f8fafc;border-radius:6px">
+                      <strong style="flex-shrink:0;font-size:9px;color:#64748b">Períodos:</strong>
+                      <ul style="display:flex;flex-direction:column;gap:3px;margin:0;padding-left:14px;font-size:10px;font-weight:700;color:#1e3a5f">
+                        ${periodosHtml}
+                      </ul>
+                    </div>
                     <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px;margin-bottom:10px;text-align:center">
-                      <svg width="100%" height="155" viewBox="0 0 ${svgW} 155" preserveAspectRatio="xMidYMid meet">
+                      <svg width="100%" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="xMidYMid meet">
                         <line x1="20" y1="128" x2="${svgW - 10}" y2="128" stroke="#cbd5e1" stroke-width="1" />
                         ${barsSvg || `<text x="${svgW / 2}" y="80" text-anchor="middle" font-size="11" fill="#94a3b8">Sin datos</text>`}
                       </svg>
@@ -1003,7 +1041,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                   </div>
                   <div style="font-size:10px;color:#e2e8f0">Emisión: ${new Date().toLocaleString("es-BO")}</div>
                 </div>
-                <div style="display:flex;gap:14px">${renderTabla("Gráfica Comparativa 1", comp1DataFiltrada, "#ea580c")}${renderTabla("Gráfica Comparativa 2", comp2DataFiltrada, "#0d9488")}</div>
+                <div style="display:flex;gap:14px">${renderTabla("Gráfica Comparativa 1", comp1DataFiltrada, "#ea580c", comp1PeriodosPdf)}${renderTabla("Gráfica Comparativa 2", comp2DataFiltrada, "#0d9488", comp2PeriodosPdf)}</div>
                 <script>window.onload=()=>{window.print();}</script>
               </body></html>`);
               win.document.close();
