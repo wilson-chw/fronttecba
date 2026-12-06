@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, BookOpen, GraduationCap, Users, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, Check, GraduationCap, Lock, Upload, Users, X } from "lucide-react";
 import {
   fetchEstudiantesOfertaDocente,
   fetchMisAsignaturas,
@@ -79,6 +79,24 @@ export function AsignacionNotasDocentePage() {
   const [filas, setFilas] = useState<FilaNotaEstudiante[]>([]);
   const [visibles, setVisibles] = useState({ p1: true, p2: false, p3: false, ef: false });
   const [advertencia, setAdvertencia] = useState<string | null>(null);
+  const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+
+  // Estado de notas bloqueadas por estudiante y parcial
+  const [bloqueados, setBloqueados] = useState<
+    Record<number, { p1?: boolean; p2?: boolean; p3?: boolean; ef?: boolean }>
+  >({});
+
+  // Modal de Registrar / Subir Notas
+  const [modalSubir, setModalSubir] = useState(false);
+  const [alcanceEstudiantes, setAlcanceEstudiantes] = useState<"todos" | "individual">("todos");
+  const [estudiantesSeleccionados, setEstudiantesSeleccionados] = useState<number[]>([]);
+  const [parcialesASubir, setParcialesASubir] = useState<{
+    p1: boolean;
+    p2: boolean;
+    p3: boolean;
+    ef: boolean;
+  }>({ p1: true, p2: false, p3: false, ef: false });
+  const [confirmandoSubida, setConfirmandoSubida] = useState(false);
 
   useEffect(() => {
     if (!advertencia) return;
@@ -151,6 +169,11 @@ export function AsignacionNotasDocentePage() {
     campo: keyof ParcialNotas,
     valor: string,
   ) => {
+    const estId = filas[idx]?.estudiante_id;
+    if (estId && bloqueados[estId]?.[parcialKey]) {
+      setAdvertencia("Estas notas ya fueron registradas y están bloqueadas. No se pueden modificar.");
+      return;
+    }
     let validado = valor;
     if (valor !== "") {
       const parsed = Number(valor);
@@ -327,36 +350,74 @@ export function AsignacionNotasDocentePage() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mr-1">
-              Evaluaciones:
-            </span>
-            {(
-              [
-                ["p1", "1er Parcial"],
-                ["p2", "2do Parcial"],
-                ["p3", "3er Parcial"],
-                ...(esAnual ? [["ef", "Evaluación Final"] as const] : []),
-              ] as const
-            ).map(([key, label]) => {
-              const active = visibles[key];
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setVisibles((prev) => ({ ...prev, [key]: !prev[key] }))}
-                  className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${
-                    active
-                      ? "bg-[#1e3a5f] text-white shadow-sm ring-2 ring-[#1e3a5f]/20"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                  }`}
-                >
-                  {active ? "✓ " : "+ "}
-                  {label}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mr-1">
+                Evaluaciones:
+              </span>
+              {(
+                [
+                  ["p1", "1er Parcial"],
+                  ["p2", "2do Parcial"],
+                  ["p3", "3er Parcial"],
+                  ...(esAnual ? [["ef", "Evaluación Final"] as const] : []),
+                ] as const
+              ).map(([key, label]) => {
+                const active = visibles[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setVisibles((prev) => ({ ...prev, [key]: !prev[key] }))}
+                    className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${
+                      active
+                        ? "bg-[#1e3a5f] text-white shadow-sm ring-2 ring-[#1e3a5f]/20"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {active ? "✓ " : "+ "}
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAlcanceEstudiantes("todos");
+                setEstudiantesSeleccionados(filas.map((f) => f.estudiante_id));
+                setParcialesASubir({
+                  p1: visibles.p1,
+                  p2: visibles.p2,
+                  p3: visibles.p3,
+                  ef: esAnual && visibles.ef,
+                });
+                setConfirmandoSubida(false);
+                setModalSubir(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#dc661f] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#c55615] active:scale-95"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Registrar / Subir Notas
+            </button>
           </div>
+
+          {mensajeExito && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900 shadow-sm">
+              <div className="flex items-center gap-2">
+                <Lock className="h-4 w-4 text-emerald-600" />
+                <span>{mensajeExito}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMensajeExito(null)}
+                className="rounded-lg p-1 text-emerald-700 hover:bg-emerald-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-md">
             <table className="w-full text-left text-xs">
@@ -423,34 +484,47 @@ export function AsignacionNotasDocentePage() {
                     const notaFinal = inst > 0 ? Math.max(prom, Math.min(inst, 51)) : prom;
                     const aprobado = notaFinal >= 51;
 
-                    const renderInputs = (pKey: "p1" | "p2" | "p3" | "ef", total: number) => (
-                      <>
-                        {(
-                          [
-                            ["tekno", 30],
-                            ["mitek", 10],
-                            ["etek", 20],
-                            ["desing", 20],
-                            ["training", 20],
-                          ] as const
-                        ).map(([campo, maxVal]) => (
-                          <td key={campo} className="px-1 py-1.5">
-                            <input
-                              type="number"
-                              min={0}
-                              max={maxVal}
-                              placeholder="0"
-                              value={f[pKey][campo]}
-                              onChange={(e) => updateParcial(idx, pKey, campo, e.target.value)}
-                              className="w-12 rounded-lg border border-slate-200 bg-slate-50/60 px-1 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#dc661f] focus:bg-white focus:ring-2 focus:ring-[#dc661f]/20"
-                            />
+                    const renderInputs = (pKey: "p1" | "p2" | "p3" | "ef", total: number) => {
+                      const isLocked = Boolean(bloqueados[f.estudiante_id]?.[pKey]);
+                      return (
+                        <>
+                          {(
+                            [
+                              ["tekno", 30],
+                              ["mitek", 10],
+                              ["etek", 20],
+                              ["desing", 20],
+                              ["training", 20],
+                            ] as const
+                          ).map(([campo, maxVal]) => (
+                            <td key={campo} className="px-1 py-1.5">
+                              <input
+                                type="number"
+                                min={0}
+                                max={maxVal}
+                                placeholder="0"
+                                disabled={isLocked}
+                                readOnly={isLocked}
+                                value={f[pKey][campo]}
+                                onChange={(e) => updateParcial(idx, pKey, campo, e.target.value)}
+                                title={isLocked ? "Nota registrada y bloqueada" : undefined}
+                                className={`w-12 rounded-lg border px-1 py-1.5 text-center font-mono text-[11px] font-semibold outline-none transition placeholder:text-slate-400 ${
+                                  isLocked
+                                    ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500"
+                                    : "border-slate-200 bg-slate-50/60 text-slate-800 focus:border-[#dc661f] focus:bg-white focus:ring-2 focus:ring-[#dc661f]/20"
+                                }`}
+                              />
+                            </td>
+                          ))}
+                          <td className="px-1.5 py-1.5 text-center font-mono font-bold text-slate-800">
+                            <span className="inline-flex items-center gap-1">
+                              {Math.min(total, 100)}
+                              {isLocked && <Lock className="h-3 w-3 text-emerald-600" />}
+                            </span>
                           </td>
-                        ))}
-                        <td className="px-1.5 py-1.5 text-center font-mono font-bold text-slate-800">
-                          {Math.min(total, 100)}
-                        </td>
-                      </>
-                    );
+                        </>
+                      );
+                    };
 
                     return (
                       <tr key={f.estudiante_id} className="hover:bg-slate-50/70">
@@ -506,6 +580,233 @@ export function AsignacionNotasDocentePage() {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: REGISTRAR / SUBIR NOTAS */}
+      {modalSubir && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-100 text-[#dc661f]">
+                  <Upload className="h-4 w-4" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-[#1e3a5f] uppercase tracking-wide">
+                    Registrar / Subir Notas
+                  </h4>
+                  <p className="text-[11px] text-slate-500">{selectedOferta?.asignatura_nombre}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalSubir(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {!confirmandoSubida ? (
+              <div className="mt-4 space-y-4">
+                {/* Paso 1: Elegir estudiantes */}
+                <div>
+                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-2">
+                    1. ¿A quiénes deseas subir las notas?
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAlcanceEstudiantes("todos");
+                        setEstudiantesSeleccionados(filas.map((f) => f.estudiante_id));
+                      }}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        alcanceEstudiantes === "todos"
+                          ? "border-[#1e3a5f] bg-blue-50 text-[#1e3a5f]"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      Todos los estudiantes ({filas.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAlcanceEstudiantes("individual");
+                        setEstudiantesSeleccionados([]);
+                      }}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        alcanceEstudiantes === "individual"
+                          ? "border-[#dc661f] bg-orange-50 text-[#dc661f]"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      Uno por uno (Elegir)
+                    </button>
+                  </div>
+
+                  {alcanceEstudiantes === "individual" && (
+                    <div className="mt-2 max-h-36 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 space-y-1">
+                      {filas.map((f) => {
+                        const checked = estudiantesSeleccionados.includes(f.estudiante_id);
+                        return (
+                          <label
+                            key={f.estudiante_id}
+                            className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs cursor-pointer hover:bg-white"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setEstudiantesSeleccionados((p) => [...p, f.estudiante_id]);
+                                } else {
+                                  setEstudiantesSeleccionados((p) =>
+                                    p.filter((id) => id !== f.estudiante_id)
+                                  );
+                                }
+                              }}
+                              className="accent-[#dc661f]"
+                            />
+                            <span className="font-semibold text-slate-700">{f.nombre_completo}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Paso 2: Elegir parciales */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                      2. ¿Qué evaluaciones deseas subir?
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setParcialesASubir({
+                          p1: true,
+                          p2: true,
+                          p3: true,
+                          ef: esAnual,
+                        })
+                      }
+                      className="text-[11px] font-bold text-[#1e3a5f] underline"
+                    >
+                      Todos los parciales
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        ["p1", "1er Parcial"],
+                        ["p2", "2do Parcial"],
+                        ["p3", "3er Parcial"],
+                        ...(esAnual ? [["ef", "Evaluación Final"] as const] : []),
+                      ] as const
+                    ).map(([key, label]) => {
+                      const active = parcialesASubir[key];
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() =>
+                            setParcialesASubir((prev) => ({ ...prev, [key]: !prev[key] }))
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                            active
+                              ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          {active && <Check className="h-3 w-3" />}
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setModalSubir(false)}
+                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      estudiantesSeleccionados.length === 0 ||
+                      (!parcialesASubir.p1 &&
+                        !parcialesASubir.p2 &&
+                        !parcialesASubir.p3 &&
+                        !parcialesASubir.ef)
+                    }
+                    onClick={() => setConfirmandoSubida(true)}
+                    className="rounded-xl bg-[#dc661f] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#c55615] disabled:opacity-50"
+                  >
+                    Continuar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 space-y-2">
+                  <div className="flex items-center gap-2 font-extrabold text-amber-800">
+                    <AlertTriangle className="h-4 w-4 text-amber-600" />
+                    ¿Está seguro de subir y registrar estas notas?
+                  </div>
+                  <p>
+                    Una vez registradas, las notas de{" "}
+                    <strong>{estudiantesSeleccionados.length} estudiante(s)</strong> en las
+                    evaluaciones seleccionadas quedarán <strong>bloqueadas</strong> y ya no se
+                    podrán modificar.
+                  </p>
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmandoSubida(false)}
+                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBloqueados((prev) => {
+                        const next = { ...prev };
+                        for (const estId of estudiantesSeleccionados) {
+                          next[estId] = {
+                            ...(next[estId] || {}),
+                            ...(parcialesASubir.p1 ? { p1: true } : {}),
+                            ...(parcialesASubir.p2 ? { p2: true } : {}),
+                            ...(parcialesASubir.p3 ? { p3: true } : {}),
+                            ...(parcialesASubir.ef ? { ef: true } : {}),
+                          };
+                        }
+                        return next;
+                      });
+                      setModalSubir(false);
+                      setConfirmandoSubida(false);
+                      setMensajeExito(
+                        `Notas registradas y bloqueadas correctamente para ${estudiantesSeleccionados.length} estudiante(s).`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-700"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                    Aceptar
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
