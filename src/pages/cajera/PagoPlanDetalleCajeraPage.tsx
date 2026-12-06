@@ -740,7 +740,7 @@ export function PagoPlanDetalleCajeraPage() {
                     : "bg-slate-100 text-slate-700 hover:bg-violet-50 hover:text-violet-700",
                 ].join(" ")}
               >
-                <span>{p.periodo_actual ? "Gestión Actual" : "Gestión Anterior"} · {p.periodo_nombre}</span>
+                <span>{(p as any).periodo_cerrado ? "Gestión Anterior" : p.carrera_nombre} · {p.periodo_nombre}</span>
                 <span
                   className={[
                     "rounded-md px-1.5 py-0.5 text-[10px] font-black",

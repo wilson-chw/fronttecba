@@ -584,22 +584,40 @@ export function MatriculacionesPage() {
     }
   };
 
-  const carrerasFiltradas = careers.filter(
-    (item) =>
+  const periodoActual = periodos.find((periodo) => periodo.id === periodId);
+  const [horariosResumen, setHorariosResumen] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (!periodId) {
+      setHorariosResumen({});
+      return;
+    }
+    api
+      .get<Record<string, number>>("/matriculaciones/resumen-horarios", { params: { periodo_id: periodId } })
+      .then((res) => setHorariosResumen(res.data || {}))
+      .catch(() => setHorariosResumen({}));
+  }, [periodId]);
+  const regimenPeriodo = (() => {
+    const mod = (periodoActual?.modalidad_nombre || periodoActual?.nombre || "").toUpperCase();
+    if (mod.includes("ANUAL")) return "ANUAL";
+    if (mod.includes("MODU")) return "MODULAR";
+    if (mod.includes("SEMEST")) return "SEMESTRAL";
+    return "";
+  })();
+
+  const carrerasFiltradas = careers.filter((item) => {
+    const matchRegimen =
+      !regimenPeriodo ||
+      (item.modalidad || "").toUpperCase().includes(regimenPeriodo);
+    const matchQuery =
       !careerQuery ||
       item.nombre.toLowerCase().includes(careerQuery.toLowerCase()) ||
       (item.facultad ?? "").toLowerCase().includes(careerQuery.toLowerCase()) ||
-      item.codigo.toLowerCase().includes(careerQuery.toLowerCase())
-  );
-
-  const nivelesDisponibles = pensumGroups.map((grupo) => ({
-    id: grupo.nivel_id,
-    nombre: grupo.nivel_nombre,
-    total: grupo.materias.length,
-  }));
+      item.codigo.toLowerCase().includes(careerQuery.toLowerCase());
+    return matchRegimen && matchQuery;
+  });
 
   const totalSeleccionadas = selection.size;
-  const periodoActual = periodos.find((periodo) => periodo.id === periodId);
   const grupoSeleccionado = pensumGroups.find((grupo) => grupo.nivel_id === selectedLevelId);
 
   const horariosPorMateria = useMemo(() => {
@@ -642,6 +660,13 @@ export function MatriculacionesPage() {
     }
     return mapa;
   }, [planificacion]);
+
+  const nivelesDisponibles = pensumGroups.map((grupo) => ({
+    id: grupo.nivel_id,
+    nombre: grupo.nivel_nombre,
+    total: grupo.materias.length,
+    conHorario: grupo.materias.filter((m) => (horariosPorMateria.get(m.asignatura_id) || []).length > 0).length,
+  }));
 
   const resumenTurnoGrupo = useMemo(() => {
     const turnos = new Map<string, number>();
@@ -1159,6 +1184,11 @@ export function MatriculacionesPage() {
                                 <p className="mt-0.5 text-[10.5px] text-slate-500">
                                   {[item.facultad, modalidadVisible(item)].filter(Boolean).join(" · ") || "Sin facultad"}
                                 </p>
+                                {(horariosResumen[String(item.id)] ?? 0) > 0 && (
+                                  <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                                    {horariosResumen[String(item.id)]} materia(s) con horario
+                                  </span>
+                                )}
                               </div>
                               <span className={`app-badge ${active ? "app-badge-brand" : "app-badge-neutral"}`}>
                                 {item.codigo}
@@ -1213,6 +1243,15 @@ export function MatriculacionesPage() {
                               >
                                 <span className="block text-[11.5px] font-semibold text-slate-800">{nivel.nombre}</span>
                                 <span className="block text-[10px] text-slate-400">{nivel.total} materias en la malla</span>
+                                <span
+                                  className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                    nivel.conHorario > 0
+                                      ? "bg-emerald-50 text-emerald-700"
+                                      : "bg-slate-100 text-slate-500"
+                                  }`}
+                                >
+                                  {nivel.conHorario} con horario
+                                </span>
                               </button>
                             );
                           })}
@@ -1231,6 +1270,7 @@ export function MatriculacionesPage() {
                       )}
                     </div>
 
+                    {false && (
                     <div>
                       <div className="mb-1.5 flex items-center justify-between gap-2">
                         <label className="app-label mb-0">Turno preferente de cursada</label>
@@ -1259,6 +1299,7 @@ export function MatriculacionesPage() {
                         )}
                       </div>
                     </div>
+                    )}
 
                     <div className="rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2.5">
                       <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-sky-700">Materias de la malla</p>

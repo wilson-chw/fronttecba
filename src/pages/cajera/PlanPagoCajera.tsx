@@ -31,6 +31,7 @@ import {
   guardarPlanPago,
   descargarPlanPagoRegistrado,
   eliminarPagosAnticiposEstudiante,
+  fetchPlanesPagoRegistrados,
   uploadFotoEstudiante,
   type BecaEstudiante,
   type EstudianteInscripto,
@@ -39,6 +40,7 @@ import {
   type PagoEstudiante,
   type PensumItem,
   type PlanPagoGuardado,
+  type PlanPagoResumen,
 } from "../../api/client";
 import type { PeriodoAcademico } from "../../types/api";
 
@@ -73,6 +75,11 @@ export function PlanPagoCajeraPage() {
   const [estudiantes, setEstudiantes] = useState<EstudianteInscripto[]>([]);
   const [selectedStudent, setSelectedStudent] = useState<EstudianteInscripto | null>(null);
   const [selectedCarreraId, setSelectedCarreraId] = useState<number | null>(null);
+  const [descuentoTipo, setDescuentoTipo] = useState<"PCT" | "BS">("PCT");
+  const [descuentoPct, setDescuentoPct] = useState<number>(0);
+  const [cuotasConDescuento, setCuotasConDescuento] = useState<Set<number>>(new Set());
+  const [planesGenerados, setPlanesGenerados] = useState<Record<number, boolean>>({});
+  const [planesExistentesEstudiante, setPlanesExistentesEstudiante] = useState<PlanPagoResumen[]>([]);
 
   // Catálogo de Modalidades de Pago desde la BD
   const [modalidadesCatalogo, setModalidadesCatalogo] = useState<ModalidadPago[]>([]);
@@ -143,9 +150,23 @@ export function PlanPagoCajeraPage() {
       setPagos([]);
       setBecaEstudiante(null);
       setCoberturaBeca({});
+      setPlanesExistentesEstudiante([]);
       return;
     }
     let active = true;
+    void fetchPlanesPagoRegistrados(
+      selectedStudent.cedula_identidad || selectedStudent.codigo_estudiante || selectedStudent.nombre_completo,
+    )
+      .then((list) => {
+        if (active) {
+          setPlanesExistentesEstudiante(
+            list.filter((p) => p.estudiante_id === selectedStudent.estudiante_id),
+          );
+        }
+      })
+      .catch(() => {
+        if (active) setPlanesExistentesEstudiante([]);
+      });
     void fetchPagosEstudiante(selectedStudent.estudiante_id, true)
       .then((data) => {
         if (active) setPagos(data);
@@ -810,11 +831,26 @@ export function PlanPagoCajeraPage() {
     const practica = aplicar(calculos.montoNetoPractica);
     const graduacion = aplicar(calculos.montoNetoGraduacion);
     const cuotas = calculos.cuotasSimuladas.map((cuota) => {
-      const resultado = aplicar(cuota.monto);
-      return { ...cuota, monto: resultado.neto, anticipoAplicado: resultado.aplicado };
+      const aplicaDesc = cuotasConDescuento.has(cuota.nro) && descuentoPct > 0;
+      const descRaw = aplicaDesc
+        ? descuentoTipo === "PCT"
+          ? (cuota.monto * descuentoPct) / 100
+          : descuentoPct
+        : 0;
+      const desc = Math.min(cuota.monto, Math.max(0, Math.round(descRaw * 100) / 100));
+      const montoConDesc = Math.max(0, Math.round((cuota.monto - desc) * 100) / 100);
+      const resultado = aplicar(montoConDesc);
+      return {
+        ...cuota,
+        montoBaseOriginal: cuota.monto,
+        descuentoCuota: desc,
+        monto: resultado.neto,
+        anticipoAplicado: resultado.aplicado,
+      };
     });
     const totalInicial = admision.neto + matricula.neto + practica.neto + graduacion.neto;
     const totalCuotas = cuotas.reduce((sum, cuota) => sum + cuota.monto, 0);
+    const totalDescuentoCuotas = cuotas.reduce((sum, cuota) => sum + cuota.descuentoCuota, 0);
 
     return {
       admision: admision.neto,
@@ -828,10 +864,11 @@ export function PlanPagoCajeraPage() {
       cuotas,
       totalInicial,
       totalCuotas,
+      totalDescuentoCuotas,
       granTotal: totalInicial + totalCuotas,
       anticipoAplicado: totalPagado - restante,
     };
-  }, [calculos, totalPagado]);
+  }, [calculos, totalPagado, cuotasConDescuento, descuentoTipo, descuentoPct]);
 
   const claveItemPlan = (tipo: string, nroCuota?: number | null) =>
     tipo === "CUOTA" ? `CUOTA-${nroCuota ?? 0}` : tipo;
@@ -1181,6 +1218,14 @@ export function PlanPagoCajeraPage() {
         items: itemsPlan,
       });
       setPlanRegistrado(plan);
+      setPlanesGenerados((prev) => ({ ...prev, [currentCarrera.carrera_id]: true }));
+      void fetchPlanesPagoRegistrados(
+        selectedStudent.cedula_identidad || selectedStudent.codigo_estudiante || selectedStudent.nombre_completo,
+      ).then((list) =>
+        setPlanesExistentesEstudiante(
+          list.filter((p) => p.estudiante_id === selectedStudent.estudiante_id),
+        ),
+      );
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
       setPlanModalError(typeof detail === "string" ? detail : "No se pudo registrar el plan de pagos.");
@@ -1419,27 +1464,88 @@ export function PlanPagoCajeraPage() {
                 </div>
               </div>
 
-              {/* Carrera asignada por el administrador — bloqueada */}
+              {/* Carreras asignadas por el administrador */}
               <div className="mt-4">
                 <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Carrera asignada por el administrador
+                  {selectedStudent.carreras.length > 1
+                    ? `Carreras inscritas (${selectedStudent.carreras.length}) — Selecciona para calcular plan`
+                    : "Carrera asignada por el administrador"}
                 </label>
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <GraduationCap className="h-4 w-4 shrink-0 text-emerald-700" />
-                    <span className="truncate text-xs font-bold text-emerald-900">
-                      {selectedStudent.carrera_asignada_nombre ||
-                        currentCarrera?.carrera_nombre ||
-                        "Sin carrera asignada"}
-                    </span>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-emerald-200/60 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-                    {currentCarrera?.total_materias ?? 0} de {calculos.totalPensumRegular} materias
-                  </span>
+                <div className="space-y-2">
+                  {(selectedStudent.carreras.length > 0
+                    ? selectedStudent.carreras
+                    : [
+                        {
+                          carrera_id: currentCarrera?.carrera_id ?? 0,
+                          carrera_nombre:
+                            selectedStudent.carrera_asignada_nombre ||
+                            currentCarrera?.carrera_nombre ||
+                            "Sin carrera asignada",
+                          total_materias: currentCarrera?.total_materias ?? 0,
+                        },
+                      ]
+                  ).map((car) => {
+                    const isSel = car.carrera_id === (currentCarrera?.carrera_id ?? car.carrera_id);
+                    const planYaCreado = planesExistentesEstudiante.find(
+                      (p) =>
+                        ((car as any).matriculacion_id && p.matriculacion_id === (car as any).matriculacion_id) ||
+                        (!p.matriculacion_id && normalizeText(p.carrera_nombre || "") === normalizeText(car.carrera_nombre || "")),
+                    );
+                    return (
+                      <button
+                        key={car.carrera_id}
+                        type="button"
+                        onClick={() => {
+                          if (selectedStudent.carreras.length > 1) {
+                            setSelectedCarreraId(car.carrera_id);
+                            setSelectedModalidadId(null);
+                            setDescuentoPct(0);
+                            setCuotasConDescuento(new Set());
+                          }
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left transition ${
+                          isSel
+                            ? "border-emerald-300 bg-emerald-50/70"
+                            : "border-slate-200 bg-white hover:border-teal-300"
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <GraduationCap
+                            className={`h-4 w-4 shrink-0 ${isSel ? "text-emerald-700" : "text-slate-400"}`}
+                          />
+                          <div className="min-w-0">
+                            <span
+                              className={`block truncate text-xs font-bold ${
+                                isSel ? "text-emerald-900" : "text-slate-700"
+                              }`}
+                            >
+                              {car.carrera_nombre}
+                            </span>
+                            {planYaCreado && (
+                              <span className="mt-0.5 inline-flex rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-800">
+                                ✓ Plan Nº {planYaCreado.id} ya generado
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            isSel
+                              ? "bg-emerald-200/60 text-emerald-800"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {car.total_materias ?? 0} materias
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <p className="mt-1 text-[10px] text-slate-400">
-                  Seleccionada automáticamente. No se puede cambiar desde Caja.
-                </p>
+                {selectedStudent.carreras.length > 1 && (
+                  <p className="mt-1 text-[10px] text-teal-700 font-semibold">
+                    Haz clic en cada carrera para ver sus materias, aplicar descuento y generar su plan de pagos.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -1651,7 +1757,9 @@ export function PlanPagoCajeraPage() {
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       {totalBecaPlan > 0 ? "Total con beca" : "Total plan"}
                     </p>
-                    <p className="mt-0.5 text-sm font-black text-slate-800">Bs {totalPlanConBeca.toFixed(2)}</p>
+                    <p className="mt-0.5 text-sm font-black text-slate-800">
+                      Bs {(saldoEstudiantePlan + planAplicado.anticipoAplicado).toFixed(2)}
+                    </p>
                   </div>
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pagado / anticipo</p>
@@ -2138,6 +2246,40 @@ export function PlanPagoCajeraPage() {
               <Calendar className="h-4 w-4 text-emerald-600" />
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
                 Cronograma de Pagos — {calculos.nroCuotasCronograma} {esRayosX ? "movimientos" : "Cuotas"} ({activeModalidad?.regimen || "Regular"})
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <select
+                    value={descuentoTipo}
+                    onChange={(e) => setDescuentoTipo(e.target.value as "PCT" | "BS")}
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-700 outline-none focus:border-teal-500"
+                  >
+                    <option value="PCT">Descuento (%)</option>
+                    <option value="BS">Descuento (Bs)</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    max={descuentoTipo === "PCT" ? 100 : 10000}
+                    value={descuentoPct}
+                    onChange={(e) => setDescuentoPct(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-20 rounded-lg border border-slate-200 px-2 py-1 text-center font-mono text-xs font-bold text-slate-800 outline-none focus:border-teal-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCuotasConDescuento(new Set(planAplicado.cuotas.map((c) => c.nro)))
+                    }
+                    className="rounded-lg border border-teal-200 bg-teal-50 px-2 py-1 text-[11px] font-bold text-teal-700 hover:bg-teal-100"
+                  >
+                    Todas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCuotasConDescuento(new Set())}
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-50"
+                  >
+                    Ninguna
+                  </button>
+                </div>
               </h4>
             </div>
             <div className="flex items-center gap-3">
@@ -2182,7 +2324,24 @@ export function PlanPagoCajeraPage() {
                 return (
                   <tr key={c.nro} className="hover:bg-emerald-50/30 transition-colors">
                     <td className="py-2.5 pl-5 pr-3 font-black text-slate-900">{c.nro}</td>
-                    <td className="px-3 py-2.5 font-medium">{c.concepto}</td>
+                    <td className="px-3 py-2.5 font-medium">
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={cuotasConDescuento.has(c.nro)}
+                          onChange={() => {
+                            setCuotasConDescuento((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(c.nro)) next.delete(c.nro);
+                              else next.add(c.nro);
+                              return next;
+                            });
+                          }}
+                          className="rounded border-slate-300 text-teal-600"
+                        />
+                        <span>{c.concepto}</span>
+                      </label>
+                    </td>
                     <td className="px-3 py-2.5">
                       <span className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded font-mono font-bold text-emerald-800">
                         📅 {c.fechaVencimiento}
@@ -2203,7 +2362,7 @@ export function PlanPagoCajeraPage() {
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-700">
-                      Bs {c.monto.toFixed(2)}
+                      Bs {c.montoBaseOriginal.toFixed(2)}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono font-bold text-violet-700">
                       {c.beca > 0 ? `− Bs ${c.beca.toFixed(2)}` : "—"}
@@ -2212,6 +2371,11 @@ export function PlanPagoCajeraPage() {
                       c.aPagar <= 0 ? "text-violet-700" : "text-emerald-700"
                     }`}>
                       Bs {c.aPagar.toFixed(2)}
+                      {c.descuentoCuota > 0 && (
+                        <span className="block text-[10px] font-semibold text-teal-600">
+                          (−Bs {c.descuentoCuota.toFixed(2)})
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );
@@ -2223,7 +2387,7 @@ export function PlanPagoCajeraPage() {
                   {esRayosX ? "Total módulos y prácticas" : "Total Colegiatura"} ({calculos.nroCuotasCronograma} {esRayosX ? "movimientos" : "cuotas"})
                 </td>
                 <td className="px-3 py-3 text-right font-mono font-black text-slate-700 text-sm">
-                  Bs {planAplicado.totalCuotas.toFixed(2)}
+                  Bs {(planAplicado.totalCuotas + planAplicado.totalDescuentoCuotas).toFixed(2)}
                 </td>
                 <td className="px-3 py-3 text-right font-mono font-black text-violet-700 text-sm">
                   {totalBecaCuotas > 0 ? `− Bs ${totalBecaCuotas.toFixed(2)}` : "—"}
@@ -2243,6 +2407,11 @@ export function PlanPagoCajeraPage() {
               <span className="text-slate-400">
                 (Inicial Bs {totalInicialNeto.toFixed(2)} + Colegiatura Bs {totalCuotasNeto.toFixed(2)})
               </span>
+              {planAplicado.totalDescuentoCuotas > 0 && (
+                <span className="font-bold text-teal-700">
+                  Descuento aplicado −Bs {planAplicado.totalDescuentoCuotas.toFixed(2)}
+                </span>
+              )}
               {totalBecaPlan > 0 && (
                 <span className="font-bold text-violet-700">
                   Beca aplicada −Bs {totalBecaPlan.toFixed(2)} sobre Bs {planAplicado.granTotal.toFixed(2)}
@@ -2258,16 +2427,45 @@ export function PlanPagoCajeraPage() {
                 <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
                 <span>Exportar Excel</span>
               </button>
-              <button
-                type="button"
-                disabled={generandoPdf}
-                onClick={() => void registrarPlanPago()}
-                className="flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white py-2.5 px-4 font-bold text-xs shadow-md transition-all hover:shadow-lg active:scale-[0.99] disabled:opacity-50"
-              >
-                <FileText className="h-4 w-4" />
-                <span>{generandoPdf ? "Registrando plan..." : "Registrar plan de pagos"}</span>
-                <Download className="h-3.5 w-3.5 opacity-80" />
-              </button>
+              {(() => {
+                const planYaCreadoActual = currentCarrera
+                  ? planesExistentesEstudiante.find(
+                      (p) =>
+                        (currentCarrera.matriculacion_id &&
+                          p.matriculacion_id === currentCarrera.matriculacion_id) ||
+                        (!p.matriculacion_id &&
+                          normalizeText(p.carrera_nombre || "") ===
+                            normalizeText(currentCarrera.carrera_nombre || "")),
+                    )
+                  : null;
+                return (
+                  <button
+                    type="button"
+                    disabled={generandoPdf || Boolean(planYaCreadoActual)}
+                    onClick={() => void registrarPlanPago()}
+                    title={
+                      planYaCreadoActual
+                        ? `Esta carrera ya tiene el Plan N° ${planYaCreadoActual.id} generado para esta matrícula`
+                        : "Registrar plan de pagos"
+                    }
+                    className={`flex items-center gap-1.5 rounded-xl py-2.5 px-4 font-bold text-xs shadow-md transition-all disabled:opacity-70 ${
+                      planYaCreadoActual
+                        ? "bg-emerald-600 text-white cursor-not-allowed"
+                        : "bg-red-600 hover:bg-red-700 text-white hover:shadow-lg active:scale-[0.99]"
+                    }`}
+                  >
+                    <FileText className="h-4 w-4" />
+                    <span>
+                      {generandoPdf
+                        ? "Registrando plan..."
+                        : planYaCreadoActual
+                          ? `Plan Nº ${planYaCreadoActual.id} ya generado`
+                          : "Registrar plan de pagos"}
+                    </span>
+                    {!planYaCreadoActual && <Download className="h-3.5 w-3.5 opacity-80" />}
+                  </button>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -2423,6 +2621,24 @@ export function PlanPagoCajeraPage() {
               </div>
               <h3 className="text-base font-black text-slate-900">Plan de pagos registrado</h3>
               <p className="mt-1 text-sm text-slate-600">{selectedStudent?.nombre_completo}</p>
+              {currentCarrera && (
+                <p className="mt-1 text-xs font-bold text-emerald-700">
+                  Carrera: {currentCarrera.carrera_nombre}
+                </p>
+              )}
+              {selectedStudent && selectedStudent.carreras.length > 1 && (
+                <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  {(() => {
+                    const pendientes = selectedStudent.carreras.filter(
+                      (c) => c.carrera_id !== currentCarrera?.carrera_id && !planesGenerados[c.carrera_id],
+                    );
+                    if (pendientes.length === 0) {
+                      return "Todas las carreras de este estudiante ya tienen plan generado.";
+                    }
+                    return `Falta generar el plan de: ${pendientes.map((p) => p.carrera_nombre).join(", ")}`;
+                  })()}
+                </div>
+              )}
 
               <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-left text-xs">
                 <div className="flex justify-between py-0.5">

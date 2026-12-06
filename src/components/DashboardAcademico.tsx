@@ -418,6 +418,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
       {modo === "dashboard" && (
       <>
       {/* ── BANNER INSTITUCIONAL EXPLICATIVO ─────────────────────────────────── */}
+      {false && (
       <div
         style={{
           background: "linear-gradient(135deg, #1e3a5f 0%, #2b4c7e 100%)",
@@ -468,6 +469,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
           </p>
         </div>
       </div>
+      )}
 
       {/* ── BARRA DE FILTROS SUPERIOR ────────────────────────────────────────── */}
       <div style={{ ...cardStyle, padding: "18px 22px" }}>

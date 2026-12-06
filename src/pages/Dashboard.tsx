@@ -8,12 +8,13 @@ import {
   Search,
   Snowflake,
   Square,
+  Trash2,
   UserCheck,
   UserMinus,
   Users,
   X,
 } from "lucide-react";
-import { api } from "../api/client";
+import { api, limpiarTodasMatriculaciones } from "../api/client";
 import { PageHeader } from "../components/PageHeader";
 
 interface PeriodoOption {
@@ -70,6 +71,9 @@ export function DashboardPage() {
 
   const [modalCard, setModalCard] = useState<{ key: CardKey; title: string } | null>(null);
   const [modalSearch, setModalSearch] = useState("");
+  const [modalLimpiar, setModalLimpiar] = useState(false);
+  const [limpiando, setLimpiando] = useState(false);
+  const [limpiezaMsg, setLimpiezaMsg] = useState<string | null>(null);
 
   const loadResumen = useCallback(async (ids?: number[]) => {
     setLoading(true);
@@ -237,7 +241,19 @@ export function DashboardPage() {
         title="Dashboard Académico"
         description="Selecciona uno o varios períodos académicos para ver el reporte de población estudiantil."
         action={
-          <div className="relative" ref={dropdownRef}>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setLimpiezaMsg(null);
+                setModalLimpiar(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3.5 py-2.5 text-xs font-bold text-red-700 shadow-sm hover:bg-red-50"
+            >
+              <Trash2 className="h-4 w-4" />
+              Limpiar matrículas
+            </button>
+            <div className="relative" ref={dropdownRef}>
             <button
               type="button"
               onClick={() => setDropdownOpen((v) => !v)}
@@ -292,6 +308,7 @@ export function DashboardPage() {
                 </div>
               </div>
             )}
+          </div>
           </div>
         }
       />
@@ -521,6 +538,60 @@ export function DashboardPage() {
                   </tbody>
                 </table>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {modalLimpiar && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-slate-800">Limpiar matrículas y planes</h3>
+              <button
+                type="button"
+                onClick={() => setModalLimpiar(false)}
+                className="rounded-xl p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600">
+              Se eliminarán matrículas, inscripciones, asistencias, planes de pago y pagos.{" "}
+              <strong>Se conservarán</strong> estudiantes, notas finales importadas, malla curricular, usuarios y docentes.
+            </p>
+            {limpiezaMsg && (
+              <div className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800">
+                {limpiezaMsg}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setModalLimpiar(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                disabled={limpiando}
+                onClick={async () => {
+                  setLimpiando(true);
+                  setLimpiezaMsg(null);
+                  try {
+                    const res = await limpiarTodasMatriculaciones();
+                    setLimpiezaMsg(res?.mensaje || "Limpieza completada correctamente.");
+                    await loadResumen(selectedIds);
+                  } catch {
+                    setLimpiezaMsg("No se pudo completar la limpieza.");
+                  } finally {
+                    setLimpiando(false);
+                  }
+                }}
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {limpiando ? "Limpiando..." : "Confirmar limpieza"}
+              </button>
             </div>
           </div>
         </div>

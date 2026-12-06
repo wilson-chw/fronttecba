@@ -68,11 +68,43 @@ export function PagosPlanCajeraPage() {
     },
   });
 
-  const totalPages = Math.max(1, Math.ceil(planes.length / pageSize));
+  const planesAgrupados = useMemo(() => {
+    const mapa = new Map<
+      number,
+      PlanPagoResumen & { detalles: Array<{ id: number; carrera: string; periodo: string }> }
+    >();
+    for (const p of planes) {
+      const existing = mapa.get(p.estudiante_id);
+      const det = {
+        id: p.id,
+        carrera: p.carrera_nombre || "Sin carrera",
+        periodo: p.periodo_nombre || "Sin período",
+      };
+      if (!existing) {
+        mapa.set(p.estudiante_id, {
+          ...p,
+          detalles: [det],
+        });
+      } else {
+        existing.detalles.push(det);
+        existing.total_plan = Number(existing.total_plan || 0) + Number(p.total_plan || 0);
+        existing.total_pagado = Number(existing.total_pagado || 0) + Number(p.total_pagado || 0);
+        existing.total_beca = Number(existing.total_beca || 0) + Number(p.total_beca || 0);
+        existing.saldo = Number(existing.saldo || 0) + Number(p.saldo || 0);
+        existing.items_pendientes = Number(existing.items_pendientes || 0) + Number(p.items_pendientes || 0);
+        if (existing.estado === "PAGADO" && p.estado !== "PAGADO") {
+          existing.estado = p.estado;
+        }
+      }
+    }
+    return Array.from(mapa.values());
+  }, [planes]);
+
+  const totalPages = Math.max(1, Math.ceil(planesAgrupados.length / pageSize));
   const paginatedPlanes = useMemo(() => {
     const start = (page - 1) * pageSize;
-    return planes.slice(start, start + pageSize);
-  }, [planes, page, pageSize]);
+    return planesAgrupados.slice(start, start + pageSize);
+  }, [planesAgrupados, page, pageSize]);
 
   const confirmarEliminar = async () => {
     if (!planAEliminar) return;
@@ -128,7 +160,7 @@ export function PagosPlanCajeraPage() {
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="hidden grid-cols-12 gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 md:grid">
-          <div className="col-span-4">Estudiante ({planes.length} registrados)</div>
+          <div className="col-span-4">Estudiante ({planesAgrupados.length} registrados)</div>
           <div className="col-span-3">Carrera / Período</div>
           <div className="col-span-2 text-right">Total / Saldo</div>
           <div className="col-span-2 text-center">Estado</div>
@@ -171,7 +203,10 @@ export function PagosPlanCajeraPage() {
                     ) : null}
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    CI: {item.cedula_identidad || "S/CI"} · Plan #{item.id}
+                    CI: {item.cedula_identidad || "S/CI"} ·{" "}
+                    {item.detalles.length > 1
+                      ? `${item.detalles.length} planes (${item.detalles.map((d) => `#${d.id}`).join(", ")})`
+                      : `Plan #${item.id}`}
                   </p>
                   <p className="text-[10px] text-slate-400">{item.items_pendientes} concepto(s) pendiente(s)</p>
                 </button>
@@ -179,10 +214,14 @@ export function PagosPlanCajeraPage() {
                 <button
                   type="button"
                   onClick={() => navigate(`/cajera/pagos-plan/${item.id}`)}
-                  className="col-span-3 text-left text-xs text-slate-600 hover:opacity-80 transition-opacity"
+                  className="col-span-3 text-left text-xs text-slate-600 hover:opacity-80 transition-opacity space-y-1"
                 >
-                  <p>{item.carrera_nombre || "Sin carrera"}</p>
-                  <p className="text-[10px] text-slate-400">{item.periodo_nombre || "Sin período"}</p>
+                  {item.detalles.map((d) => (
+                    <div key={d.id}>
+                      <p className="font-semibold text-slate-700">{d.carrera}</p>
+                      <p className="text-[10px] text-slate-400">{d.periodo}</p>
+                    </div>
+                  ))}
                 </button>
 
                 <button
