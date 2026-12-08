@@ -36,6 +36,7 @@ import {
   fetchPeriodosParaCierre,
   fetchReporteCierreGestion,
   ejecutarCierreGestion,
+  exportarInformeConsolidadoCierrePdf,
   exportarInformeEjecutivoCierrePdf,
   exportarPadronDeudoresPdf,
   PeriodoCierreInfo,
@@ -413,14 +414,16 @@ export function ReportesCajeraPage() {
     let periodoEnProceso = periodosSeleccionadosOrdenados[0];
     try {
       setExportandoInforme(true);
-      for (let index = 0; index < periodosSeleccionadosOrdenados.length; index += 1) {
-        const periodo = periodosSeleccionadosOrdenados[index];
+      if (periodosSeleccionadosOrdenados.length > 1) {
+        const blob = await exportarInformeConsolidadoCierrePdf(
+          periodosSeleccionadosOrdenados.map((p) => p.periodo_id)
+        );
+        descargarPdf(blob, "informe_consolidado_gestiones.pdf");
+      } else {
+        const periodo = periodosSeleccionadosOrdenados[0];
         periodoEnProceso = periodo;
         const blob = await exportarInformeEjecutivoCierrePdf(periodo.periodo_id);
-        descargarPdf(blob, nombreArchivoPdf("informe_ejecutivo", periodo, index));
-        if (index < periodosSeleccionadosOrdenados.length - 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, 400));
-        }
+        descargarPdf(blob, nombreArchivoPdf("informe_ejecutivo", periodo, 0));
       }
     } catch (err: any) {
       console.error("Error al exportar informe ejecutivo:", err);

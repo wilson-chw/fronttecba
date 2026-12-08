@@ -26,6 +26,7 @@ import {
   fetchCarrerasLista,
   fetchEstudiantesCatalogoTurnos,
   fetchGrupos,
+  fetchNivelesAcademicos,
   fetchPeriodosLista,
   type ReporteMorosidadResponse,
 } from "../../api/client";
@@ -68,10 +69,15 @@ export function ReporteMorosidadPage() {
   // ── Filtros ──
   const [periodoId, setPeriodoId] = useState<number | "">("");
   const [carreraId, setCarreraId] = useState<number | "">("");
+  const [nivelId, setNivelId] = useState<number | "">("");
   const [turnoId, setTurnoId] = useState<number | "">("");
   const [grupoId, setGrupoId] = useState<number | "">("");
   const [modalidad, setModalidad] = useState("");
+  const [periodoIds, setPeriodoIds] = useState<number[]>([]);
+  const [openPeriodosDropdown, setOpenPeriodosDropdown] = useState(false);
   const [mes, setMes] = useState<number | "">("");
+  const [mesDesde, setMesDesde] = useState<number | "">("");
+  const [mesHasta, setMesHasta] = useState<number | "">("");
   const [anio, setAnio] = useState<number | "">(() => new Date().getFullYear());
   const [nivelAtraso, setNivelAtraso] = useState("");
   const [estadoPago, setEstadoPago] = useState<string>("TODOS");
@@ -82,6 +88,7 @@ export function ReporteMorosidadPage() {
   const [carreras, setCarreras] = useState<Carrera[]>([]);
   const [turnos, setTurnos] = useState<CatalogoItem[]>([]);
   const [grupos, setGrupos] = useState<CatalogoItem[]>([]);
+  const [niveles, setNiveles] = useState<{ id: number; nombre: string; modalidad_academica_id?: number | null }[]>([]);
   const [periodos, setPeriodos] = useState<PeriodoAcademico[]>([]);
 
   // ── Datos ──
@@ -114,6 +121,13 @@ export function ReporteMorosidadPage() {
       }
 
       try {
+        const nivs = await fetchNivelesAcademicos();
+        if (Array.isArray(nivs)) setNiveles(nivs as any);
+      } catch (err) {
+        console.error("Error al cargar niveles:", err);
+      }
+
+      try {
         const pers = await fetchPeriodosLista();
         if (Array.isArray(pers)) setPeriodos(pers);
       } catch (err) {
@@ -130,11 +144,15 @@ export function ReporteMorosidadPage() {
     try {
       const resp = await fetchReporteMorosidad({
         periodo_id: periodoId,
+        periodo_ids: periodoIds,
         carrera_id: carreraId,
+        nivel_id: nivelId,
         turno_id: turnoId,
         grupo_id: grupoId,
         modalidad: modalidad,
         mes: mes,
+        mes_desde: mesDesde,
+        mes_hasta: mesHasta,
         anio: anio,
         nivel_atraso: nivelAtraso,
         estado_pago: estadoPago,
@@ -150,7 +168,7 @@ export function ReporteMorosidadPage() {
 
   useEffect(() => {
     loadReporte();
-  }, [periodoId, carreraId, turnoId, grupoId, modalidad, mes, anio, nivelAtraso, estadoPago]);
+  }, [periodoId, periodoIds, carreraId, nivelId, turnoId, grupoId, modalidad, mes, mesDesde, mesHasta, anio, nivelAtraso, estadoPago]);
 
   // Período actualmente seleccionado (si aplica)
   const periodoSeleccionado = useMemo(() => {
@@ -160,6 +178,22 @@ export function ReporteMorosidadPage() {
 
   // Carreras disponibles filtradas según el período o régimen seleccionado
   const carrerasDisponibles = useMemo(() => {
+    if (periodoIds.length > 0) {
+      const selectedPeriodos = periodos.filter((p) => periodoIds.includes(p.id));
+      const modIds = new Set(selectedPeriodos.map((p) => p.modalidad_academica_id).filter(Boolean));
+      const modNombres = selectedPeriodos.map((p) => (p.modalidad_nombre || "").toLowerCase().trim()).filter(Boolean);
+      const idsEnReporte = new Set(data?.por_carrera?.map((c) => c.carrera_id) || []);
+
+      const filtradas = carreras.filter((c) => {
+        if (idsEnReporte.has(c.id)) return true;
+        if (c.modalidad_academica_id && modIds.has(c.modalidad_academica_id)) return true;
+        const cMod = (c.modalidad_nombre || "").toLowerCase().trim();
+        if (cMod && modNombres.some((mn) => cMod.includes(mn) || mn.includes(cMod))) return true;
+        return false;
+      });
+      return filtradas.length > 0 ? filtradas : carreras;
+    }
+
     // Si hay un período seleccionado (ej: Anual, Semestral)
     if (periodoSeleccionado) {
       const modId = periodoSeleccionado.modalidad_academica_id;
@@ -515,18 +549,86 @@ export function ReporteMorosidadPage() {
                 ) : null}
               </div>
               <h2 className="text-lg font-black text-slate-900 mt-0.5">
-                {periodoSeleccionado ? periodoSeleccionado.nombre : "Vista Consolidada — Todos los Períodos"}
+                {periodoIds.length === 0
+                  ? `Todos los períodos (${periodos.length})`
+                  : periodoIds.length === 1
+                  ? periodos.find((p) => p.id === periodoIds[0])?.nombre || "1 período"
+                  : `${periodoIds.length} períodos seleccionados`}
               </h2>
               <p className="text-xs text-slate-500">
-                {periodoSeleccionado
-                  ? `Código: ${periodoSeleccionado.codigo} · Modalidad: ${periodoSeleccionado.modalidad_nombre || "Académica"} · ${data?.total_estudiantes ?? 0} estudiantes con plan`
-                  : "Selecciona un período abajo para ver los estudiantes, recaudación y carreras específicas de ese ciclo."}
+                Selecciona uno o varios períodos en el desplegable y luego aplica los filtros de carrera, turno, grupo o rango de meses.
               </p>
             </div>
           </div>
 
-          {/* Selectores Rápidos de Período y Carrera */}
-          <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-center">
+          {/* Selector múltiple de Períodos con Checkboxes */}
+          <div className="relative self-start lg:self-center">
+            <button
+              type="button"
+              onClick={() => setOpenPeriodosDropdown((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 shadow-sm hover:bg-slate-50"
+            >
+              <Calendar className="h-4 w-4 text-teal-600" />
+              {periodoIds.length === 0
+                ? `Todos los períodos (${periodos.length})`
+                : `${periodoIds.length} período(s) seleccionado(s)`}
+            </button>
+            {openPeriodosDropdown && (
+              <div className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setPeriodoIds([])}
+                    className="font-bold text-teal-700 hover:underline"
+                  >
+                    Seleccionar todos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPeriodoIds(periodos[0] ? [periodos[0].id] : [])}
+                    className="font-semibold text-slate-500 hover:text-slate-800"
+                  >
+                    Limpiar
+                  </button>
+                </div>
+                <div className="max-h-60 space-y-1.5 overflow-y-auto">
+                  {periodos.map((p) => {
+                    const checked = periodoIds.length === 0 || periodoIds.includes(p.id);
+                    return (
+                      <label
+                        key={p.id}
+                        className="flex cursor-pointer items-start gap-2.5 rounded-xl px-2 py-1.5 hover:bg-slate-50"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setPeriodoId("");
+                            if (periodoIds.length === 0) {
+                              setPeriodoIds(periodos.filter((x) => x.id !== p.id).map((x) => x.id));
+                            } else if (periodoIds.includes(p.id)) {
+                              const next = periodoIds.filter((id) => id !== p.id);
+                              setPeriodoIds(next);
+                            } else {
+                              const next = [...periodoIds, p.id];
+                              setPeriodoIds(next.length === periodos.length ? [] : next);
+                            }
+                          }}
+                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-800">{p.nombre}</p>
+                          <p className="text-[10px] text-slate-400">{p.codigo}</p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="hidden">
             {/* Filtro Rápido de Régimen (Todos, Anuales, Semestrales) */}
             <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl text-[11px] font-bold border border-slate-200">
               <button
@@ -822,7 +924,12 @@ export function ReporteMorosidadPage() {
                 </div>
                 <select
                   value={carreraId}
-                  onChange={(e) => setCarreraId(e.target.value ? Number(e.target.value) : "")}
+                  onChange={(e) => {
+                    setCarreraId(e.target.value ? Number(e.target.value) : "");
+                    setNivelId("");
+                    setTurnoId("");
+                    setGrupoId("");
+                  }}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-[#dc661f] focus:bg-white focus:outline-none"
                 >
                   <option value="">
@@ -835,6 +942,36 @@ export function ReporteMorosidadPage() {
                       {c.codigo} — {c.nombre} {c.modalidad_nombre ? `(${c.modalidad_nombre})` : ""}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              {/* Año / Semestre */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Año / Semestre</label>
+                <select
+                  value={nivelId}
+                  onChange={(e) => {
+                    setNivelId(e.target.value ? Number(e.target.value) : "");
+                    setTurnoId("");
+                    setGrupoId("");
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-[#dc661f] focus:bg-white focus:outline-none"
+                >
+                  <option value="">Todos los Años / Semestres</option>
+                  {(() => {
+                    const cSel = carreraId ? carreras.find((c) => c.id === carreraId) : null;
+                    const modNombre = (cSel?.modalidad_nombre || "").toLowerCase();
+                    const filtrados = modNombre.includes("anual")
+                      ? niveles.filter((n) => n.nombre.toLowerCase().includes("año"))
+                      : modNombre.includes("semestral")
+                      ? niveles.filter((n) => n.nombre.toLowerCase().includes("semestre"))
+                      : modNombre.includes("modular")
+                      ? niveles.filter((n) => n.nombre.toLowerCase().includes("modulo") || n.nombre.toLowerCase().includes("módulo"))
+                      : niveles;
+                    return filtrados.map((n) => (
+                      <option key={n.id} value={n.id}>{n.nombre}</option>
+                    ));
+                  })()}
                 </select>
               </div>
 
@@ -868,19 +1005,6 @@ export function ReporteMorosidadPage() {
                 </select>
               </div>
 
-              {/* Modalidad */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Modalidad de Régimen</label>
-                <select
-                  value={modalidad}
-                  onChange={(e) => setModalidad(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-[#dc661f] focus:bg-white focus:outline-none"
-                >
-                  {MODALIDADES.map((m) => (
-                    <option key={m.value} value={m.value}>{m.label}</option>
-                  ))}
-                </select>
-              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
@@ -914,18 +1038,32 @@ export function ReporteMorosidadPage() {
                 </select>
               </div>
 
-              {/* Gravedad */}
+              {/* Rango de Meses (Desde - Hasta) */}
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Gravedad / Atraso</label>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Mes Desde</label>
                 <select
-                  value={nivelAtraso}
-                  onChange={(e) => setNivelAtraso(e.target.value)}
+                  value={mesDesde}
+                  onChange={(e) => setMesDesde(e.target.value ? Number(e.target.value) : "")}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-[#dc661f] focus:bg-white focus:outline-none"
                 >
-                  <option value="">Todos los Niveles</option>
-                  <option value="LEVE">1 Mes de atraso (Leve)</option>
-                  <option value="MEDIA">2 Meses de atraso (Media)</option>
-                  <option value="SEVERA">3+ Meses (Crítica / Severa)</option>
+                  <option value="">Desde cualquier mes</option>
+                  {["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"].map((m, idx) => (
+                    <option key={m} value={idx + 1}>{m}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Mes Hasta</label>
+                <select
+                  value={mesHasta}
+                  onChange={(e) => setMesHasta(e.target.value ? Number(e.target.value) : "")}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-[#dc661f] focus:bg-white focus:outline-none"
+                >
+                  <option value="">Hasta cualquier mes</option>
+                  {["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"].map((m, idx) => (
+                    <option key={m} value={idx + 1}>{m}</option>
+                  ))}
                 </select>
               </div>
 
@@ -1086,14 +1224,11 @@ export function ReporteMorosidadPage() {
                 <th className="px-3 py-3">Estudiante</th>
                 <th className="px-3 py-3">Carrera</th>
                 <th className="px-3 py-3">Turno / Grupo</th>
-                <th className="px-3 py-3">Período</th>
                 <th className="px-3 py-3 text-center">Estado de Pago</th>
-                <th className="px-3 py-3 text-center">Cuotas Venc.</th>
                 <th className="px-3 py-3 text-right">Total Plan</th>
                 <th className="px-3 py-3 text-right">Pagado</th>
                 <th className="px-3 py-3 text-right">Monto Mora</th>
                 <th className="px-3 py-3 text-right">Saldo</th>
-                <th className="px-3 py-3">Teléfono</th>
                 <th className="px-3 py-3 text-center">Acción</th>
               </tr>
             </thead>
@@ -1166,10 +1301,6 @@ export function ReporteMorosidadPage() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-3 py-2.5">
-                        <span className="text-[11px] font-medium text-slate-700 block">{e.periodo_nombre}</span>
-                        <span className="text-[9px] text-slate-400">{e.modalidad_nombre}</span>
-                      </td>
                       <td className="px-3 py-2.5 text-center">
                         <span
                           className={`inline-flex rounded-full border px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
@@ -1193,18 +1324,25 @@ export function ReporteMorosidadPage() {
                             : e.estado_pago === "CONGELADO" || e.es_congelado
                             ? "Congelado"
                             : esMoroso
-                            ? e.nivel_atraso_label
+                            ? (() => {
+                                const mesesNombres = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+                                const lista = Array.from(new Set(
+                                  ((e as any).cuotas_detalle || (e as any).items_mora || [])
+                                    .map((it: any) => {
+                                      if (it?.fecha_vencimiento) {
+                                        return mesesNombres[new Date(String(it.fecha_vencimiento).slice(0, 10) + "T12:00:00").getMonth()];
+                                      }
+                                      const desc = String(it?.descripcion || "").toLowerCase();
+                                      return mesesNombres.find((m) => desc.includes(m.toLowerCase())) || null;
+                                    })
+                                    .filter(Boolean)
+                                ));
+                                return lista.length > 0 ? lista.join(", ") : `${e.cuotas_vencidas} cuota(s)`;
+                              })()
                             : esAlDia
                             ? "Al día"
                             : "Pendiente"}
                         </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-center">
-                        {e.cuotas_vencidas > 0 ? (
-                          <span className="font-bold text-rose-700 font-mono">{e.cuotas_vencidas}</span>
-                        ) : (
-                          <span className="text-slate-300 font-mono">—</span>
-                        )}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono text-xs text-slate-700">
                         Bs {fmtMoney(e.total_plan)}
@@ -1221,12 +1359,6 @@ export function ReporteMorosidadPage() {
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono text-xs font-bold text-slate-600">
                         Bs {fmtMoney(e.saldo_plan)}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-1 text-slate-600">
-                          <Phone className="h-3 w-3 text-slate-400" />
-                          <span className="font-mono text-[10px]">{e.telefono}</span>
-                        </div>
                       </td>
                       <td className="px-3 py-2.5 text-center">
                         {e.plan_id && (

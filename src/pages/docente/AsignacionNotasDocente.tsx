@@ -804,6 +804,14 @@ export function AsignacionNotasDocentePage() {
                           >
                             {observaciones}
                           </span>
+                          {notaFinal > 0 && notaFinal < 51 && (
+                            <span
+                              title="Promedio bajo (< 51)"
+                              className="mt-1 inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700"
+                            >
+                              ⚠️ Riesgo (&lt;51)
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );

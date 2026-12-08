@@ -2633,9 +2633,13 @@ export async function fetchReporteMorosidad(params?: {
   carrera_id?: number | "";
   turno_id?: number | "";
   grupo_id?: number | "";
+  nivel_id?: number | "";
   periodo_id?: number | "";
+  periodo_ids?: number[];
   modalidad?: string;
   mes?: number | "";
+  mes_desde?: number | "";
+  mes_hasta?: number | "";
   anio?: number | "";
   nivel_atraso?: string;
   estado_pago?: string;
@@ -2645,7 +2649,11 @@ export async function fetchReporteMorosidad(params?: {
   if (params?.carrera_id) cleanParams.carrera_id = params.carrera_id;
   if (params?.turno_id) cleanParams.turno_id = params.turno_id;
   if (params?.grupo_id) cleanParams.grupo_id = params.grupo_id;
+  if (params?.nivel_id) cleanParams.nivel_id = params.nivel_id;
   if (params?.periodo_id) cleanParams.periodo_id = params.periodo_id;
+  if (params?.periodo_ids && params.periodo_ids.length > 0) cleanParams.periodo_ids = params.periodo_ids.join(",");
+  if (params?.mes_desde) cleanParams.mes_desde = params.mes_desde;
+  if (params?.mes_hasta) cleanParams.mes_hasta = params.mes_hasta;
   if (params?.modalidad) cleanParams.modalidad = params.modalidad;
   if (params?.mes) cleanParams.mes = params.mes;
   if (params?.anio) cleanParams.anio = params.anio;
@@ -3356,6 +3364,121 @@ export async function fetchMiKardex(): Promise<EstudianteKardexData> {
   return data;
 }
 
+// ── Asistencias del Estudiante ──────────────────────────────────────────
+export interface EstudianteAsistenciaSesion {
+  fecha: string | null;
+  estado_codigo: string;
+  estado_nombre: string;
+  cuenta_como_falta: boolean;
+  observacion?: string | null;
+}
+
+export interface EstudianteAsistenciaMateria {
+  oferta_asignatura_id: number;
+  asignatura_nombre: string;
+  asignatura_codigo: string;
+  carrera_nombre: string;
+  periodo_nombre: string;
+  turno_nombre: string;
+  grupo_nombre: string;
+  total_sesiones: number;
+  presentes: number;
+  retrasos: number;
+  licencias: number;
+  faltas: number;
+  porcentaje_asistencia: number;
+  en_riesgo: boolean;
+  sesiones: EstudianteAsistenciaSesion[];
+}
+
+export interface EstudianteAsistenciasResponse {
+  resumen: {
+    total_materias: number;
+    total_sesiones: number;
+    presentes: number;
+    retrasos: number;
+    licencias: number;
+    faltas: number;
+    porcentaje_general: number;
+  };
+  materias: EstudianteAsistenciaMateria[];
+}
+
+export async function fetchMisAsistencias(): Promise<EstudianteAsistenciasResponse> {
+  const { data } = await api.get<EstudianteAsistenciasResponse>("/estudiantes/mis-asistencias");
+  return data;
+}
+
+export interface EstudianteCalificacionParcial {
+  oferta_asignatura_id: number;
+  asignatura_nombre: string;
+  asignatura_codigo: string;
+  carrera_nombre: string;
+  periodo_nombre: string;
+  p1_total: number | null;
+  p2_total: number | null;
+  p3_total: number | null;
+  ef_total: number | null;
+  nota_final_total: number | null;
+  segunda_instancia: number | null;
+  nota_final: number | null;
+  observacion: string | null;
+}
+
+export async function fetchMisCalificacionesParciales(): Promise<{ items: EstudianteCalificacionParcial[] }> {
+  const { data } = await api.get<{ items: EstudianteCalificacionParcial[] }>("/estudiantes/mis-calificaciones-parciales");
+  return data;
+}
+
+export interface RiesgoAsistenciaCarrera {
+  carrera_id: number | null;
+  carrera_nombre: string;
+  total_registros: number;
+  presentes: number;
+  retrasos: number;
+  licencias: number;
+  faltas: number;
+  porcentaje_asistencia: number;
+}
+
+export interface RiesgoAsistenciaEstudiante {
+  estudiante_id: number;
+  nombre_completo: string;
+  cedula_identidad: string;
+  phone: string;
+  carrera_nombre: string;
+  asignatura_nombre: string;
+  total_sesiones: number;
+  presentes: number;
+  retrasos: number;
+  licencias: number;
+  faltas: number;
+  porcentaje_asistencia: number;
+}
+
+export interface ReporteRiesgoAsistenciaResponse {
+  umbral_aplicado: number;
+  por_carrera: RiesgoAsistenciaCarrera[];
+  estudiantes_riesgo: RiesgoAsistenciaEstudiante[];
+}
+
+export async function fetchReporteRiesgoAsistencia(params: {
+  periodo_academico_id?: number;
+  carrera_ids?: number[];
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  min_faltas?: number;
+}): Promise<ReporteRiesgoAsistenciaResponse> {
+  const query: Record<string, string | number> = {};
+  if (params.periodo_academico_id) query.periodo_academico_id = params.periodo_academico_id;
+  if (params.carrera_ids && params.carrera_ids.length > 0) query.carrera_ids = params.carrera_ids.join(",");
+  if (params.fecha_inicio) query.fecha_inicio = params.fecha_inicio;
+  if (params.fecha_fin) query.fecha_fin = params.fecha_fin;
+  if (params.min_faltas) query.min_faltas = params.min_faltas;
+  const { data } = await api.get<ReporteRiesgoAsistenciaResponse>("/asistencias/reporte-riesgo", { params: query });
+  return data;
+}
+
 // ── Horario del Estudiante ─────────────────────────────────────────────
 export interface EstudianteHorarioBloque {
   id: number;
@@ -4025,6 +4148,14 @@ export async function ejecutarCierreGestion(periodoId: number, observacion?: str
 
 export async function exportarInformeEjecutivoCierrePdf(periodoId: number): Promise<Blob> {
   const { data } = await api.get<Blob>(`/cajera/cierres-gestion/${periodoId}/informe-ejecutivo-pdf`, {
+    responseType: "blob",
+  });
+  return data;
+}
+
+export async function exportarInformeConsolidadoCierrePdf(periodoIds: number[]): Promise<Blob> {
+  const { data } = await api.get<Blob>(`/cajera/cierres-gestion/informe-consolidado-pdf`, {
+    params: { periodo_ids: periodoIds.join(",") },
     responseType: "blob",
   });
   return data;

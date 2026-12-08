@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import { Award, BookOpen, RefreshCw } from "lucide-react";
-import { fetchMiKardex, type EstudianteKardexData } from "../../api/client";
+import { fetchMiKardex, fetchMisCalificacionesParciales, type EstudianteCalificacionParcial, type EstudianteKardexData } from "../../api/client";
 import { PageHeader } from "../../components/PageHeader";
 
 export function MisCalificacionesPage() {
   const [data, setData] = useState<EstudianteKardexData | null>(null);
+  const [parciales, setParciales] = useState<EstudianteCalificacionParcial[]>([]);
   const [loading, setLoading] = useState(true);
   const [gestionFiltro, setGestionFiltro] = useState("Todas");
 
   const cargar = async () => {
     setLoading(true);
     try {
-      const resp = await fetchMiKardex();
+      const [resp, parcResp] = await Promise.all([
+        fetchMiKardex(),
+        fetchMisCalificacionesParciales().catch(() => ({ items: [] })),
+      ]);
       setData(resp);
+      setParciales(parcResp.items || []);
     } finally {
       setLoading(false);
     }
@@ -76,6 +81,56 @@ export function MisCalificacionesPage() {
         </div>
       ) : (
         <>
+          {parciales.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-orange-600" />
+                <h3 className="text-sm font-bold text-slate-800">
+                  Desglose de Parciales en Curso ({parciales.length})
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2.5">Asignatura</th>
+                      <th className="px-3 py-2.5 text-center">Período</th>
+                      <th className="px-3 py-2.5 text-right">P1</th>
+                      <th className="px-3 py-2.5 text-right">P2</th>
+                      <th className="px-3 py-2.5 text-right">P3</th>
+                      <th className="px-3 py-2.5 text-right">E. Final</th>
+                      <th className="px-3 py-2.5 text-right">2da Inst.</th>
+                      <th className="px-3 py-2.5 text-right">Nota Final</th>
+                      <th className="px-3 py-2.5 text-center">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {parciales.map((p) => (
+                      <tr key={p.oferta_asignatura_id} className="hover:bg-slate-50">
+                        <td className="px-3 py-2.5 font-semibold text-slate-800">
+                          {p.asignatura_nombre}
+                          <span className="ml-1.5 text-[10px] font-normal text-slate-400">{p.asignatura_codigo}</span>
+                        </td>
+                        <td className="px-3 py-2.5 text-center text-slate-600">{p.periodo_nombre}</td>
+                        <td className="px-3 py-2.5 text-right font-mono">{p.p1_total ?? "—"}</td>
+                        <td className="px-3 py-2.5 text-right font-mono">{p.p2_total ?? "—"}</td>
+                        <td className="px-3 py-2.5 text-right font-mono">{p.p3_total ?? "—"}</td>
+                        <td className="px-3 py-2.5 text-right font-mono">{p.ef_total ?? "—"}</td>
+                        <td className="px-3 py-2.5 text-right font-mono">{p.segunda_instancia ?? "—"}</td>
+                        <td className="px-3 py-2.5 text-right font-bold text-slate-900">{p.nota_final ?? p.nota_final_total ?? "—"}</td>
+                        <td className="px-3 py-2.5 text-center">
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                            {p.observacion || "En curso"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {/* Notas registradas (Histórico / Extra) */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
             <div className="flex items-center gap-2">
