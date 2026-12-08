@@ -451,13 +451,20 @@ export async function fetchDashboardAcademicoFiltros(): Promise<DashboardAcademi
 export async function fetchDashboardAcademicoResumen(params?: {
   modalidad_id?: number | null;
   periodo_id?: number | null;
+  periodo_ids?: number[] | null;
   carrera_id?: number | null;
+  carrera_ids?: number[] | null;
 }): Promise<DashboardAcademicoResumenData> {
   const q: Record<string, unknown> = {};
   if (params?.modalidad_id) q.modalidad_id = params.modalidad_id;
   if (params?.periodo_id)   q.periodo_id   = params.periodo_id;
+  if (params?.periodo_ids)  q.periodo_ids  = params.periodo_ids;
   if (params?.carrera_id)   q.carrera_id   = params.carrera_id;
-  const { data } = await api.get<DashboardAcademicoResumenData>("/reportes/dashboard-academico/resumen", { params: q });
+  if (params?.carrera_ids?.length) q.carrera_ids = params.carrera_ids;
+  const { data } = await api.get<DashboardAcademicoResumenData>("/reportes/dashboard-academico/resumen", {
+    params: q,
+    paramsSerializer: { indexes: null },
+  });
   return data;
 }
 
@@ -478,13 +485,15 @@ export interface DashboardAcademicoComparativaResponse {
 }
 
 export async function fetchDashboardAcademicoComparativaPeriodo(
-  periodoId?: number | null
+  periodoId?: number | null,
+  periodoIds?: number[] | null
 ): Promise<DashboardAcademicoComparativaResponse> {
   const q: Record<string, unknown> = {};
   if (periodoId) q.periodo_id = periodoId;
+  if (periodoIds) q.periodo_ids = periodoIds;
   const { data } = await api.get<DashboardAcademicoComparativaResponse>(
     "/reportes/dashboard-academico/comparativa-periodo",
-    { params: q }
+    { params: q, paramsSerializer: { indexes: null } }
   );
   return data;
 }
@@ -502,7 +511,9 @@ export async function fetchDashboardAcademicoEstudiantes(params: {
   tipo: TipoDashboardEstudiante;
   modalidad_id?: number | null;
   periodo_id?: number | null;
+  periodo_ids?: number[] | null;
   carrera_id?: number | null;
+  carrera_ids?: number[] | null;
   search?: string;
   page?: number;
   page_size?: number;
@@ -510,11 +521,16 @@ export async function fetchDashboardAcademicoEstudiantes(params: {
   const q: Record<string, unknown> = { tipo: params.tipo };
   if (params.modalidad_id) q.modalidad_id = params.modalidad_id;
   if (params.periodo_id)   q.periodo_id   = params.periodo_id;
+  if (params.periodo_ids)  q.periodo_ids  = params.periodo_ids;
   if (params.carrera_id)   q.carrera_id   = params.carrera_id;
+  if (params.carrera_ids?.length) q.carrera_ids = params.carrera_ids;
   if (params.search)       q.search       = params.search;
   if (params.page)         q.page         = params.page;
   if (params.page_size)    q.page_size    = params.page_size;
-  const { data } = await api.get<DashboardAcademicoEstudiantesResult>("/reportes/dashboard-academico/estudiantes", { params: q });
+  const { data } = await api.get<DashboardAcademicoEstudiantesResult>("/reportes/dashboard-academico/estudiantes", {
+    params: q,
+    paramsSerializer: { indexes: null },
+  });
   return data;
 }
 
@@ -522,15 +538,23 @@ export async function downloadDashboardAcademicoPdf(params: {
   tipo: TipoDashboardEstudiante;
   modalidad_id?: number | null;
   periodo_id?: number | null;
+  periodo_ids?: number[] | null;
   carrera_id?: number | null;
+  carrera_ids?: number[] | null;
   search?: string;
 }): Promise<Blob> {
   const q: Record<string, unknown> = { tipo: params.tipo };
   if (params.modalidad_id) q.modalidad_id = params.modalidad_id;
   if (params.periodo_id)   q.periodo_id   = params.periodo_id;
+  if (params.periodo_ids)  q.periodo_ids  = params.periodo_ids;
   if (params.carrera_id)   q.carrera_id   = params.carrera_id;
+  if (params.carrera_ids?.length) q.carrera_ids = params.carrera_ids;
   if (params.search)       q.search       = params.search;
-  const { data } = await api.get<Blob>("/reportes/dashboard-academico/exportar-pdf", { params: q, responseType: "blob" });
+  const { data } = await api.get<Blob>("/reportes/dashboard-academico/exportar-pdf", {
+    params: q,
+    paramsSerializer: { indexes: null },
+    responseType: "blob",
+  });
   return data;
 }
 
@@ -538,15 +562,23 @@ export async function downloadDashboardAcademicoExcel(params: {
   tipo: TipoDashboardEstudiante;
   modalidad_id?: number | null;
   periodo_id?: number | null;
+  periodo_ids?: number[] | null;
   carrera_id?: number | null;
+  carrera_ids?: number[] | null;
   search?: string;
 }): Promise<Blob> {
   const q: Record<string, unknown> = { tipo: params.tipo };
   if (params.modalidad_id) q.modalidad_id = params.modalidad_id;
   if (params.periodo_id)   q.periodo_id   = params.periodo_id;
+  if (params.periodo_ids)  q.periodo_ids  = params.periodo_ids;
   if (params.carrera_id)   q.carrera_id   = params.carrera_id;
+  if (params.carrera_ids?.length) q.carrera_ids = params.carrera_ids;
   if (params.search)       q.search       = params.search;
-  const { data } = await api.get<Blob>("/reportes/dashboard-academico/exportar-excel", { params: q, responseType: "blob" });
+  const { data } = await api.get<Blob>("/reportes/dashboard-academico/exportar-excel", {
+    params: q,
+    paramsSerializer: { indexes: null },
+    responseType: "blob",
+  });
   return data;
 }
 
@@ -1320,10 +1352,6 @@ export async function deleteDocente(id: number): Promise<void> {
   await api.delete(`/docentes/${id}`);
 }
 
-export async function resetPasswordDocente(id: number, nueva_password: string): Promise<void> {
-  await api.post(`/docentes/${id}/reset-password`, { nueva_password });
-}
-
 export async function cambiarUsuarioDocente(id: number, nuevo_usuario: string): Promise<void> {
   await api.post(`/docentes/${id}/cambiar-usuario`, { nuevo_usuario });
 }
@@ -1938,6 +1966,31 @@ export async function createCalificacion(payload: {
 
 export async function updateCalificacion(id: number, payload: { valor?: number; observacion?: string | null }): Promise<CalificacionRead> {
   const { data } = await api.put<CalificacionRead>(`/calificaciones/${id}`, payload);
+  return data;
+}
+
+export interface DesgloseNotaItem {
+  estudiante_id: number;
+  p1: Record<string, string>;
+  p2: Record<string, string>;
+  p3: Record<string, string>;
+  ef: Record<string, string>;
+  instancia: string;
+  p1_locked: boolean;
+  p2_locked: boolean;
+  p3_locked: boolean;
+  ef_locked: boolean;
+  nota_final: number;
+  sync_final?: boolean;
+}
+
+export async function fetchDesgloseNotas(ofertaId: number): Promise<DesgloseNotaItem[]> {
+  const { data } = await api.get<DesgloseNotaItem[]>(`/calificaciones/desglose/${ofertaId}`);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function saveDesgloseNotas(ofertaId: number, items: DesgloseNotaItem[]): Promise<{ ok: boolean; actualizados: number }> {
+  const { data } = await api.post<{ ok: boolean; actualizados: number }>(`/calificaciones/desglose/${ofertaId}`, { items });
   return data;
 }
 

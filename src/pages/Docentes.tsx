@@ -28,7 +28,6 @@ import {
   fetchRoles,
   fetchUsuarios,
   importarDocentesExcel,
-  resetPasswordDocente,
   toggleUsuarioActivo,
   updateDocente,
   updateUsuario,
@@ -71,7 +70,6 @@ const emptyDocenteForm = {
   correo: "",
   profesion: "",
   nombre_usuario: "",
-  password: "",
   activo: true,
 };
 
@@ -122,12 +120,6 @@ function TabDocentes() {
 
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [deletingAll, setDeletingAll]           = useState(false);
-
-  const [resetModal, setResetModal]   = useState<Docente | null>(null);
-  const [newPassword, setNewPassword] = useState("");
-  const [resetting, setResetting]     = useState(false);
-  const [resetError, setResetError]   = useState("");
-  const [resetSuccess, setResetSuccess] = useState("");
 
   const [materiasModal, setMateriasModal]       = useState<Docente | null>(null);
   const [materiasData, setMateriasData]         = useState<AsignacionRead[]>([]);
@@ -215,7 +207,6 @@ function TabDocentes() {
       correo:            item.correo            ?? "",
       profesion:         item.profesion         ?? "",
       nombre_usuario:    item.nombre_usuario    ?? "",
-      password:          "",
       activo:            item.activo,
     });
     setFormError("");
@@ -225,10 +216,11 @@ function TabDocentes() {
 
   const handleSave = async () => {
     if (!form.nombres.trim() || !form.apellidos.trim()) { setFormError("Nombres y apellidos son obligatorios."); return; }
+    if (!form.cedula_identidad.trim()) { setFormError("La C.I. del docente es obligatoria para iniciar sesión."); return; }
+    const correo = form.correo.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { setFormError("Ingresa un correo válido para el acceso docente."); return; }
     const usuarioFinal = form.nombre_usuario.trim() || form.cedula_identidad.trim();
-    const passFinal = form.password.trim() || form.codigo_docente.trim() || form.cedula_identidad.trim();
     if (!editing && !usuarioFinal) { setFormError("El usuario de login (o la cédula de identidad) es obligatorio."); return; }
-    if (!editing && passFinal.length < 6) { setFormError("La contraseña debe tener al menos 6 caracteres (podés usar su código o cédula)."); return; }
     setSaving(true); setFormError("");
     try {
       if (editing) {
@@ -239,7 +231,7 @@ function TabDocentes() {
           cedula_identidad: form.cedula_identidad.trim() || null,
           emision_ci:       form.emision_ci.trim()       || null,
           phone:            form.phone.trim()            || null,
-          correo:           form.correo.trim()           || null,
+          correo,
           profesion:        form.profesion.trim()        || null,
           activo:           form.activo,
         });
@@ -254,10 +246,10 @@ function TabDocentes() {
           cedula_identidad: form.cedula_identidad.trim() || null,
           emision_ci:       form.emision_ci.trim()       || null,
           phone:            form.phone.trim()            || null,
-          correo:           form.correo.trim()           || null,
+          correo,
           profesion:        form.profesion.trim()        || null,
           nombre_usuario:   usuarioFinal,
-          password:         passFinal,
+          password:         form.cedula_identidad.trim(),
         });
       }
       closeModal();
@@ -285,22 +277,6 @@ function TabDocentes() {
       setDeleteError(msg ?? "No se pudo eliminar el docente.");
     } finally {
       setDeleting(false);
-    }
-  };
-
-  const handleReset = async () => {
-    if (!resetModal) return;
-    if (newPassword.length < 6) { setResetError("Mínimo 6 caracteres."); return; }
-    setResetting(true); setResetError(""); setResetSuccess("");
-    try {
-      await resetPasswordDocente(resetModal.id, newPassword);
-      setResetSuccess("Contraseña actualizada correctamente.");
-      setNewPassword("");
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      setResetError(msg ?? "Error al resetear contraseña.");
-    } finally {
-      setResetting(false);
     }
   };
 
@@ -635,7 +611,6 @@ function TabDocentes() {
                     <td className="py-3 text-right flex justify-end gap-1 flex-wrap">
                       <button onClick={() => openEdit(item)} className="rounded-lg px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200">Editar</button>
                       <button onClick={() => void openMaterias(item)} className="rounded-lg px-3 py-1 text-xs font-semibold hover:bg-orange-50" style={{ color: PRIMARY }}>Ver materias</button>
-                      <button onClick={() => { setResetError(""); setResetSuccess(""); setNewPassword(""); setResetModal(item); }} className="rounded-lg px-3 py-1 text-xs font-semibold text-sky-600 hover:bg-sky-50">Contraseña</button>
                       <button onClick={() => { setDeleteError(""); setConfirmDelete(item); }} className="rounded-lg px-3 py-1 text-xs font-semibold text-red-500 hover:bg-red-50">Eliminar</button>
                     </td>
                   </tr>
@@ -668,11 +643,7 @@ function TabDocentes() {
                   value={form.codigo_docente}
                   onChange={(e) => {
                     const cod = e.target.value.toUpperCase();
-                    setForm((f) => ({
-                      ...f,
-                      codigo_docente: cod,
-                      ...(!editing && (!f.password || f.password === f.codigo_docente) ? { password: cod } : {}),
-                    }));
+                    setForm((f) => ({ ...f, codigo_docente: cod }));
                   }}
                 />
               </div>
@@ -694,19 +665,20 @@ function TabDocentes() {
               </div>
               <div><label className={labelCls}>Expedido</label><input className={inputCls} placeholder="Ej: CB, LP, OR" value={form.emision_ci} onChange={(e) => setForm((f) => ({ ...f, emision_ci: e.target.value }))} /></div>
               <div><label className={labelCls}>Teléfono</label><input className={inputCls} value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></div>
-              <div><label className={labelCls}>Correo</label><input className={inputCls} type="email" value={form.correo} onChange={(e) => setForm((f) => ({ ...f, correo: e.target.value }))} /></div>
+              <div>
+                <label className={labelCls}>Correo de acceso *</label>
+                <input className={inputCls} type="email" required value={form.correo} onChange={(e) => setForm((f) => ({ ...f, correo: e.target.value }))} />
+              </div>
               <div><label className={labelCls}>Profesión</label><input className={inputCls} placeholder="Ej: Licenciado en Sistemas" value={form.profesion} onChange={(e) => setForm((f) => ({ ...f, profesion: e.target.value }))} /></div>
               <div>
-                <label className={labelCls}>Usuario de login</label>
+                <label className={labelCls}>Usuario interno</label>
                 <input className={inputCls} placeholder="Por defecto su C.I." value={form.nombre_usuario}
                   onChange={(e) => setForm((f) => ({ ...f, nombre_usuario: e.target.value.toLowerCase().replace(/\s/g, "") }))} />
-                <p className="mt-1 text-[11px] text-slate-400">Si se deja vacío, se usa su Cédula de Identidad.</p>
+                <p className="mt-1 text-[11px] text-slate-400">El ingreso docente se realiza con el correo y la C.I.</p>
               </div>
               {!editing ? (
-                <div>
-                  <label className={labelCls}>Contraseña inicial</label>
-                  <input className={inputCls} type="password" placeholder="Por defecto su Código docente o C.I." value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
-                  <p className="mt-1 text-[11px] text-slate-400">Si se deja vacía, se usa su Código o C.I. (mínimo 6 caract.).</p>
+                <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-800">
+                Acceso docente: correo registrado como usuario y C.I. como contraseña.
                 </div>
               ) : (
                 <div className="flex items-center gap-3 pt-5">
@@ -725,25 +697,6 @@ function TabDocentes() {
               <button onClick={closeModal} className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
               <button onClick={() => void handleSave()} disabled={saving} className="rounded-xl px-5 py-2 text-sm font-semibold text-white disabled:opacity-60" style={{ background: PRIMARY }}>
                 {saving ? "Guardando..." : "Guardar"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {resetModal ? (
-        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-black/40 px-4 py-6">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl sm:p-8">
-            <h2 className="mb-1 text-lg font-bold text-slate-900">Resetear contraseña</h2>
-            <p className="mb-4 text-sm text-slate-500">{resetModal.apellidos} {resetModal.nombres} · <span className="font-mono">{resetModal.nombre_usuario}</span></p>
-            <label className={labelCls}>Nueva contraseña</label>
-            <input className={inputCls} type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Mínimo 6 caracteres" />
-            {resetError ? <p className="mt-3 text-sm text-red-600">{resetError}</p> : null}
-            {resetSuccess ? <p className="mt-3 text-sm text-green-600">{resetSuccess}</p> : null}
-            <div className="mt-6 flex justify-end gap-3">
-              <button onClick={() => setResetModal(null)} className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cerrar</button>
-              <button onClick={() => void handleReset()} disabled={resetting} className="rounded-xl px-5 py-2 text-sm font-semibold text-white disabled:opacity-60" style={{ background: PRIMARY }}>
-                {resetting ? "Guardando..." : "Actualizar"}
               </button>
             </div>
           </div>
@@ -1069,7 +1022,7 @@ function TabDocentes() {
                 </div>
 
                 <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-[11px] leading-relaxed text-blue-800">
-                  ⚡ <strong>Generando accesos:</strong> Se crean automáticamente las credenciales seguras (C.I. como usuario y código docente como contraseña inicial).
+                  ⚡ <strong>Acceso docente:</strong> Ingresará con el correo registrado y su C.I. como contraseña. Asegúrate de incluir ambos datos.
                 </div>
               </div>
             ) : (
@@ -1082,7 +1035,7 @@ function TabDocentes() {
                 </div>
 
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-[11px] leading-relaxed text-emerald-900">
-                  ✨ <strong>Carga inteligente:</strong> Se registrarán y actualizarán las fichas docentes y se creará automáticamente su usuario de acceso al sistema (su C.I. como usuario y su código docente como contraseña).
+                  ✨ <strong>Carga inteligente:</strong> Se registrarán y actualizarán las fichas docentes. Para ingresar, cada docente necesita un correo válido y su C.I.
                 </div>
 
                 {importError && (
@@ -1327,7 +1280,9 @@ function TabUsuarios() {
                       <td className="py-4">
                         <div className="flex justify-end gap-2">
                           <button onClick={() => openEdit(u)} className="rounded-lg px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100">Editar</button>
-                          <button onClick={() => openPassword(u)} className="rounded-lg px-3 py-1 text-xs font-semibold text-sky-600 hover:bg-sky-50">Contraseña</button>
+                          {u.rol_codigo !== "DOCENTE" && (
+                            <button onClick={() => openPassword(u)} className="rounded-lg px-3 py-1 text-xs font-semibold text-sky-600 hover:bg-sky-50">Contraseña</button>
+                          )}
                           <button onClick={() => void handleToggleActivo(u)} className={`rounded-lg px-3 py-1 text-xs font-semibold ${u.activo ? "text-amber-600 hover:bg-amber-50" : "text-emerald-600 hover:bg-emerald-50"}`}>
                             {u.activo ? "Suspender" : "Activar"}
                           </button>
@@ -1491,7 +1446,7 @@ export function DocentesPage() {
 
       {/* Info banner */}
       <div className="mb-5 rounded-2xl border border-sky-200 bg-sky-50 px-5 py-3 text-xs text-sky-700">
-        <strong>Acceso automático:</strong> Al cargar o registrar docentes, se genera automáticamente su cuenta de usuario para ingresar al sistema (su C.I. como usuario y su código docente como contraseña inicial).
+        <strong>Acceso docente:</strong> Debe ingresar con el correo registrado en su ficha y su C.I. como contraseña. Registra ambos datos al crear o importar docentes.
       </div>
 
       {tab === "docentes" ? <TabDocentes /> : <TabUsuarios />}

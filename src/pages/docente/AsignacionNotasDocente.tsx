@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, BookOpen, Check, GraduationCap, Lock, Upload, Users, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, Check, FileSpreadsheet, FileText, GraduationCap, Lock, Pencil, Upload, Users, X } from "lucide-react";
 import {
+  fetchDesgloseNotas,
   fetchEstudiantesOfertaDocente,
   fetchMisAsignaturas,
+  saveDesgloseNotas,
 } from "../../api/client";
 import type { AsignaturaDocente, DetalleOfertaDocente } from "../../types/api";
 import { PageHeader } from "../../components/PageHeader";
+import { useAuth } from "../../hooks/AuthProvider";
+import {
+  exportarNotasExcel,
+  exportarNotasPdf,
+  type DatosExportacionNotas,
+} from "../../utils/exportarNotasDocente";
 
 interface ParcialNotas {
   tekno: string;
@@ -42,6 +50,36 @@ const num = (v: string) => {
 const sumParcial = (p: ParcialNotas) =>
   num(p.tekno) + num(p.mitek) + num(p.etek) + num(p.desing) + num(p.training);
 
+function calcularResultadoNota(fila: FilaNotaEstudiante, esIngles: boolean, esAnual: boolean) {
+  const t1 = sumParcial(fila.p1);
+  const t2 = sumParcial(fila.p2);
+  const t3 = sumParcial(fila.p3);
+  const t4 = sumParcial(fila.ef);
+  const divisor = esIngles ? 3 : esAnual ? 4 : 3;
+  const suma = esIngles ? t1 + t2 + t4 : esAnual ? t1 + t2 + t3 + t4 : t1 + t2 + t3;
+  const prom = Math.round((suma / divisor) * 100) / 100;
+  const instancia = num(fila.instancia);
+  const notaFinal = esIngles
+    ? prom < 61 && prom > 34 && instancia > 0
+      ? instancia
+      : prom
+    : instancia > 0
+      ? Math.max(prom, Math.min(instancia, 51))
+      : prom;
+  const aprobado = esIngles ? notaFinal > 60 : notaFinal >= 51;
+  const observaciones = esIngles
+    ? notaFinal === 0
+      ? "ABANDONO"
+      : aprobado
+        ? "APROBADO"
+        : "REPROBADO"
+    : aprobado
+      ? "APROBADO"
+      : "REPROBADO";
+
+  return { t1, t2, t3, t4, prom, instancia, notaFinal, aprobado, observaciones };
+}
+
 function numeroALiteral(n: number): string {
   const val = Math.round(Math.max(0, Math.min(100, n)));
   if (val === 100) return "CIEN";
@@ -56,7 +94,19 @@ function numeroALiteral(n: number): string {
   return u === 0 ? decenas[d] : `${decenas[d]} Y ${unidades[u]}`;
 }
 
-function FragmentHead() {
+function FragmentHead({ esIngles = false }: { esIngles?: boolean }) {
+  if (esIngles) {
+    return (
+      <>
+        <th className="px-1 py-1.5 text-center min-w-[75px]">SPEAKING (MAXIMO 20 PUNTOS)</th>
+        <th className="px-1 py-1.5 text-center min-w-[75px]">LISTENING (MAXIMO 20 PUNTOS)</th>
+        <th className="px-1 py-1.5 text-center min-w-[75px]">GRAMMAR (MAXIMO 30 PUNTOS)</th>
+        <th className="px-1 py-1.5 text-center min-w-[75px]">WRITING (MAXIMO 10 PUNTOS)</th>
+        <th className="px-1 py-1.5 text-center min-w-[75px]">READING (MAXIMO 20 PUNTOS)</th>
+        <th className="px-1.5 py-1.5 text-center min-w-[75px]">NOTA TOTAL (MAXIMO 100 PUNTOS)</th>
+      </>
+    );
+  }
   return (
     <>
       <th className="px-1 py-1.5 text-center min-w-[70px]">EXAMEN TEKNO (MAXIMO 30 PUNTOS)</th>
@@ -70,6 +120,7 @@ function FragmentHead() {
 }
 
 export function AsignacionNotasDocentePage() {
+  const { user } = useAuth();
   const [asignaturas, setAsignaturas] = useState<AsignaturaDocente[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCarrera, setSelectedCarrera] = useState<string | null>(null);
@@ -80,6 +131,7 @@ export function AsignacionNotasDocentePage() {
   const [visibles, setVisibles] = useState({ p1: true, p2: false, p3: false, ef: false });
   const [advertencia, setAdvertencia] = useState<string | null>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+  const [exportando, setExportando] = useState<"pdf" | "excel" | null>(null);
 
   // Estado de notas bloqueadas por estudiante y parcial
   const [bloqueados, setBloqueados] = useState<
@@ -97,6 +149,11 @@ export function AsignacionNotasDocentePage() {
     ef: boolean;
   }>({ p1: true, p2: false, p3: false, ef: false });
   const [confirmandoSubida, setConfirmandoSubida] = useState(false);
+  const [guardandoNotas, setGuardandoNotas] = useState(false);
+
+  // Modal de Editar Notas (desbloquear parciales)
+  const [modalEditar, setModalEditar] = useState(false);
+  const [confirmandoEdicion, setConfirmandoEdicion] = useState(false);
 
   useEffect(() => {
     if (!advertencia) return;
@@ -135,33 +192,77 @@ export function AsignacionNotasDocentePage() {
     setSelectedOferta(oferta);
     setLoadingAlumnos(true);
     try {
-      const det = await fetchEstudiantesOfertaDocente(oferta.oferta_id);
+      const [det, guardados] = await Promise.all([
+        fetchEstudiantesOfertaDocente(oferta.oferta_id),
+        fetchDesgloseNotas(oferta.oferta_id).catch(() => []),
+      ]);
       setDetalleOferta(det);
       const ests = det?.estudiantes || [];
+      const mapGuardados = new Map(guardados.map((g) => [g.estudiante_id, g]));
+      const nextBloq: Record<number, { p1?: boolean; p2?: boolean; p3?: boolean; ef?: boolean }> = {};
       setFilas(
-        ests.map((e) => ({
-          estudiante_id: e.estudiante_id,
-          nombre_completo: e.nombre_completo,
-          cedula_identidad: e.cedula_identidad || "S/CI",
-          p1: emptyParcial(),
-          p2: emptyParcial(),
-          p3: emptyParcial(),
-          ef: emptyParcial(),
-          instancia: "",
-        })),
+        ests.map((e) => {
+          const g = mapGuardados.get(e.estudiante_id);
+          if (g) {
+            nextBloq[e.estudiante_id] = {
+              p1: g.p1_locked,
+              p2: g.p2_locked,
+              p3: g.p3_locked,
+              ef: g.ef_locked,
+            };
+          }
+          const toParcial = (src?: Record<string, string>): ParcialNotas => ({
+            tekno: String(src?.tekno ?? ""),
+            mitek: String(src?.mitek ?? ""),
+            etek: String(src?.etek ?? ""),
+            desing: String(src?.desing ?? ""),
+            training: String(src?.training ?? ""),
+          });
+          return {
+            estudiante_id: e.estudiante_id,
+            nombre_completo: e.nombre_completo,
+            cedula_identidad: e.cedula_identidad || "S/CI",
+            p1: g ? toParcial(g.p1) : emptyParcial(),
+            p2: g ? toParcial(g.p2) : emptyParcial(),
+            p3: g ? toParcial(g.p3) : emptyParcial(),
+            ef: g ? toParcial(g.ef) : emptyParcial(),
+            instancia: g?.instancia ?? "",
+          };
+        }),
       );
+      setBloqueados(nextBloq);
     } finally {
       setLoadingAlumnos(false);
     }
   };
 
-  const MAX_POR_CAMPO: Record<keyof ParcialNotas, { max: number; label: string }> = {
-    tekno: { max: 30, label: "EXAMEN TEKNO" },
-    mitek: { max: 10, label: "EJERCICIOS MI-TEK" },
-    etek: { max: 20, label: "EJERCICIOS E-TEK" },
-    desing: { max: 20, label: "DESING-LAB" },
-    training: { max: 20, label: "TRAINING TECNOLÓGICO" },
-  };
+  const esIngles =
+    (selectedCarrera || selectedOferta?.carrera_nombre || "")
+      .toUpperCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .includes("INGLES") ||
+    (selectedOferta?.asignatura_nombre || "")
+      .toUpperCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .includes("INGLES");
+
+  const MAX_POR_CAMPO: Record<keyof ParcialNotas, { max: number; label: string }> = esIngles
+    ? {
+        tekno: { max: 20, label: "SPEAKING" },
+        mitek: { max: 20, label: "LISTENING" },
+        etek: { max: 30, label: "GRAMMAR" },
+        desing: { max: 10, label: "WRITING" },
+        training: { max: 20, label: "READING" },
+      }
+    : {
+        tekno: { max: 30, label: "EXAMEN TEKNO" },
+        mitek: { max: 10, label: "EJERCICIOS MI-TEK" },
+        etek: { max: 20, label: "EJERCICIOS E-TEK" },
+        desing: { max: 20, label: "DESING-LAB" },
+        training: { max: 20, label: "TRAINING TECNOLÓGICO" },
+      };
 
   const updateParcial = (
     idx: number,
@@ -197,6 +298,90 @@ export function AsignacionNotasDocentePage() {
   const esAnual = selectedOferta
     ? (selectedOferta.periodo_nombre || "").toUpperCase().includes("ANUAL")
     : false;
+
+  const exportarNotas = async (formato: "pdf" | "excel") => {
+    if (!selectedOferta) return;
+    setExportando(formato);
+    try {
+      const evaluaciones = esIngles
+        ? [
+            { key: "p1" as const, nombre: "PRIMER PARCIAL" },
+            { key: "p2" as const, nombre: "SEGUNDO PARCIAL" },
+            { key: "ef" as const, nombre: "EVALUACIÓN FINAL" },
+          ]
+        : [
+            { key: "p1" as const, nombre: "PRIMER PARCIAL" },
+            { key: "p2" as const, nombre: "SEGUNDO PARCIAL" },
+            { key: "p3" as const, nombre: "TERCER PARCIAL" },
+            ...(esAnual ? [{ key: "ef" as const, nombre: "EVALUACIÓN FINAL" }] : []),
+          ];
+      const componentes = Object.entries(MAX_POR_CAMPO).map(([campo, item]) => ({
+        campo: campo as keyof ParcialNotas,
+        nombre: item.label,
+        subtitulo: esIngles
+          ? {
+              tekno: "Expresión Oral",
+              mitek: "Comprensión Auditiva",
+              etek: "Gramática",
+              desing: "Expresión Escrita",
+              training: "Comprensión Lectora",
+            }[campo as keyof ParcialNotas]
+          : "",
+        maximo: item.max,
+      }));
+      const datos: DatosExportacionNotas = {
+        asignatura: selectedOferta.asignatura_nombre,
+        codigoAsignatura: selectedOferta.asignatura_codigo || "-",
+        carrera: selectedOferta.carrera_nombre || selectedCarrera || "Sin carrera",
+        docente: user?.nombre_completo || "Docente",
+        consultor: "-",
+        nivel: selectedOferta.nivel_nombre || "Sin nivel",
+        periodo: selectedOferta.periodo_nombre || "Sin periodo",
+        turno: selectedOferta.turno_nombre || "Sin turno",
+        grupo: selectedOferta.grupo_nombre || "Sin grupo",
+        regimen: esAnual ? "ANUAL" : "SEMESTRAL",
+        componentes: componentes.map(({ nombre, subtitulo, maximo }) => ({ nombre, subtitulo, maximo })),
+        evaluaciones: evaluaciones.map((evaluacion) => evaluacion.nombre),
+        filas: filas.map((fila, index) => {
+          const resultado = calcularResultadoNota(fila, esIngles, esAnual);
+          return {
+            numero: index + 1,
+            estudiante: fila.nombre_completo,
+            ci: fila.cedula_identidad,
+            evaluaciones: evaluaciones.map(({ key, nombre }) => ({
+              nombre,
+              valores: componentes.map(({ campo }) => num(fila[key][campo])),
+              total: Math.min(resultado[
+                key === "p1" ? "t1" : key === "p2" ? "t2" : key === "p3" ? "t3" : "t4"
+              ], 100),
+            })),
+            notaFinalTotal: resultado.prom,
+            instancia: fila.instancia,
+            notaFinal: resultado.notaFinal,
+            literal:
+              resultado.observaciones === "ABANDONO"
+                ? "------------------------------"
+                : numeroALiteral(resultado.notaFinal),
+            observaciones: resultado.observaciones,
+          };
+        }),
+      };
+
+      if (formato === "pdf") {
+        await exportarNotasPdf(datos);
+      } else {
+        await exportarNotasExcel(datos);
+      }
+    } catch (error) {
+      setAdvertencia(
+        error instanceof Error
+          ? `No se pudo exportar la planilla: ${error.message}`
+          : "No se pudo exportar la planilla. Intente nuevamente.",
+      );
+    } finally {
+      setExportando(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -356,12 +541,18 @@ export function AsignacionNotasDocentePage() {
                 Evaluaciones:
               </span>
               {(
-                [
-                  ["p1", "1er Parcial"],
-                  ["p2", "2do Parcial"],
-                  ["p3", "3er Parcial"],
-                  ...(esAnual ? [["ef", "Evaluación Final"] as const] : []),
-                ] as const
+                (esIngles
+                  ? [
+                      ["p1", "1er Parcial"],
+                      ["p2", "2do Parcial"],
+                      ["ef", "Evaluación Final"],
+                    ]
+                  : [
+                      ["p1", "1er Parcial"],
+                      ["p2", "2do Parcial"],
+                      ["p3", "3er Parcial"],
+                      ...(esAnual ? [["ef", "Evaluación Final"] as const] : []),
+                    ]) as ReadonlyArray<readonly ["p1" | "p2" | "p3" | "ef", string]>
               ).map(([key, label]) => {
                 const active = visibles[key];
                 return (
@@ -369,11 +560,10 @@ export function AsignacionNotasDocentePage() {
                     key={key}
                     type="button"
                     onClick={() => setVisibles((prev) => ({ ...prev, [key]: !prev[key] }))}
-                    className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${
-                      active
-                        ? "bg-[#1e3a5f] text-white shadow-sm ring-2 ring-[#1e3a5f]/20"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                    }`}
+                    className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${active
+                      ? "bg-[#1e3a5f] text-white shadow-sm ring-2 ring-[#1e3a5f]/20"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
                   >
                     {active ? "✓ " : "+ "}
                     {label}
@@ -382,25 +572,69 @@ export function AsignacionNotasDocentePage() {
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setAlcanceEstudiantes("todos");
-                setEstudiantesSeleccionados(filas.map((f) => f.estudiante_id));
-                setParcialesASubir({
-                  p1: visibles.p1,
-                  p2: visibles.p2,
-                  p3: visibles.p3,
-                  ef: esAnual && visibles.ef,
-                });
-                setConfirmandoSubida(false);
-                setModalSubir(true);
-              }}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#dc661f] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#c55615] active:scale-95"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Registrar / Subir Notas
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAlcanceEstudiantes("todos");
+                  setEstudiantesSeleccionados(filas.map((f) => f.estudiante_id));
+                  setParcialesASubir({
+                    p1: visibles.p1,
+                    p2: visibles.p2,
+                    p3: visibles.p3,
+                    ef: esAnual && visibles.ef,
+                  });
+                  setConfirmandoEdicion(false);
+                  setModalEditar(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e3a5f] bg-white px-3.5 py-2 text-xs font-extrabold text-[#1e3a5f] shadow-sm transition hover:bg-blue-50 active:scale-95"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Editar Notas
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAlcanceEstudiantes("todos");
+                  setEstudiantesSeleccionados(filas.map((f) => f.estudiante_id));
+                  setParcialesASubir({
+                    p1: visibles.p1,
+                    p2: visibles.p2,
+                    p3: visibles.p3,
+                    ef: esAnual && visibles.ef,
+                  });
+                  setConfirmandoSubida(false);
+                  setModalSubir(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#dc661f] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#c55615] active:scale-95"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Registrar / Subir Notas
+              </button>
+
+              <button
+                type="button"
+                disabled={exportando !== null || filas.length === 0}
+                onClick={() => void exportarNotas("pdf")}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-extrabold text-rose-700 shadow-sm transition hover:bg-rose-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                title="Descargar todas las notas en PDF"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {exportando === "pdf" ? "Generando PDF..." : "Exportar PDF"}
+              </button>
+
+              <button
+                type="button"
+                disabled={exportando !== null || filas.length === 0}
+                onClick={() => void exportarNotas("excel")}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-xs font-extrabold text-emerald-700 shadow-sm transition hover:bg-emerald-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                title="Descargar todas las notas en Excel"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                {exportando === "excel" ? "Generando Excel..." : "Exportar Excel"}
+              </button>
+            </div>
           </div>
 
           {mensajeExito && (
@@ -435,12 +669,12 @@ export function AsignacionNotasDocentePage() {
                       EVALUACIÓN SEGUNDO PARCIAL
                     </th>
                   )}
-                  {visibles.p3 && (
+                  {!esIngles && visibles.p3 && (
                     <th className="px-2 py-2 text-center bg-violet-50" colSpan={6}>
                       EVALUACIÓN TERCER PARCIAL
                     </th>
                   )}
-                  {esAnual && visibles.ef && (
+                  {(esIngles || esAnual) && visibles.ef && (
                     <th className="px-2 py-2 text-center bg-rose-50" colSpan={6}>
                       EVALUACIÓN FINAL
                     </th>
@@ -452,10 +686,10 @@ export function AsignacionNotasDocentePage() {
                   <th className="px-2 py-2.5 text-center" rowSpan={2}>OBSERVACIONES</th>
                 </tr>
                 <tr className="text-[9px] text-slate-500">
-                  {visibles.p1 && <FragmentHead />}
-                  {visibles.p2 && <FragmentHead />}
-                  {visibles.p3 && <FragmentHead />}
-                  {esAnual && visibles.ef && <FragmentHead />}
+                  {visibles.p1 && <FragmentHead esIngles={esIngles} />}
+                  {visibles.p2 && <FragmentHead esIngles={esIngles} />}
+                  {!esIngles && visibles.p3 && <FragmentHead esIngles={esIngles} />}
+                  {(esIngles || esAnual) && visibles.ef && <FragmentHead esIngles={esIngles} />}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -473,30 +707,29 @@ export function AsignacionNotasDocentePage() {
                   </tr>
                 ) : (
                   filas.map((f, idx) => {
-                    const t1 = sumParcial(f.p1);
-                    const t2 = sumParcial(f.p2);
-                    const t3 = sumParcial(f.p3);
-                    const t4 = sumParcial(f.ef);
-                    const divisor = esAnual ? 4 : 3;
-                    const suma = esAnual ? t1 + t2 + t3 + t4 : t1 + t2 + t3;
-                    const prom = Math.round((suma / divisor) * 100) / 100;
-                    const inst = num(f.instancia);
-                    const notaFinal = inst > 0 ? Math.max(prom, Math.min(inst, 51)) : prom;
-                    const aprobado = notaFinal >= 51;
+                    const { t1, t2, t3, t4, prom, notaFinal, aprobado, observaciones } =
+                      calcularResultadoNota(f, esIngles, esAnual);
 
                     const renderInputs = (pKey: "p1" | "p2" | "p3" | "ef", total: number) => {
                       const isLocked = Boolean(bloqueados[f.estudiante_id]?.[pKey]);
+                      const camposLista = esIngles
+                        ? ([
+                            ["tekno", 20],
+                            ["mitek", 20],
+                            ["etek", 30],
+                            ["desing", 10],
+                            ["training", 20],
+                          ] as const)
+                        : ([
+                            ["tekno", 30],
+                            ["mitek", 10],
+                            ["etek", 20],
+                            ["desing", 20],
+                            ["training", 20],
+                          ] as const);
                       return (
                         <>
-                          {(
-                            [
-                              ["tekno", 30],
-                              ["mitek", 10],
-                              ["etek", 20],
-                              ["desing", 20],
-                              ["training", 20],
-                            ] as const
-                          ).map(([campo, maxVal]) => (
+                          {camposLista.map(([campo, maxVal]) => (
                             <td key={campo} className="px-1 py-1.5">
                               <input
                                 type="number"
@@ -508,11 +741,10 @@ export function AsignacionNotasDocentePage() {
                                 value={f[pKey][campo]}
                                 onChange={(e) => updateParcial(idx, pKey, campo, e.target.value)}
                                 title={isLocked ? "Nota registrada y bloqueada" : undefined}
-                                className={`w-12 rounded-lg border px-1 py-1.5 text-center font-mono text-[11px] font-semibold outline-none transition placeholder:text-slate-400 ${
-                                  isLocked
-                                    ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500"
-                                    : "border-slate-200 bg-slate-50/60 text-slate-800 focus:border-[#dc661f] focus:bg-white focus:ring-2 focus:ring-[#dc661f]/20"
-                                }`}
+                                className={`w-12 rounded-lg border px-1 py-1.5 text-center font-mono text-[11px] font-semibold outline-none transition placeholder:text-slate-400 ${isLocked
+                                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500"
+                                  : "border-slate-200 bg-slate-50/60 text-slate-800 focus:border-[#dc661f] focus:bg-white focus:ring-2 focus:ring-[#dc661f]/20"
+                                  }`}
                               />
                             </td>
                           ))}
@@ -535,8 +767,8 @@ export function AsignacionNotasDocentePage() {
                         </td>
                         {visibles.p1 && renderInputs("p1", t1)}
                         {visibles.p2 && renderInputs("p2", t2)}
-                        {visibles.p3 && renderInputs("p3", t3)}
-                        {esAnual && visibles.ef && renderInputs("ef", t4)}
+                        {!esIngles && visibles.p3 && renderInputs("p3", t3)}
+                        {(esIngles || esAnual) && visibles.ef && renderInputs("ef", t4)}
                         <td className="px-2 py-2 text-center font-mono font-bold text-slate-700">
                           {prom}
                         </td>
@@ -565,13 +797,12 @@ export function AsignacionNotasDocentePage() {
                         </td>
                         <td className="px-2 py-2 text-center">
                           <span
-                            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                              aprobado
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-red-50 text-red-700"
-                            }`}
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${aprobado
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-red-50 text-red-700"
+                              }`}
                           >
-                            {aprobado ? "APROBADO" : "REPROBADO"}
+                            {observaciones}
                           </span>
                         </td>
                       </tr>
@@ -623,11 +854,10 @@ export function AsignacionNotasDocentePage() {
                         setAlcanceEstudiantes("todos");
                         setEstudiantesSeleccionados(filas.map((f) => f.estudiante_id));
                       }}
-                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                        alcanceEstudiantes === "todos"
-                          ? "border-[#1e3a5f] bg-blue-50 text-[#1e3a5f]"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                      }`}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${alcanceEstudiantes === "todos"
+                        ? "border-[#1e3a5f] bg-blue-50 text-[#1e3a5f]"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
                     >
                       Todos los estudiantes ({filas.length})
                     </button>
@@ -637,11 +867,10 @@ export function AsignacionNotasDocentePage() {
                         setAlcanceEstudiantes("individual");
                         setEstudiantesSeleccionados([]);
                       }}
-                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                        alcanceEstudiantes === "individual"
-                          ? "border-[#dc661f] bg-orange-50 text-[#dc661f]"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                      }`}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${alcanceEstudiantes === "individual"
+                        ? "border-[#dc661f] bg-orange-50 text-[#dc661f]"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
                     >
                       Uno por uno (Elegir)
                     </button>
@@ -716,11 +945,10 @@ export function AsignacionNotasDocentePage() {
                           onClick={() =>
                             setParcialesASubir((prev) => ({ ...prev, [key]: !prev[key] }))
                           }
-                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                            active
-                              ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
-                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                          }`}
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${active
+                            ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            }`}
                         >
                           {active && <Check className="h-3 w-3" />}
                           {label}
@@ -779,29 +1007,279 @@ export function AsignacionNotasDocentePage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setBloqueados((prev) => {
-                        const next = { ...prev };
+                    disabled={guardandoNotas}
+                    onClick={async () => {
+                      if (!selectedOferta) return;
+                      setGuardandoNotas(true);
+                      try {
+                        const nextBloq = { ...bloqueados };
                         for (const estId of estudiantesSeleccionados) {
-                          next[estId] = {
-                            ...(next[estId] || {}),
+                          nextBloq[estId] = {
+                            ...(nextBloq[estId] || {}),
                             ...(parcialesASubir.p1 ? { p1: true } : {}),
                             ...(parcialesASubir.p2 ? { p2: true } : {}),
                             ...(parcialesASubir.p3 ? { p3: true } : {}),
                             ...(parcialesASubir.ef ? { ef: true } : {}),
                           };
                         }
-                        return next;
-                      });
-                      setModalSubir(false);
-                      setConfirmandoSubida(false);
-                      setMensajeExito(
-                        `Notas registradas y bloqueadas correctamente para ${estudiantesSeleccionados.length} estudiante(s).`
-                      );
+                        const itemsToSave = filas
+                          .filter((f) => estudiantesSeleccionados.includes(f.estudiante_id))
+                          .map((f) => {
+                            const { notaFinal, aprobado } = calcularResultadoNota(f, esIngles, esAnual);
+                            const bl = nextBloq[f.estudiante_id] || {};
+                            return {
+                              estudiante_id: f.estudiante_id,
+                              p1: { ...f.p1 },
+                              p2: { ...f.p2 },
+                              p3: { ...f.p3 },
+                              ef: { ...f.ef },
+                              instancia: f.instancia,
+                              p1_locked: Boolean(bl.p1),
+                              p2_locked: Boolean(bl.p2),
+                              p3_locked: Boolean(bl.p3),
+                              ef_locked: Boolean(bl.ef),
+                              nota_final: notaFinal,
+                              aprobado,
+                              sync_final: true,
+                            };
+                          });
+                        await saveDesgloseNotas(selectedOferta.oferta_id, itemsToSave);
+                        setBloqueados(nextBloq);
+                        setModalSubir(false);
+                        setConfirmandoSubida(false);
+                        setMensajeExito(
+                          `Notas guardadas en el sistema y bloqueadas para ${estudiantesSeleccionados.length} estudiante(s). Ya son visibles para Estudiante y Administrador.`
+                        );
+                      } catch {
+                        setAdvertencia("No se pudieron guardar las notas en el servidor. Intente nuevamente.");
+                      } finally {
+                        setGuardandoNotas(false);
+                      }
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-700"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
                   >
                     <Lock className="h-3.5 w-3.5" />
+                    {guardandoNotas ? "Guardando..." : "Aceptar"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {/* MODAL: EDITAR NOTAS (DESBLOQUEAR PARCIALES) */}
+      {modalEditar && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-100 text-[#1e3a5f]">
+                  <Pencil className="h-4 w-4" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-[#1e3a5f] uppercase tracking-wide">
+                    Editar Notas Registradas
+                  </h4>
+                  <p className="text-[11px] text-slate-500">{selectedOferta?.asignatura_nombre}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalEditar(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {!confirmandoEdicion ? (
+              <div className="mt-4 space-y-4">
+                <div>
+                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-2">
+                    1. ¿De quiénes deseas editar las notas?
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAlcanceEstudiantes("todos");
+                        setEstudiantesSeleccionados(filas.map((f) => f.estudiante_id));
+                      }}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${alcanceEstudiantes === "todos"
+                        ? "border-[#1e3a5f] bg-blue-50 text-[#1e3a5f]"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                    >
+                      Todos los estudiantes ({filas.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAlcanceEstudiantes("individual");
+                        setEstudiantesSeleccionados([]);
+                      }}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${alcanceEstudiantes === "individual"
+                        ? "border-[#dc661f] bg-orange-50 text-[#dc661f]"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                    >
+                      Uno por uno (Elegir)
+                    </button>
+                  </div>
+
+                  {alcanceEstudiantes === "individual" && (
+                    <div className="mt-2 max-h-36 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 space-y-1">
+                      {filas.map((f) => {
+                        const checked = estudiantesSeleccionados.includes(f.estudiante_id);
+                        return (
+                          <label
+                            key={f.estudiante_id}
+                            className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs cursor-pointer hover:bg-white"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setEstudiantesSeleccionados((p) => [...p, f.estudiante_id]);
+                                } else {
+                                  setEstudiantesSeleccionados((p) =>
+                                    p.filter((id) => id !== f.estudiante_id)
+                                  );
+                                }
+                              }}
+                              className="accent-[#1e3a5f]"
+                            />
+                            <span className="font-semibold text-slate-700">{f.nombre_completo}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                      2. ¿Qué evaluaciones deseas desbloquear para editar?
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setParcialesASubir({
+                          p1: true,
+                          p2: true,
+                          p3: true,
+                          ef: esAnual,
+                        })
+                      }
+                      className="text-[11px] font-bold text-[#1e3a5f] underline"
+                    >
+                      Todos los parciales
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        ["p1", "1er Parcial"],
+                        ["p2", "2do Parcial"],
+                        ["p3", "3er Parcial"],
+                        ...(esAnual ? [["ef", "Evaluación Final"] as const] : []),
+                      ] as const
+                    ).map(([key, label]) => {
+                      const active = parcialesASubir[key];
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() =>
+                            setParcialesASubir((prev) => ({ ...prev, [key]: !prev[key] }))
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${active
+                            ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            }`}
+                        >
+                          {active && <Check className="h-3 w-3" />}
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setModalEditar(false)}
+                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      estudiantesSeleccionados.length === 0 ||
+                      (!parcialesASubir.p1 &&
+                        !parcialesASubir.p2 &&
+                        !parcialesASubir.p3 &&
+                        !parcialesASubir.ef)
+                    }
+                    onClick={() => setConfirmandoEdicion(true)}
+                    className="rounded-xl bg-[#1e3a5f] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#162d4b] disabled:opacity-50"
+                  >
+                    Continuar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 space-y-2">
+                  <div className="flex items-center gap-2 font-extrabold text-amber-800">
+                    <AlertTriangle className="h-4 w-4 text-amber-600" />
+                    ¿Está seguro de habilitar la edición de estas notas?
+                  </div>
+                  <p>
+                    Se desbloquearán las casillas seleccionadas para{" "}
+                    <strong>{estudiantesSeleccionados.length} estudiante(s)</strong> para que pueda
+                    corregirlas. Recuerde volver a presionar <strong>Registrar / Subir Notas</strong>{" "}
+                    cuando termine.
+                  </p>
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmandoEdicion(false)}
+                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBloqueados((prev) => {
+                        const next = { ...prev };
+                        for (const estId of estudiantesSeleccionados) {
+                          next[estId] = {
+                            ...(next[estId] || {}),
+                            ...(parcialesASubir.p1 ? { p1: false } : {}),
+                            ...(parcialesASubir.p2 ? { p2: false } : {}),
+                            ...(parcialesASubir.p3 ? { p3: false } : {}),
+                            ...(parcialesASubir.ef ? { ef: false } : {}),
+                          };
+                        }
+                        return next;
+                      });
+                      setModalEditar(false);
+                      setConfirmandoEdicion(false);
+                      setAdvertencia(
+                        "Edición habilitada. Modifique las notas y vuelva a presionar 'Registrar / Subir Notas' para guardar los cambios."
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1e3a5f] px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-[#162d4b]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
                     Aceptar
                   </button>
                 </div>

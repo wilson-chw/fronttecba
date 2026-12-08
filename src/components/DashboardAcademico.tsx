@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import {
   Users,
   UserX,
@@ -20,6 +20,7 @@ import {
   Calendar,
   Check,
   BarChart2,
+  ChevronDown,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -110,8 +111,13 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
     periodos: [],
     carreras: [],
   });
-  const [periodoId, setPeriodoId] = useState<number | 0>(0); // 0 = Todos los periodos
-  const [carreraFiltroId, setCarreraFiltroId] = useState<number | 0>(0);
+  const [periodosSeleccionados, setPeriodosSeleccionados] = useState<number[]>([]);
+  const [periodosDropdownAbierto, setPeriodosDropdownAbierto] = useState(false);
+  const periodosDropdownRef = useRef<HTMLDivElement>(null);
+  const resumenRequestId = useRef(0);
+  const [carrerasSeleccionadas, setCarrerasSeleccionadas] = useState<number[]>([]);
+  const [carrerasDropdownAbierto, setCarrerasDropdownAbierto] = useState(false);
+  const carrerasDropdownRef = useRef<HTMLDivElement>(null);
   const [carrerasFiltroPeriodo, setCarrerasFiltroPeriodo] = useState<
     Array<{ id: number; nombre: string; total?: number }>
   >([]);
@@ -139,11 +145,19 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
   const [comp1Carreras, setComp1Carreras] = useState<DashboardAcademicoComparativaCarrera[]>([]);
   const [comp1CheckedIds, setComp1CheckedIds] = useState<number[]>([]);
   const [loadingComp1, setLoadingComp1] = useState(false);
+  const [comp1PeriodosDropdownAbierto, setComp1PeriodosDropdownAbierto] = useState(false);
+  const [comp1CarrerasDropdownAbierto, setComp1CarrerasDropdownAbierto] = useState(false);
+  const comp1PeriodosDropdownRef = useRef<HTMLDivElement>(null);
+  const comp1CarrerasDropdownRef = useRef<HTMLDivElement>(null);
 
   const [comp2PeriodoIds, setComp2PeriodoIds] = useState<number[]>([]);
   const [comp2Carreras, setComp2Carreras] = useState<DashboardAcademicoComparativaCarrera[]>([]);
   const [comp2CheckedIds, setComp2CheckedIds] = useState<number[]>([]);
   const [loadingComp2, setLoadingComp2] = useState(false);
+  const [comp2PeriodosDropdownAbierto, setComp2PeriodosDropdownAbierto] = useState(false);
+  const [comp2CarrerasDropdownAbierto, setComp2CarrerasDropdownAbierto] = useState(false);
+  const comp2PeriodosDropdownRef = useRef<HTMLDivElement>(null);
+  const comp2CarrerasDropdownRef = useRef<HTMLDivElement>(null);
 
   // Inicializar períodos de comparativa cuando se carguen los catálogos
   useEffect(() => {
@@ -263,6 +277,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
     void fetchDashboardAcademicoFiltros()
       .then((data) => {
         setFiltrosCatalog(data);
+        setPeriodosSeleccionados(data.periodos.map((periodo) => periodo.id));
       })
       .catch(() => {
         setErrorResumen("Error al conectar con los catálogos del servidor.");
@@ -271,54 +286,111 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
 
   const periodosDisponibles = filtrosCatalog.periodos;
 
-  // Cargar carreras disponibles exclusivamente para el período académico seleccionado
   useEffect(() => {
-    setLoadingCarrerasFiltro(true);
-    fetchDashboardAcademicoComparativaPeriodo(periodoId > 0 ? periodoId : undefined)
-      .then((res) => {
-        const list = res.carreras.map((c) => ({
-          id: c.carrera_id,
-          nombre: c.carrera_nombre,
-          total: c.total_estudiantes,
-        }));
-        setCarrerasFiltroPeriodo(list);
-        // Si la carrera seleccionada no existe dentro del nuevo período, resetearla a 0 (Todas)
-        if (carreraFiltroId > 0 && !list.some((c) => c.id === carreraFiltroId)) {
-          setCarreraFiltroId(0);
-        }
-      })
-      .catch((err) => {
-        console.error("Error al cargar carreras del período para el filtro:", err);
-        setCarrerasFiltroPeriodo([]);
-      })
-      .finally(() => {
-        setLoadingCarrerasFiltro(false);
-      });
-  }, [periodoId]);
+    const cerrarAlHacerClicFuera = (event: MouseEvent) => {
+      if (
+        !periodosDropdownRef.current?.contains(event.target as Node) &&
+        !carrerasDropdownRef.current?.contains(event.target as Node) &&
+        !comp1PeriodosDropdownRef.current?.contains(event.target as Node) &&
+        !comp1CarrerasDropdownRef.current?.contains(event.target as Node) &&
+        !comp2PeriodosDropdownRef.current?.contains(event.target as Node) &&
+        !comp2CarrerasDropdownRef.current?.contains(event.target as Node)
+      ) {
+        setPeriodosDropdownAbierto(false);
+        setCarrerasDropdownAbierto(false);
+        setComp1PeriodosDropdownAbierto(false);
+        setComp1CarrerasDropdownAbierto(false);
+        setComp2PeriodosDropdownAbierto(false);
+        setComp2CarrerasDropdownAbierto(false);
+      }
+    };
+    document.addEventListener("mousedown", cerrarAlHacerClicFuera);
+    return () => document.removeEventListener("mousedown", cerrarAlHacerClicFuera);
+  }, []);
+
+  const alternarPeriodo = (periodoId: number) => {
+    setPeriodosSeleccionados((actuales) =>
+      actuales.includes(periodoId)
+        ? actuales.filter((id) => id !== periodoId)
+        : [...actuales, periodoId]
+    );
+  };
+
+  const alternarCarrera = (carreraId: number) => {
+    setCarrerasSeleccionadas((actuales) =>
+      actuales.includes(carreraId)
+        ? actuales.filter((id) => id !== carreraId)
+        : [...actuales, carreraId]
+    );
+  };
+
+  // Cargar carreras disponibles exclusivamente para los períodos académicos seleccionados
+  useEffect(() => {
+    let cancelled = false;
+    if (periodosSeleccionados.length === 0) {
+      setCarrerasFiltroPeriodo([]);
+      setCarrerasSeleccionadas([]);
+      setLoadingCarrerasFiltro(false);
+    } else {
+      setLoadingCarrerasFiltro(true);
+      fetchDashboardAcademicoComparativaPeriodo(undefined, periodosSeleccionados)
+        .then((res) => {
+          if (cancelled) return;
+          const list = res.carreras.map((c) => ({
+            id: c.carrera_id,
+            nombre: c.carrera_nombre,
+            total: c.total_estudiantes,
+          }));
+          setCarrerasFiltroPeriodo(list);
+          setCarrerasSeleccionadas((actuales) =>
+            actuales.filter((id) => list.some((c) => c.id === id))
+          );
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.error("Error al cargar carreras de los períodos para el filtro:", err);
+          setCarrerasFiltroPeriodo([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingCarrerasFiltro(false);
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [periodosSeleccionados]);
 
   // ── 2. CARGA DE RESUMEN (KPIS + GRÁFICOS) ──────────────────────────────────
   const cargarResumen = () => {
+    const requestId = ++resumenRequestId.current;
+    if (periodosSeleccionados.length === 0) {
+      setResumen(null);
+      setLoadingResumen(false);
+      setErrorResumen("");
+      return;
+    }
     setLoadingResumen(true);
     setErrorResumen("");
     fetchDashboardAcademicoResumen({
-      periodo_id: periodoId > 0 ? periodoId : undefined,
-      carrera_id: carreraFiltroId > 0 ? carreraFiltroId : undefined,
+      periodo_ids: periodosSeleccionados,
+      carrera_ids: carrerasSeleccionadas,
     })
       .then((data) => {
-        setResumen(data);
+      if (requestId === resumenRequestId.current) setResumen(data);
       })
       .catch((err) => {
+      if (requestId !== resumenRequestId.current) return;
         console.error(err);
         setErrorResumen("No se pudo cargar la información del Dashboard Académico.");
       })
       .finally(() => {
-        setLoadingResumen(false);
+      if (requestId === resumenRequestId.current) setLoadingResumen(false);
       });
   };
 
   useEffect(() => {
     cargarResumen();
-  }, [periodoId, carreraFiltroId]);
+  }, [periodosSeleccionados, carrerasSeleccionadas]);
 
   // ── CARGA DE ESTUDIANTES EN LA VENTANA MODAL (AL HACER CLIC EN BARRA) ────────
   useEffect(() => {
@@ -327,6 +399,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
     fetchDashboardAcademicoEstudiantes({
       tipo: modalTab,
       periodo_id: modalPeriodoId > 0 ? modalPeriodoId : undefined,
+      periodo_ids: modalPeriodoId > 0 ? undefined : periodosSeleccionados,
       carrera_id: carreraModal.id,
       page: 1,
       page_size: 500,
@@ -342,7 +415,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
       .finally(() => {
         setLoadingModal(false);
       });
-  }, [carreraModal, modalTab, modalPeriodoId]);
+  }, [carreraModal, modalTab, modalPeriodoId, periodosSeleccionados]);
 
   // Filtrado de búsqueda dentro de la ventana modal
   const estudiantesModalFiltrados = useMemo(() => {
@@ -370,6 +443,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
       const blob = await downloadDashboardAcademicoPdf({
         tipo: modalTab,
         periodo_id: modalPeriodoId > 0 ? modalPeriodoId : undefined,
+        periodo_ids: modalPeriodoId > 0 ? undefined : periodosSeleccionados,
         carrera_id: carreraModal.id,
         search: modalSearch.trim() || undefined,
       });
@@ -388,6 +462,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
       const blob = await downloadDashboardAcademicoExcel({
         tipo: modalTab,
         periodo_id: modalPeriodoId > 0 ? modalPeriodoId : undefined,
+        periodo_ids: modalPeriodoId > 0 ? undefined : periodosSeleccionados,
         carrera_id: carreraModal.id,
         search: modalSearch.trim() || undefined,
       });
@@ -480,17 +555,19 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
               Filtros del Dashboard Académico
             </h2>
           </div>
-          {carreraFiltroId > 0 && (
+          {carrerasSeleccionadas.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: AZUL, background: "#f0f9ff", padding: "4px 10px", borderRadius: 8, border: "1px solid #bae6fd" }}>
-              <span>Filtro activo por carrera:</span>
+              <span>Filtro activo:</span>
               <strong>
-                {carrerasFiltroPeriodo.find((c) => c.id === carreraFiltroId)?.nombre ||
-                  filtrosCatalog.carreras.find((c) => c.id === carreraFiltroId)?.nombre ||
-                  `ID ${carreraFiltroId}`}
+                {carrerasSeleccionadas.length === 1
+                  ? carrerasFiltroPeriodo.find((c) => c.id === carrerasSeleccionadas[0])?.nombre ||
+                    filtrosCatalog.carreras.find((c) => c.id === carrerasSeleccionadas[0])?.nombre ||
+                    `ID ${carrerasSeleccionadas[0]}`
+                  : `${carrerasSeleccionadas.length} carreras seleccionadas`}
               </strong>
               <button
                 type="button"
-                onClick={() => setCarreraFiltroId(0)}
+                onClick={() => setCarrerasSeleccionadas([])}
                 style={{ border: "none", background: "none", color: "#dc2626", cursor: "pointer", fontSize: 11, fontWeight: 700, marginLeft: 4 }}
               >
                 (Limpiar)
@@ -500,143 +577,229 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          {/* 1. Selector de Período Académico */}
-          <div style={{ maxWidth: 380 }}>
-            <label style={labelStyle}>1. Período académico</label>
-            <select
-              style={selectStyle}
-              value={periodoId}
-              onChange={(e) => setPeriodoId(Number(e.target.value))}
+          {/* 1. Selector de períodos académicos */}
+          <div ref={periodosDropdownRef} style={{ maxWidth: 420, position: "relative" }}>
+            <label style={labelStyle}>1. Períodos académicos</label>
+            <button
+              type="button"
+              onClick={() => setPeriodosDropdownAbierto((abierto) => !abierto)}
+              aria-expanded={periodosDropdownAbierto}
+              aria-haspopup="true"
+              style={{
+                ...selectStyle,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                minHeight: 44,
+                fontSize: 14,
+                fontWeight: 700,
+                color: AZUL,
+              }}
             >
-              <option value={0}>Todos los períodos disponibles</option>
-              {periodosDisponibles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nombre} {p.actual ? "★ (Actual)" : p.activo === false ? "(Cerrado)" : ""}
-                </option>
-              ))}
-            </select>
+              <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                <Calendar size={17} color="#0d9488" />
+                {periodosSeleccionados.length === 0
+                  ? "Selecciona períodos"
+                  : periodosSeleccionados.length === periodosDisponibles.length
+                    ? `Todos los períodos (${periodosDisponibles.length})`
+                    : `${periodosSeleccionados.length} período${periodosSeleccionados.length === 1 ? "" : "s"} seleccionado${periodosSeleccionados.length === 1 ? "" : "s"}`}
+              </span>
+              <ChevronDown size={16} color="#64748b" />
+            </button>
+            {periodosDropdownAbierto && (
+              <div
+                role="group"
+                aria-label="Períodos académicos"
+                style={{
+                  position: "absolute",
+                  zIndex: 30,
+                  top: "calc(100% + 8px)",
+                  left: 0,
+                  right: 0,
+                  maxHeight: 360,
+                  overflowY: "auto",
+                  padding: "8px 14px 12px",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 16,
+                  background: "#fff",
+                  boxShadow: "0 16px 32px rgba(15, 23, 42, 0.16)",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0 10px", borderBottom: "1px solid #f1f5f9" }}>
+                  <button
+                    type="button"
+                    onClick={() => setPeriodosSeleccionados(periodosDisponibles.map((periodo) => periodo.id))}
+                    style={{ border: "none", background: "none", color: "#0d9488", fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 2 }}
+                  >
+                    Seleccionar todos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPeriodosSeleccionados([])}
+                    style={{ border: "none", background: "none", color: "#64748b", fontSize: 12, fontWeight: 600, cursor: "pointer", padding: 2 }}
+                  >
+                    Limpiar
+                  </button>
+                </div>
+                {periodosDisponibles.map((periodo) => (
+                  <label
+                    key={periodo.id}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                      padding: "11px 2px",
+                      cursor: "pointer",
+                      borderBottom: "1px solid #f8fafc",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={periodosSeleccionados.includes(periodo.id)}
+                      onChange={() => alternarPeriodo(periodo.id)}
+                      style={{ width: 17, height: 17, accentColor: "#0d9488", flexShrink: 0, cursor: "pointer" }}
+                    />
+                    <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>{periodo.nombre}</span>
+                      <span style={{ fontSize: 11, color: "#94a3b8" }}>{periodo.codigo}</span>
+                    </span>
+                  </label>
+                ))}
+                {periodosDisponibles.length === 0 && (
+                  <p style={{ margin: 0, padding: "14px 2px", color: "#94a3b8", fontSize: 12 }}>
+                    No hay períodos académicos disponibles.
+                  </p>
+                )}
+              </div>
+            )}
+            <p style={{ margin: "5px 0 0", color: "#64748b", fontSize: 11 }}>
+              Selecciona uno o varios períodos académicos
+            </p>
           </div>
 
-          {/* 2. Filtrar por Carrera con Checks (Dependiente del Período Académico Seleccionado) */}
-          <div>
+          {/* 2. Selector de carreras */}
+          <div ref={carrerasDropdownRef} style={{ maxWidth: 520, position: "relative" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, flexWrap: "wrap", gap: 6 }}>
               <label style={labelStyle}>
-                2. Filtrar por carrera (Selecciona con un check dentro de este período):
+                2. Filtrar por carrera:
               </label>
               <span style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>
-                {periodoId > 0
-                  ? `Carreras del período ${periodosDisponibles.find((p) => p.id === periodoId)?.nombre || ""}`
-                  : "Todas las carreras con registros"}
+                {periodosSeleccionados.length === 0
+                  ? "Selecciona al menos un período"
+                  : "Carreras con registros en los períodos seleccionados"}
               </span>
             </div>
 
             {loadingCarrerasFiltro ? (
               <div style={{ fontSize: 11, color: "#94a3b8", padding: "8px 0" }}>
                 <Loader2 size={12} style={{ animation: "spin 1s linear infinite", display: "inline-block", marginRight: 6 }} />
-                Cargando carreras correspondientes a este período...
+                Cargando carreras correspondientes a los períodos seleccionados...
               </div>
             ) : carrerasFiltroPeriodo.length === 0 ? (
               <div style={{ fontSize: 11, color: "#94a3b8", padding: "8px 12px", background: "#f8fafc", borderRadius: 8, border: "1px dashed #cbd5e1" }}>
-                No se encontraron carreras con matrículas activas en el período seleccionado.
+                No se encontraron carreras con matrículas activas en los períodos seleccionados.
               </div>
             ) : (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "8px 10px", background: "#f8fafc", borderRadius: 10, border: "1px solid #e2e8f0" }}>
-                {/* Opción con Check: Todas las Carreras */}
+              <>
                 <button
                   type="button"
-                  onClick={() => setCarreraFiltroId(0)}
+                  onClick={() => setCarrerasDropdownAbierto((abierto) => !abierto)}
+                  aria-expanded={carrerasDropdownAbierto}
+                  aria-haspopup="true"
                   style={{
-                    display: "inline-flex",
+                    ...selectStyle,
+                    display: "flex",
                     alignItems: "center",
-                    gap: 6,
-                    padding: "5px 10px",
-                    borderRadius: 8,
-                    fontSize: 11,
-                    fontWeight: carreraFiltroId === 0 ? 800 : 600,
-                    border: carreraFiltroId === 0 ? `2px solid ${AZUL}` : "1px solid #cbd5e1",
-                    background: carreraFiltroId === 0 ? "#eff6ff" : "#fff",
-                    color: carreraFiltroId === 0 ? AZUL : "#475569",
-                    cursor: "pointer",
-                    boxShadow: carreraFiltroId === 0 ? "0 1px 3px rgba(0,0,0,0.06)" : "none",
-                    transition: "all 0.15s ease",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    minHeight: 44,
+                    fontSize: 14,
+                    fontWeight: 700,
+                    color: AZUL,
                   }}
                 >
-                  <span
+                  <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                    <GraduationCap size={17} color="#0d9488" />
+                    {carrerasSeleccionadas.length === 0
+                      ? "Todas las carreras"
+                      : carrerasSeleccionadas.length === carrerasFiltroPeriodo.length
+                        ? `Todas las carreras (${carrerasFiltroPeriodo.length})`
+                        : `${carrerasSeleccionadas.length} carrera${carrerasSeleccionadas.length === 1 ? "" : "s"} seleccionada${carrerasSeleccionadas.length === 1 ? "" : "s"}`}
+                  </span>
+                  <ChevronDown size={16} color="#64748b" />
+                </button>
+                {carrerasDropdownAbierto && (
+                  <div
+                    role="group"
+                    aria-label="Carreras"
                     style={{
-                      width: 14,
-                      height: 14,
-                      borderRadius: 3,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      background: carreraFiltroId === 0 ? AZUL : "#f1f5f9",
-                      color: carreraFiltroId === 0 ? "#fff" : "transparent",
-                      border: carreraFiltroId === 0 ? "none" : "1px solid #94a3b8",
+                      position: "absolute",
+                      zIndex: 30,
+                      top: "calc(100% + 8px)",
+                      left: 0,
+                      right: 0,
+                      maxHeight: 360,
+                      overflowY: "auto",
+                      padding: "8px 14px 12px",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 16,
+                      background: "#fff",
+                      boxShadow: "0 16px 32px rgba(15, 23, 42, 0.16)",
                     }}
                   >
-                    <Check size={10} strokeWidth={3} />
-                  </span>
-                  <span>Todas las carreras</span>
-                </button>
-
-                {/* Opciones con Check: Cada carrera dentro del período seleccionado */}
-                {carrerasFiltroPeriodo.map((c) => {
-                  const isChecked = carreraFiltroId === c.id;
-                  return (
-                    <button
-                      key={`filtro-carrera-${c.id}`}
-                      type="button"
-                      onClick={() => setCarreraFiltroId((prev) => (prev === c.id ? 0 : c.id))}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 6,
-                        padding: "5px 10px",
-                        borderRadius: 8,
-                        fontSize: 11,
-                        fontWeight: isChecked ? 800 : 600,
-                        border: isChecked ? `2px solid ${NARANJA}` : "1px solid #cbd5e1",
-                        background: isChecked ? "#fff7ed" : "#fff",
-                        color: isChecked ? NARANJA : "#475569",
-                        cursor: "pointer",
-                        boxShadow: isChecked ? "0 1px 3px rgba(0,0,0,0.06)" : "none",
-                        transition: "all 0.15s ease",
-                      }}
-                    >
-                      <span
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0 10px", borderBottom: "1px solid #f1f5f9" }}>
+                      <button
+                        type="button"
+                        onClick={() => setCarrerasSeleccionadas(carrerasFiltroPeriodo.map((carrera) => carrera.id))}
+                        style={{ border: "none", background: "none", color: "#0d9488", fontSize: 12, fontWeight: 800, cursor: "pointer", padding: 2 }}
+                      >
+                        Seleccionar todas
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCarrerasSeleccionadas([])}
+                        style={{ border: "none", background: "none", color: "#64748b", fontSize: 12, fontWeight: 600, cursor: "pointer", padding: 2 }}
+                      >
+                        Limpiar
+                      </button>
+                    </div>
+                    {carrerasFiltroPeriodo.map((carrera) => (
+                      <label
+                        key={`filtro-carrera-${carrera.id}`}
                         style={{
-                          width: 14,
-                          height: 14,
-                          borderRadius: 3,
                           display: "flex",
                           alignItems: "center",
-                          justifyContent: "center",
-                          background: isChecked ? NARANJA : "#f1f5f9",
-                          color: isChecked ? "#fff" : "transparent",
-                          border: isChecked ? "none" : "1px solid #94a3b8",
+                          gap: 12,
+                          padding: "11px 2px",
+                          cursor: "pointer",
+                          borderBottom: "1px solid #f8fafc",
                         }}
                       >
-                        <Check size={10} strokeWidth={3} />
-                      </span>
-                      <span>{c.nombre}</span>
-                      {c.total !== undefined && (
-                        <span
-                          style={{
-                            background: isChecked ? "#fee2e2" : "#e2e8f0",
-                            color: isChecked ? NARANJA : "#64748b",
-                            padding: "1px 5px",
-                            borderRadius: 10,
-                            fontSize: 9.5,
-                            fontWeight: 800,
-                          }}
-                        >
-                          {c.total}
+                        <input
+                          type="checkbox"
+                          checked={carrerasSeleccionadas.includes(carrera.id)}
+                          onChange={() => alternarCarrera(carrera.id)}
+                          style={{ width: 17, height: 17, accentColor: "#0d9488", flexShrink: 0, cursor: "pointer" }}
+                        />
+                        <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
+                          <span style={{ fontSize: 13, fontWeight: 700, color: "#0f172a" }}>{carrera.nombre}</span>
                         </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+                        {carrera.total !== undefined && (
+                          <span style={{ color: "#64748b", fontSize: 11, fontWeight: 700 }}>
+                            {carrera.total}
+                          </span>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            {carrerasFiltroPeriodo.length > 0 && (
+              <p style={{ margin: "5px 0 0", color: "#64748b", fontSize: 11 }}>
+                Selecciona una o varias carreras; si no marcas ninguna, se muestran todas
+              </p>
             )}
           </div>
         </div>
@@ -761,10 +924,10 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                 Haz clic en una barra para ver la nómina detallada en una ventana emergente
               </p>
             </div>
-            {carreraFiltroId > 0 && (
+            {carrerasSeleccionadas.length > 0 && (
               <button
                 type="button"
-                onClick={() => setCarreraFiltroId(0)}
+                onClick={() => setCarrerasSeleccionadas([])}
                 style={{ fontSize: 11, fontWeight: 700, color: NARANJA, background: "none", border: "none", cursor: "pointer" }}
               >
                 Limpiar filtro
@@ -811,11 +974,11 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                       const cnom = item?.carrera_nombre;
                       if (cid) {
                         setCarreraModal({ id: cid, nombre: cnom || `Carrera ${cid}` });
-                        setModalPeriodoId(periodoId);
+                        setModalPeriodoId(0);
                         setModalTab("inscritos");
                         setModalSearch("");
                         setModalPage(1);
-                        setCarreraFiltroId(cid);
+                        setCarrerasSeleccionadas([cid]);
                       }
                     }}
                   >
@@ -825,14 +988,14 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                         cursor="pointer"
                         onClick={() => {
                           setCarreraModal({ id: entry.carrera_id, nombre: entry.carrera_nombre });
-                          setModalPeriodoId(periodoId);
+                          setModalPeriodoId(0);
                           setModalTab("inscritos");
                           setModalSearch("");
                           setModalPage(1);
-                          setCarreraFiltroId(entry.carrera_id);
+                          setCarrerasSeleccionadas([entry.carrera_id]);
                         }}
                         fill={
-                          carreraFiltroId === entry.carrera_id
+                          carrerasSeleccionadas.includes(entry.carrera_id)
                             ? NARANJA
                             : BAR_COLORS[index % BAR_COLORS.length]
                         }
@@ -1092,123 +1255,53 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
               </span>
             </div>
 
-            {/* Filtro 1: Período Académico con Checks (1 o más) */}
-            <div style={{ marginBottom: 12 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                <label style={{ fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.05em" }}>
-                  1. Período Académico ({comp1PeriodoIds.length} seleccionados):
-                </label>
-                {filtrosCatalog.periodos.length > 1 && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button
-                      type="button"
-                      onClick={() => setComp1PeriodoIds(filtrosCatalog.periodos.map((p) => p.id))}
-                      style={{ border: "none", background: "none", color: AZUL, fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
-                    >
-                      Marcar todos
-                    </button>
-                    <span style={{ color: "#cbd5e1", fontSize: 10 }}>·</span>
-                    <button
-                      type="button"
-                      onClick={() => setComp1PeriodoIds([])}
-                      style={{ border: "none", background: "none", color: "#64748b", fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
-                    >
-                      Limpiar
-                    </button>
+            {/* Selector de períodos para la Gráfica Comparativa 1 */}
+            <div ref={comp1PeriodosDropdownRef} style={{ marginBottom: 12, position: "relative" }}>
+              <label style={{ ...labelStyle, fontSize: 10.5, letterSpacing: "0.05em" }}>
+                1. Período Académico ({comp1PeriodoIds.length} seleccionados):
+              </label>
+              <button
+                type="button"
+                onClick={() => setComp1PeriodosDropdownAbierto((abierto) => !abierto)}
+                aria-expanded={comp1PeriodosDropdownAbierto}
+                aria-haspopup="true"
+                style={{ ...selectStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 11px", fontSize: 12, fontWeight: 700, color: AZUL }}
+              >
+                <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Calendar size={15} color="#0d9488" />
+                  {comp1PeriodoIds.length === 0
+                    ? "Seleccionar períodos"
+                    : comp1PeriodoIds.length === filtrosCatalog.periodos.length
+                      ? `Todos los períodos (${filtrosCatalog.periodos.length})`
+                      : `${comp1PeriodoIds.length} período${comp1PeriodoIds.length === 1 ? "" : "s"} seleccionado${comp1PeriodoIds.length === 1 ? "" : "s"}`}
+                </span>
+                <ChevronDown size={15} color="#64748b" />
+              </button>
+              {comp1PeriodosDropdownAbierto && (
+                <div style={{ position: "absolute", zIndex: 30, top: "calc(100% + 6px)", left: 0, right: 0, maxHeight: 300, overflowY: "auto", padding: "8px 12px 10px", border: "1px solid #e2e8f0", borderRadius: 14, background: "#fff", boxShadow: "0 16px 32px rgba(15, 23, 42, 0.16)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "3px 0 8px", borderBottom: "1px solid #f1f5f9" }}>
+                    <button type="button" onClick={() => setComp1PeriodoIds(filtrosCatalog.periodos.map((p) => p.id))} style={{ border: "none", background: "none", color: "#0d9488", fontSize: 11, fontWeight: 800, cursor: "pointer", padding: 2 }}>Seleccionar todos</button>
+                    <button type="button" onClick={() => setComp1PeriodoIds([])} style={{ border: "none", background: "none", color: "#64748b", fontSize: 11, fontWeight: 600, cursor: "pointer", padding: 2 }}>Limpiar</button>
                   </div>
-                )}
-              </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {filtrosCatalog.periodos.map((p) => {
-                  const isSelected = comp1PeriodoIds.includes(p.id);
-                  return (
-                    <button
-                      key={`comp1-p-${p.id}`}
-                      type="button"
-                      onClick={() =>
-                        setComp1PeriodoIds((prev) =>
-                          prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]
-                        )
-                      }
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 6,
-                        padding: "5px 10px",
-                        borderRadius: 20,
-                        fontSize: 11,
-                        fontWeight: isSelected ? 800 : 600,
-                        border: isSelected ? `2px solid ${AZUL}` : "1px solid #cbd5e1",
-                        background: isSelected ? "#eff6ff" : "#fff",
-                        color: isSelected ? AZUL : "#475569",
-                        cursor: "pointer",
-                        transition: "all 0.15s ease",
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: 14,
-                          height: 14,
-                          borderRadius: 4,
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          background: isSelected ? AZUL : "#f1f5f9",
-                          color: isSelected ? "#fff" : "transparent",
-                          border: isSelected ? "none" : "1px solid #94a3b8",
-                        }}
-                      >
-                        <Check size={10} strokeWidth={3} />
+                  {filtrosCatalog.periodos.map((periodo) => (
+                    <label key={`comp1-p-${periodo.id}`} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 2px", cursor: "pointer", borderBottom: "1px solid #f8fafc" }}>
+                      <input type="checkbox" checked={comp1PeriodoIds.includes(periodo.id)} onChange={() => setComp1PeriodoIds((actuales) => actuales.includes(periodo.id) ? actuales.filter((id) => id !== periodo.id) : [...actuales, periodo.id])} style={{ width: 16, height: 16, accentColor: "#0d9488", flexShrink: 0, cursor: "pointer" }} />
+                      <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "#0f172a" }}>{periodo.nombre}{periodo.actual ? " ★" : ""}</span>
+                        <span style={{ fontSize: 10, color: "#94a3b8" }}>{periodo.codigo}</span>
                       </span>
-                      {p.nombre} {p.actual ? "★" : ""}
-                      {p.activo === false && (
-                        <span
-                          style={{
-                            fontSize: 9,
-                            fontWeight: 800,
-                            padding: "1px 6px",
-                            borderRadius: 10,
-                            background: "#f1f5f9",
-                            color: "#64748b",
-                            border: "1px solid #cbd5e1",
-                          }}
-                        >
-                          Cerrado
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+                      {periodo.activo === false && <span style={{ fontSize: 9, color: "#64748b", fontWeight: 700 }}>Cerrado</span>}
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Filtro 2: Carreras de este período con Checkboxes */}
-            <div style={{ marginBottom: 14 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                <label style={{ fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.05em" }}>
-                  2. Carreras del Período ({comp1CheckedIds.length} seleccionadas):
-                </label>
-                {comp1Carreras.length > 0 && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button
-                      type="button"
-                      onClick={() => setComp1CheckedIds(comp1Carreras.map((c) => c.carrera_id))}
-                      style={{ border: "none", background: "none", color: AZUL, fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
-                    >
-                      Marcar todas
-                    </button>
-                    <span style={{ color: "#cbd5e1", fontSize: 10 }}>·</span>
-                    <button
-                      type="button"
-                      onClick={() => setComp1CheckedIds([])}
-                      style={{ border: "none", background: "none", color: "#64748b", fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
-                    >
-                      Desmarcar
-                    </button>
-                  </div>
-                )}
-              </div>
-
+            {/* Selector de carreras para la Gráfica Comparativa 1 */}
+            <div ref={comp1CarrerasDropdownRef} style={{ marginBottom: 14, position: "relative" }}>
+              <label style={{ ...labelStyle, fontSize: 10.5, letterSpacing: "0.05em" }}>
+                2. Carreras del Período ({comp1CheckedIds.length} seleccionadas):
+              </label>
               {loadingComp1 ? (
                 <div style={{ fontSize: 11, color: "#94a3b8", padding: "6px 0" }}>
                   <Loader2 size={12} style={{ animation: "spin 1s linear infinite", display: "inline-block", marginRight: 6 }} />
@@ -1219,57 +1312,30 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                   No se encontraron carreras con matrículas en este período.
                 </div>
               ) : (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, maxHeight: 110, overflowY: "auto", padding: "4px" }}>
-                  {comp1Carreras.map((c) => {
-                    const isChecked = comp1CheckedIds.includes(c.carrera_id);
-                    return (
-                      <label
-                        key={`comp1-c-${c.carrera_id}`}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          padding: "4px 8px",
-                          borderRadius: 8,
-                          background: isChecked ? "#fff" : "#f1f5f9",
-                          border: isChecked ? `1px solid ${NARANJA}` : "1px solid #e2e8f0",
-                          fontSize: 10.5,
-                          fontWeight: isChecked ? 700 : 500,
-                          color: isChecked ? "#0f172a" : "#64748b",
-                          cursor: "pointer",
-                          boxShadow: isChecked ? "0 1px 3px rgba(0,0,0,0.05)" : "none",
-                          userSelect: "none",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setComp1CheckedIds((prev) => [...prev, c.carrera_id]);
-                            } else {
-                              setComp1CheckedIds((prev) => prev.filter((id) => id !== c.carrera_id));
-                            }
-                          }}
-                          style={{ accentColor: NARANJA, cursor: "pointer" }}
-                        />
-                        <span>{c.carrera_nombre}</span>
-                        <span
-                          style={{
-                            background: isChecked ? "#fee2e2" : "#e2e8f0",
-                            color: isChecked ? NARANJA : "#64748b",
-                            padding: "1px 5px",
-                            borderRadius: 10,
-                            fontSize: 9.5,
-                            fontWeight: 800,
-                          }}
-                        >
-                          {c.total_estudiantes}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
+                <>
+                  <button type="button" onClick={() => setComp1CarrerasDropdownAbierto((abierto) => !abierto)} aria-expanded={comp1CarrerasDropdownAbierto} aria-haspopup="true" style={{ ...selectStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 11px", fontSize: 12, fontWeight: 700, color: AZUL }}>
+                    <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <GraduationCap size={15} color="#0d9488" />
+                      {comp1CheckedIds.length === 0 ? "Seleccionar carreras" : comp1CheckedIds.length === comp1Carreras.length ? `Todas las carreras (${comp1Carreras.length})` : `${comp1CheckedIds.length} carrera${comp1CheckedIds.length === 1 ? "" : "s"} seleccionada${comp1CheckedIds.length === 1 ? "" : "s"}`}
+                    </span>
+                    <ChevronDown size={15} color="#64748b" />
+                  </button>
+                  {comp1CarrerasDropdownAbierto && (
+                    <div style={{ position: "absolute", zIndex: 30, top: "calc(100% + 6px)", left: 0, right: 0, maxHeight: 300, overflowY: "auto", padding: "8px 12px 10px", border: "1px solid #e2e8f0", borderRadius: 14, background: "#fff", boxShadow: "0 16px 32px rgba(15, 23, 42, 0.16)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "3px 0 8px", borderBottom: "1px solid #f1f5f9" }}>
+                        <button type="button" onClick={() => setComp1CheckedIds(comp1Carreras.map((c) => c.carrera_id))} style={{ border: "none", background: "none", color: "#0d9488", fontSize: 11, fontWeight: 800, cursor: "pointer", padding: 2 }}>Seleccionar todas</button>
+                        <button type="button" onClick={() => setComp1CheckedIds([])} style={{ border: "none", background: "none", color: "#64748b", fontSize: 11, fontWeight: 600, cursor: "pointer", padding: 2 }}>Limpiar</button>
+                      </div>
+                      {comp1Carreras.map((carrera) => (
+                        <label key={`comp1-c-${carrera.carrera_id}`} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 2px", cursor: "pointer", borderBottom: "1px solid #f8fafc" }}>
+                          <input type="checkbox" checked={comp1CheckedIds.includes(carrera.carrera_id)} onChange={() => setComp1CheckedIds((actuales) => actuales.includes(carrera.carrera_id) ? actuales.filter((id) => id !== carrera.carrera_id) : [...actuales, carrera.carrera_id])} style={{ width: 16, height: 16, accentColor: "#0d9488", flexShrink: 0, cursor: "pointer" }} />
+                          <span style={{ flex: 1, fontSize: 12, fontWeight: 700, color: "#0f172a" }}>{carrera.carrera_nombre}</span>
+                          <span style={{ color: "#64748b", fontSize: 10, fontWeight: 700 }}>{carrera.total_estudiantes}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
@@ -1416,123 +1482,53 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
               </span>
             </div>
 
-            {/* Filtro 1: Período Académico con Checks (1 o más) */}
-            <div style={{ marginBottom: 12 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                <label style={{ fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.05em" }}>
-                  1. Período Académico ({comp2PeriodoIds.length} seleccionados):
-                </label>
-                {filtrosCatalog.periodos.length > 1 && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button
-                      type="button"
-                      onClick={() => setComp2PeriodoIds(filtrosCatalog.periodos.map((p) => p.id))}
-                      style={{ border: "none", background: "none", color: AZUL, fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
-                    >
-                      Marcar todos
-                    </button>
-                    <span style={{ color: "#cbd5e1", fontSize: 10 }}>·</span>
-                    <button
-                      type="button"
-                      onClick={() => setComp2PeriodoIds([])}
-                      style={{ border: "none", background: "none", color: "#64748b", fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
-                    >
-                      Limpiar
-                    </button>
+            {/* Selector de períodos para la Gráfica Comparativa 2 */}
+            <div ref={comp2PeriodosDropdownRef} style={{ marginBottom: 12, position: "relative" }}>
+              <label style={{ ...labelStyle, fontSize: 10.5, letterSpacing: "0.05em" }}>
+                1. Período Académico ({comp2PeriodoIds.length} seleccionados):
+              </label>
+              <button
+                type="button"
+                onClick={() => setComp2PeriodosDropdownAbierto((abierto) => !abierto)}
+                aria-expanded={comp2PeriodosDropdownAbierto}
+                aria-haspopup="true"
+                style={{ ...selectStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 11px", fontSize: 12, fontWeight: 700, color: AZUL }}
+              >
+                <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Calendar size={15} color="#0d9488" />
+                  {comp2PeriodoIds.length === 0
+                    ? "Seleccionar períodos"
+                    : comp2PeriodoIds.length === filtrosCatalog.periodos.length
+                      ? `Todos los períodos (${filtrosCatalog.periodos.length})`
+                      : `${comp2PeriodoIds.length} período${comp2PeriodoIds.length === 1 ? "" : "s"} seleccionado${comp2PeriodoIds.length === 1 ? "" : "s"}`}
+                </span>
+                <ChevronDown size={15} color="#64748b" />
+              </button>
+              {comp2PeriodosDropdownAbierto && (
+                <div style={{ position: "absolute", zIndex: 30, top: "calc(100% + 6px)", left: 0, right: 0, maxHeight: 300, overflowY: "auto", padding: "8px 12px 10px", border: "1px solid #e2e8f0", borderRadius: 14, background: "#fff", boxShadow: "0 16px 32px rgba(15, 23, 42, 0.16)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "3px 0 8px", borderBottom: "1px solid #f1f5f9" }}>
+                    <button type="button" onClick={() => setComp2PeriodoIds(filtrosCatalog.periodos.map((p) => p.id))} style={{ border: "none", background: "none", color: "#0d9488", fontSize: 11, fontWeight: 800, cursor: "pointer", padding: 2 }}>Seleccionar todos</button>
+                    <button type="button" onClick={() => setComp2PeriodoIds([])} style={{ border: "none", background: "none", color: "#64748b", fontSize: 11, fontWeight: 600, cursor: "pointer", padding: 2 }}>Limpiar</button>
                   </div>
-                )}
-              </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {filtrosCatalog.periodos.map((p) => {
-                  const isSelected = comp2PeriodoIds.includes(p.id);
-                  return (
-                    <button
-                      key={`comp2-p-${p.id}`}
-                      type="button"
-                      onClick={() =>
-                        setComp2PeriodoIds((prev) =>
-                          prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]
-                        )
-                      }
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 6,
-                        padding: "5px 10px",
-                        borderRadius: 20,
-                        fontSize: 11,
-                        fontWeight: isSelected ? 800 : 600,
-                        border: isSelected ? `2px solid ${NARANJA}` : "1px solid #cbd5e1",
-                        background: isSelected ? "#fff7ed" : "#fff",
-                        color: isSelected ? NARANJA : "#475569",
-                        cursor: "pointer",
-                        transition: "all 0.15s ease",
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: 14,
-                          height: 14,
-                          borderRadius: 4,
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          background: isSelected ? NARANJA : "#f1f5f9",
-                          color: isSelected ? "#fff" : "transparent",
-                          border: isSelected ? "none" : "1px solid #94a3b8",
-                        }}
-                      >
-                        <Check size={10} strokeWidth={3} />
+                  {filtrosCatalog.periodos.map((periodo) => (
+                    <label key={`comp2-p-${periodo.id}`} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 2px", cursor: "pointer", borderBottom: "1px solid #f8fafc" }}>
+                      <input type="checkbox" checked={comp2PeriodoIds.includes(periodo.id)} onChange={() => setComp2PeriodoIds((actuales) => actuales.includes(periodo.id) ? actuales.filter((id) => id !== periodo.id) : [...actuales, periodo.id])} style={{ width: 16, height: 16, accentColor: "#0d9488", flexShrink: 0, cursor: "pointer" }} />
+                      <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "#0f172a" }}>{periodo.nombre}{periodo.actual ? " ★" : ""}</span>
+                        <span style={{ fontSize: 10, color: "#94a3b8" }}>{periodo.codigo}</span>
                       </span>
-                      {p.nombre} {p.actual ? "★" : ""}
-                      {p.activo === false && (
-                        <span
-                          style={{
-                            fontSize: 9,
-                            fontWeight: 800,
-                            padding: "1px 6px",
-                            borderRadius: 10,
-                            background: "#f1f5f9",
-                            color: "#64748b",
-                            border: "1px solid #cbd5e1",
-                          }}
-                        >
-                          Cerrado
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+                      {periodo.activo === false && <span style={{ fontSize: 9, color: "#64748b", fontWeight: 700 }}>Cerrado</span>}
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Filtro 2: Carreras de este período con Checkboxes */}
-            <div style={{ marginBottom: 14 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                <label style={{ fontSize: 10.5, fontWeight: 800, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.05em" }}>
-                  2. Carreras del Período ({comp2CheckedIds.length} seleccionadas):
-                </label>
-                {comp2Carreras.length > 0 && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button
-                      type="button"
-                      onClick={() => setComp2CheckedIds(comp2Carreras.map((c) => c.carrera_id))}
-                      style={{ border: "none", background: "none", color: AZUL, fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
-                    >
-                      Marcar todas
-                    </button>
-                    <span style={{ color: "#cbd5e1", fontSize: 10 }}>·</span>
-                    <button
-                      type="button"
-                      onClick={() => setComp2CheckedIds([])}
-                      style={{ border: "none", background: "none", color: "#64748b", fontSize: 10, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
-                    >
-                      Desmarcar
-                    </button>
-                  </div>
-                )}
-              </div>
-
+            {/* Selector de carreras para la Gráfica Comparativa 2 */}
+            <div ref={comp2CarrerasDropdownRef} style={{ marginBottom: 14, position: "relative" }}>
+              <label style={{ ...labelStyle, fontSize: 10.5, letterSpacing: "0.05em" }}>
+                2. Carreras del Período ({comp2CheckedIds.length} seleccionadas):
+              </label>
               {loadingComp2 ? (
                 <div style={{ fontSize: 11, color: "#94a3b8", padding: "6px 0" }}>
                   <Loader2 size={12} style={{ animation: "spin 1s linear infinite", display: "inline-block", marginRight: 6 }} />
@@ -1543,57 +1539,30 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                   No se encontraron carreras con matrículas en este período.
                 </div>
               ) : (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, maxHeight: 110, overflowY: "auto", padding: "4px" }}>
-                  {comp2Carreras.map((c) => {
-                    const isChecked = comp2CheckedIds.includes(c.carrera_id);
-                    return (
-                      <label
-                        key={`comp2-c-${c.carrera_id}`}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          padding: "4px 8px",
-                          borderRadius: 8,
-                          background: isChecked ? "#fff" : "#f1f5f9",
-                          border: isChecked ? `1px solid ${AZUL}` : "1px solid #e2e8f0",
-                          fontSize: 10.5,
-                          fontWeight: isChecked ? 700 : 500,
-                          color: isChecked ? "#0f172a" : "#64748b",
-                          cursor: "pointer",
-                          boxShadow: isChecked ? "0 1px 3px rgba(0,0,0,0.05)" : "none",
-                          userSelect: "none",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setComp2CheckedIds((prev) => [...prev, c.carrera_id]);
-                            } else {
-                              setComp2CheckedIds((prev) => prev.filter((id) => id !== c.carrera_id));
-                            }
-                          }}
-                          style={{ accentColor: AZUL, cursor: "pointer" }}
-                        />
-                        <span>{c.carrera_nombre}</span>
-                        <span
-                          style={{
-                            background: isChecked ? "#dbeafe" : "#e2e8f0",
-                            color: isChecked ? AZUL : "#64748b",
-                            padding: "1px 5px",
-                            borderRadius: 10,
-                            fontSize: 9.5,
-                            fontWeight: 800,
-                          }}
-                        >
-                          {c.total_estudiantes}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
+                <>
+                  <button type="button" onClick={() => setComp2CarrerasDropdownAbierto((abierto) => !abierto)} aria-expanded={comp2CarrerasDropdownAbierto} aria-haspopup="true" style={{ ...selectStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 11px", fontSize: 12, fontWeight: 700, color: AZUL }}>
+                    <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <GraduationCap size={15} color="#0d9488" />
+                      {comp2CheckedIds.length === 0 ? "Seleccionar carreras" : comp2CheckedIds.length === comp2Carreras.length ? `Todas las carreras (${comp2Carreras.length})` : `${comp2CheckedIds.length} carrera${comp2CheckedIds.length === 1 ? "" : "s"} seleccionada${comp2CheckedIds.length === 1 ? "" : "s"}`}
+                    </span>
+                    <ChevronDown size={15} color="#64748b" />
+                  </button>
+                  {comp2CarrerasDropdownAbierto && (
+                    <div style={{ position: "absolute", zIndex: 30, top: "calc(100% + 6px)", left: 0, right: 0, maxHeight: 300, overflowY: "auto", padding: "8px 12px 10px", border: "1px solid #e2e8f0", borderRadius: 14, background: "#fff", boxShadow: "0 16px 32px rgba(15, 23, 42, 0.16)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "3px 0 8px", borderBottom: "1px solid #f1f5f9" }}>
+                        <button type="button" onClick={() => setComp2CheckedIds(comp2Carreras.map((c) => c.carrera_id))} style={{ border: "none", background: "none", color: "#0d9488", fontSize: 11, fontWeight: 800, cursor: "pointer", padding: 2 }}>Seleccionar todas</button>
+                        <button type="button" onClick={() => setComp2CheckedIds([])} style={{ border: "none", background: "none", color: "#64748b", fontSize: 11, fontWeight: 600, cursor: "pointer", padding: 2 }}>Limpiar</button>
+                      </div>
+                      {comp2Carreras.map((carrera) => (
+                        <label key={`comp2-c-${carrera.carrera_id}`} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 2px", cursor: "pointer", borderBottom: "1px solid #f8fafc" }}>
+                          <input type="checkbox" checked={comp2CheckedIds.includes(carrera.carrera_id)} onChange={() => setComp2CheckedIds((actuales) => actuales.includes(carrera.carrera_id) ? actuales.filter((id) => id !== carrera.carrera_id) : [...actuales, carrera.carrera_id])} style={{ width: 16, height: 16, accentColor: "#0d9488", flexShrink: 0, cursor: "pointer" }} />
+                          <span style={{ flex: 1, fontSize: 12, fontWeight: 700, color: "#0f172a" }}>{carrera.carrera_nombre}</span>
+                          <span style={{ color: "#64748b", fontSize: 10, fontWeight: 700 }}>{carrera.total_estudiantes}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
@@ -1784,7 +1753,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                   <span style={{ fontSize: 12, color: "#cbd5e1" }}>
                     {modalPeriodoId > 0
                       ? filtrosCatalog.periodos.find((p) => p.id === modalPeriodoId)?.nombre
-                      : "Todos los períodos"}
+                      : `${periodosSeleccionados.length} período${periodosSeleccionados.length === 1 ? "" : "s"} seleccionado${periodosSeleccionados.length === 1 ? "" : "s"}`}
                   </span>
                 </div>
                 <h3 style={{ margin: 0, fontSize: 18, fontWeight: 900, color: "#fff" }}>
@@ -1942,7 +1911,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                       flex: 1,
                     }}
                   >
-                    <option value={0}>Todos los períodos (Histórico y Nuevos)</option>
+                    <option value={0}>Períodos seleccionados en el reporte</option>
                     {filtrosCatalog.periodos.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.nombre} {p.actual ? "★ (Actual)" : p.activo === false ? "(Cerrado)" : ""}
