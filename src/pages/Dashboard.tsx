@@ -14,7 +14,8 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { api, limpiarTodasMatriculaciones } from "../api/client";
+import { api, fetchReporteRiesgoAsistencia, limpiarTodasMatriculaciones, type RiesgoAsistenciaCarrera } from "../api/client";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "../components/PageHeader";
 
 interface PeriodoOption {
@@ -72,6 +73,15 @@ export function DashboardPage() {
   const [modalCard, setModalCard] = useState<{ key: CardKey; title: string } | null>(null);
   const [modalSearch, setModalSearch] = useState("");
   const [modalLimpiar, setModalLimpiar] = useState(false);
+  const [asistenciaHoy, setAsistenciaHoy] = useState<RiesgoAsistenciaCarrera[]>([]);
+
+  useEffect(() => {
+    const d = new Date();
+    const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    fetchReporteRiesgoAsistencia({ fecha_inicio: hoy, fecha_fin: hoy })
+      .then((res) => setAsistenciaHoy(res.por_carrera || []))
+      .catch(() => setAsistenciaHoy([]));
+  }, []);
   const [limpiando, setLimpiando] = useState(false);
   const [limpiezaMsg, setLimpiezaMsg] = useState<string | null>(null);
 
@@ -466,6 +476,40 @@ export function DashboardPage() {
           </div>
         </>
       )}
+
+      {/* Asistencia de Hoy por Carrera */}
+      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-black uppercase tracking-wider text-slate-800">
+              Asistencia de Hoy por Carrera
+            </h3>
+            <p className="text-xs text-slate-500">
+              Porcentaje de asistencia, presentes y faltas registradas en la fecha actual.
+            </p>
+          </div>
+        </div>
+        {asistenciaHoy.length === 0 ? (
+          <p className="py-6 text-center text-xs text-slate-400">
+            Aún no hay asistencias registradas el día de hoy.
+          </p>
+        ) : (
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={asistenciaHoy} margin={{ top: 10, right: 20, left: 0, bottom: 10 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="carrera_nombre" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} />
+                <Tooltip />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="porcentaje_asistencia" name="% Asistencia" fill="#0d9488" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="presentes" name="Asistieron" fill="#16a34a" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="faltas" name="Faltaron" fill="#e11d48" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </div>
 
       {modalCard && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">

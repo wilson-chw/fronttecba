@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import {
+  Calendar,
   FileBarChart,
   Lock,
   AlertCircle,
@@ -237,6 +238,7 @@ export function ReportesCajeraPage() {
 
   // PDF exports
   const [exportandoInforme, setExportandoInforme] = useState(false);
+  const [openPeriodosDropdown, setOpenPeriodosDropdown] = useState(false);
   const [exportandoPadron, setExportandoPadron] = useState(false);
   // Filtros de tabla deudores
   const [tabActiva, setTabActiva] = useState<"deudores" | "carreras" | "turnos">("deudores");
@@ -555,94 +557,79 @@ export function ReportesCajeraPage() {
               Períodos Académicos ({periodosSeleccionados.length} de {periodos.length} seleccionados)
             </h4>
             <p className="text-xs text-slate-500">
-              Marca con un check uno o más períodos para ver el total acumulado de recaudación, saldos, estados y tablas.
+              Selecciona uno o más períodos en el desplegable para consolidar la recaudación, saldos y reportes.
             </p>
           </div>
           <div className="flex items-center gap-2 self-start">
-            {periodos.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setPeriodosSeleccionados(periodos.map((p) => p.periodo_id))}
-                  className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
-                >
-                  Marcar todos
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPeriodosSeleccionados([])}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
-                >
-                  Limpiar
-                </button>
-              </>
-            )}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenPeriodosDropdown((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-xl border border-teal-500/40 bg-white px-4 py-2 text-xs font-bold text-slate-800 shadow-sm hover:bg-slate-50"
+              >
+                <Calendar className="h-4 w-4 text-teal-600" />
+                {periodosSeleccionados.length === 0
+                  ? `Seleccionar períodos (${periodos.length})`
+                  : `${periodosSeleccionados.length} período(s) seleccionado(s)`}
+              </button>
+              {openPeriodosDropdown && (
+                <div className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                  <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setPeriodosSeleccionados(periodos.map((p) => p.periodo_id))}
+                      className="font-bold text-teal-700 hover:underline"
+                    >
+                      Seleccionar todos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPeriodosSeleccionados([])}
+                      className="font-semibold text-slate-500 hover:text-slate-800"
+                    >
+                      Limpiar
+                    </button>
+                  </div>
+                  <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                    {cargandoPeriodos ? (
+                      <div className="py-2 text-xs text-slate-400">Cargando períodos...</div>
+                    ) : (
+                      periodos.map((p) => {
+                        const esSeleccionado = periodosSeleccionados.includes(p.periodo_id);
+                        return (
+                          <label
+                            key={p.periodo_id}
+                            className="flex cursor-pointer items-start gap-2.5 rounded-xl px-2 py-1.5 hover:bg-slate-50"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={esSeleccionado}
+                              onChange={() => togglePeriodoCheck(p.periodo_id)}
+                              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-800">{p.nombre}</p>
+                              <p className="text-[10px] text-slate-400">{p.codigo}</p>
+                            </div>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <button
               onClick={() => {
                 cargarPeriodos();
                 if (periodosSeleccionados.length > 0) cargarReporte(periodosSeleccionados);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${cargandoPeriodos || cargandoReporte ? "animate-spin" : ""}`} />
               Actualizar
             </button>
           </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {cargandoPeriodos ? (
-            <div className="py-2 text-xs text-slate-400">Cargando períodos...</div>
-          ) : (
-            periodos.map((p) => {
-              const esSeleccionado = periodosSeleccionados.includes(p.periodo_id);
-              const tieneCierre = !!p.cierre_financiero;
-              return (
-                <button
-                  key={p.periodo_id}
-                  type="button"
-                  onClick={() => togglePeriodoCheck(p.periodo_id)}
-                  className={`group relative flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
-                    esSeleccionado
-                      ? "border-blue-600 bg-blue-50/70 text-blue-900 shadow-sm ring-2 ring-blue-500/20"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-                  }`}
-                >
-                  <span
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
-                      esSeleccionado
-                        ? "border-blue-600 bg-blue-600 text-white"
-                        : "border-slate-300 bg-white text-transparent"
-                    }`}
-                  >
-                    <Check className="h-3 w-3 stroke-[3]" />
-                  </span>
-                  <div className="flex flex-col">
-                    <span className="font-bold">{p.nombre}</span>
-                    <span className="text-[11px] text-slate-500">Código: {p.codigo}</span>
-                  </div>
-
-                  {tieneCierre ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
-                      <Lock className="h-3 w-3" /> Cierre Fijo
-                    </span>
-                  ) : p.requiere_cierre_caja ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 animate-pulse">
-                      <AlertTriangle className="h-3 w-3" /> Requiere Cierre
-                    </span>
-                  ) : p.actual ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                      Vigente
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                      Inactivo
-                    </span>
-                  )}
-                </button>
-              );
-            })
-          )}
         </div>
       </div>
 

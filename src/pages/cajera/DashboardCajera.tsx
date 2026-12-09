@@ -153,6 +153,7 @@ export function DashboardCajeraPage() {
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardCajeraResumen | null>(null);
   const [selectedPeriodos, setSelectedPeriodos] = useState<number[]>([]);
+  const [openPeriodosDropdown, setOpenPeriodosDropdown] = useState(false);
   const [initialLoaded, setInitialLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -429,7 +430,7 @@ export function DashboardCajeraPage() {
         className="mb-6 rounded-2xl bg-white p-5 shadow-sm"
         style={{ border: "1px solid #e2e8f0" }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0b1a30] text-white">
               <Calendar className="h-4 w-4 text-[#dc661f]" />
@@ -439,76 +440,72 @@ export function DashboardCajeraPage() {
                 Filtro por Período Académico
               </h3>
               <p className="text-[11px] text-slate-400">
-                Selecciona uno o más períodos para consolidar la población estudiantil y su recaudación.
+                {selectedPeriodos.length === 0
+                  ? "Ningún período marcado (mostrando consolidado general)."
+                  : `${selectedPeriodos.length} período(s) seleccionado(s).`}
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={selectSoloVigentes}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100"
-            >
-              <RefreshCw className="h-3 w-3 text-slate-500" />
-              Solo vigentes
-            </button>
-            <button
-              type="button"
-              onClick={selectTodosPeriodos}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100"
-            >
-              <Layers className="h-3 w-3 text-slate-500" />
-              Todos los períodos
-            </button>
-          </div>
-        </div>
 
-        {/* Checkboxes de Períodos */}
-        <div className="mt-4 flex flex-wrap gap-2.5">
-          {periodosDisponibles.length === 0 ? (
-            <p className="text-xs text-slate-400">Cargando períodos disponibles...</p>
-          ) : (
-            periodosDisponibles.map((p) => {
-              const isSelected = selectedPeriodos.includes(p.id);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => togglePeriodo(p.id)}
-                  className={`group inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition-all ${
-                    isSelected
-                      ? "border-[#0b1a30] bg-[#0b1a30] text-white shadow-sm"
-                      : "border-slate-200 bg-slate-50/70 text-slate-700 hover:border-slate-300 hover:bg-white"
-                  }`}
-                >
-                  {isSelected ? (
-                    <CheckSquare className="h-4 w-4 text-[#dc661f]" />
-                  ) : (
-                    <Square className="h-4 w-4 text-slate-400 group-hover:text-slate-600" />
-                  )}
-                  <span>{p.nombre}</span>
-                  {p.actual && (
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
-                        isSelected ? "bg-[#dc661f] text-white" : "bg-emerald-100 text-emerald-800"
-                      }`}
-                    >
-                      Actual
-                    </span>
-                  )}
-                  {p.activo && !p.actual && (
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
-                        isSelected ? "bg-slate-700 text-slate-200" : "bg-sky-100 text-sky-800"
-                      }`}
-                    >
-                      Activo
-                    </span>
-                  )}
-                </button>
-              );
-            })
-          )}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenPeriodosDropdown((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-xl border border-teal-500/40 bg-white px-4 py-2 text-xs font-bold text-slate-800 shadow-sm hover:bg-slate-50"
+            >
+              <Calendar className="h-4 w-4 text-teal-600" />
+              {selectedPeriodos.length === 0
+                ? `Todos los períodos (${periodosDisponibles.length})`
+                : `${selectedPeriodos.length} período(s) seleccionado(s)`}
+            </button>
+            {openPeriodosDropdown && (
+              <div className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={selectTodosPeriodos}
+                    className="font-bold text-teal-700 hover:underline"
+                  >
+                    Seleccionar todos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPeriodos([]);
+                      void loadDashboard([]);
+                    }}
+                    className="font-semibold text-slate-500 hover:text-slate-800"
+                  >
+                    Limpiar
+                  </button>
+                </div>
+                <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                  {periodosDisponibles.map((p) => {
+                    const isSelected = selectedPeriodos.includes(p.id);
+                    return (
+                      <label
+                        key={p.id}
+                        className="flex cursor-pointer items-start gap-2.5 rounded-xl px-2 py-1.5 hover:bg-slate-50"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => togglePeriodo(p.id)}
+                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-800">{p.nombre}</p>
+                          <p className="text-[10px] text-slate-400">
+                            {p.actual ? "ACTUAL" : p.activo ? "ACTIVO" : "CERRADO"}
+                          </p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </article>
 

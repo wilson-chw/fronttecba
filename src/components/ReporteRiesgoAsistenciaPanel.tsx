@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { AlertTriangle, BarChart3, Calendar, Phone, RefreshCw } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, BarChart3, Calendar, Eye, Phone, RefreshCw, X } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -16,8 +16,8 @@ import {
 } from "../api/client";
 
 interface Props {
-  periodos: { id: number; nombre: string }[];
-  carreras: { id: number; nombre: string }[];
+  periodos: { id: number; nombre: string; modalidad_academica_id?: number | null; modalidad_nombre?: string | null }[];
+  carreras: { id: number; nombre: string; modalidad_academica_id?: number | null; modalidad_nombre?: string | null }[];
   periodoInicialId?: number;
 }
 
@@ -36,6 +36,67 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
   const [minFaltas, setMinFaltas] = useState<number>(3);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<ReporteRiesgoAsistenciaResponse | null>(null);
+  const [detalleEstudianteId, setDetalleEstudianteId] = useState<number | null>(null);
+
+  const carrerasDelPeriodo = useMemo(() => {
+    if (!periodoId) return [];
+    const pSel = periodos.find((p) => p.id === Number(periodoId));
+    if (!pSel) return carreras;
+    const modId = pSel.modalidad_academica_id;
+    const modNom = (pSel.modalidad_nombre || "").toLowerCase().trim();
+    const filtradas = carreras.filter((c) => {
+      if (modId && c.modalidad_academica_id) return c.modalidad_academica_id === modId;
+      const cNom = (c.modalidad_nombre || "").toLowerCase().trim();
+      if (modNom && cNom) return cNom.includes(modNom) || modNom.includes(cNom);
+      return true;
+    });
+    return filtradas.length > 0 ? filtradas : carreras;
+  }, [periodoId, periodos, carreras]);
+
+  const estudiantesAgrupados = useMemo(() => {
+    const list = data?.estudiantes_riesgo || [];
+    const map = new Map<number, {
+      estudiante_id: number;
+      nombre_completo: string;
+      cedula_identidad: string;
+      phone: string;
+      carrera_nombre: string;
+      presentes: number;
+      licencias: number;
+      faltas: number;
+      total_sesiones: number;
+      materias: typeof list;
+    }>();
+    for (const item of list) {
+      const cur = map.get(item.estudiante_id);
+      if (!cur) {
+        map.set(item.estudiante_id, {
+          estudiante_id: item.estudiante_id,
+          nombre_completo: item.nombre_completo,
+          cedula_identidad: item.cedula_identidad,
+          phone: item.phone,
+          carrera_nombre: item.carrera_nombre,
+          presentes: item.presentes,
+          licencias: item.licencias,
+          faltas: item.faltas,
+          total_sesiones: item.total_sesiones,
+          materias: [item],
+        });
+      } else {
+        cur.presentes += item.presentes;
+        cur.licencias += item.licencias;
+        cur.faltas += item.faltas;
+        cur.total_sesiones += item.total_sesiones;
+        cur.materias.push(item);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.faltas - a.faltas);
+  }, [data]);
+
+  const estudianteDetalle = useMemo(
+    () => estudiantesAgrupados.find((e) => e.estudiante_id === detalleEstudianteId) || null,
+    [estudiantesAgrupados, detalleEstudianteId],
+  );
 
   const cargar = async (
     pId = periodoId,
@@ -123,7 +184,10 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
           <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">Período</label>
           <select
             value={periodoId}
-            onChange={(e) => setPeriodoId(e.target.value ? Number(e.target.value) : "")}
+            onChange={(e) => {
+              setPeriodoId(e.target.value ? Number(e.target.value) : "");
+              setSelectedCarreras([]);
+            }}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500"
           >
             <option value="">Todos los períodos</option>
@@ -194,7 +258,7 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
         </div>
       </div>
 
-      {carreras.length > 0 && (
+      {periodoId && carrerasDelPeriodo.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -205,9 +269,9 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
             }`}
           >
-            Todas las carreras
+            Todas las carreras ({carrerasDelPeriodo.length})
           </button>
-          {carreras.map((c) => {
+          {carrerasDelPeriodo.map((c) => {
             const active = selectedCarreras.includes(c.id);
             return (
               <button
@@ -258,7 +322,7 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
         <div className="flex items-center justify-between">
           <h4 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-rose-700">
             <AlertTriangle className="h-4 w-4" />
-            Estudiantes con ≥ {data?.umbral_aplicado ?? minFaltas} falta(s) ({data?.estudiantes_riesgo.length ?? 0})
+            Top Estudiantes con ≥ {data?.umbral_aplicado ?? minFaltas} falta(s) ({estudiantesAgrupados.length})
           </h4>
         </div>
         <div className="overflow-x-auto rounded-xl border border-slate-200">
@@ -269,47 +333,109 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
                 <th className="px-3 py-2.5">CI</th>
                 <th className="px-3 py-2.5">Teléfono</th>
                 <th className="px-3 py-2.5">Carrera</th>
-                <th className="px-3 py-2.5">Asignatura</th>
                 <th className="px-3 py-2.5 text-center">Asist.</th>
                 <th className="px-3 py-2.5 text-center">Permisos</th>
                 <th className="px-3 py-2.5 text-center">Faltas</th>
                 <th className="px-3 py-2.5 text-right">% Asist.</th>
+                <th className="px-3 py-2.5 text-center">Detalle</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {!data || data.estudiantes_riesgo.length === 0 ? (
+              {estudiantesAgrupados.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="px-3 py-6 text-center text-slate-400">
                     Ningún estudiante supera el umbral de faltas en este rango.
                   </td>
                 </tr>
               ) : (
-                data.estudiantes_riesgo.map((est, i) => (
-                  <tr key={`${est.estudiante_id}-${est.asignatura_nombre}-${i}`} className="hover:bg-rose-50/30">
-                    <td className="px-3 py-2 font-semibold text-slate-800">{est.nombre_completo}</td>
-                    <td className="px-3 py-2 font-mono text-slate-600">{est.cedula_identidad}</td>
-                    <td className="px-3 py-2 text-slate-600">
-                      {est.phone ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Phone className="h-3 w-3 text-slate-400" />
-                          {est.phone}
-                        </span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-slate-600">{est.carrera_nombre}</td>
-                    <td className="px-3 py-2 text-slate-700">{est.asignatura_nombre}</td>
-                    <td className="px-3 py-2 text-center font-semibold text-emerald-700">{est.presentes}</td>
-                    <td className="px-3 py-2 text-center font-semibold text-sky-700">{est.licencias}</td>
-                    <td className="px-3 py-2 text-center font-extrabold text-rose-700">{est.faltas}</td>
-                    <td className="px-3 py-2 text-right font-bold text-slate-800">{est.porcentaje_asistencia}%</td>
-                  </tr>
-                ))
+                estudiantesAgrupados.map((est) => {
+                  const pct = est.total_sesiones > 0
+                    ? Math.round(((est.total_sesiones - est.faltas) * 1000) / est.total_sesiones) / 10
+                    : 100;
+                  return (
+                    <tr key={est.estudiante_id} className="hover:bg-rose-50/30">
+                      <td className="px-3 py-2 font-semibold text-slate-800">{est.nombre_completo}</td>
+                      <td className="px-3 py-2 font-mono text-slate-600">{est.cedula_identidad}</td>
+                      <td className="px-3 py-2 text-slate-600">
+                        {est.phone ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Phone className="h-3 w-3 text-slate-400" />
+                            {est.phone}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-slate-600">{est.carrera_nombre}</td>
+                      <td className="px-3 py-2 text-center font-semibold text-emerald-700">{est.presentes}</td>
+                      <td className="px-3 py-2 text-center font-semibold text-sky-700">{est.licencias}</td>
+                      <td className="px-3 py-2 text-center font-extrabold text-rose-700">{est.faltas}</td>
+                      <td className="px-3 py-2 text-right font-bold text-slate-800">{pct}%</td>
+                      <td className="px-3 py-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setDetalleEstudianteId(est.estudiante_id)}
+                          title="Ver asistencia por materia"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                        >
+                          <Eye className="h-3.5 w-3.5 text-teal-600" />
+                          Ver
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
+
+        {/* Modal de detalle por materia del estudiante */}
+        {estudianteDetalle && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+            <div className="w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl">
+              <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900">{estudianteDetalle.nombre_completo}</h4>
+                  <p className="text-xs text-slate-500">
+                    CI: {estudianteDetalle.cedula_identidad} • Tel: {estudianteDetalle.phone || "—"} • {estudianteDetalle.carrera_nombre}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetalleEstudianteId(null)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2">Asignatura</th>
+                      <th className="px-3 py-2 text-center">Asist.</th>
+                      <th className="px-3 py-2 text-center">Permisos</th>
+                      <th className="px-3 py-2 text-center">Faltas</th>
+                      <th className="px-3 py-2 text-right">% Asist.</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {estudianteDetalle.materias.map((m, idx) => (
+                      <tr key={idx}>
+                        <td className="px-3 py-2 font-semibold text-slate-800">{m.asignatura_nombre}</td>
+                        <td className="px-3 py-2 text-center font-semibold text-emerald-700">{m.presentes}</td>
+                        <td className="px-3 py-2 text-center font-semibold text-sky-700">{m.licencias}</td>
+                        <td className="px-3 py-2 text-center font-extrabold text-rose-700">{m.faltas}</td>
+                        <td className="px-3 py-2 text-right font-bold text-slate-800">{m.porcentaje_asistencia}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

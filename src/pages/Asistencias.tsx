@@ -252,7 +252,7 @@ function EditModal({ row, estados, onClose, onSaved }: EditModalProps) {
 // ── PÁGINA PRINCIPAL ──────────────────────────────────────────────────────────
 export function AsistenciasPage() {
   // Pestaña activa
-  const [tabActiva, setTabActiva] = useState<"supervision" | "licencias" | "historial" | "reporte">("supervision");
+  const [tabActiva, setTabActiva] = useState<"supervision" | "licencias" | "historial" | "reporte">("reporte");
 
   // Rol del usuario
   const { user } = useAuth();
@@ -790,6 +790,36 @@ export function AsistenciasPage() {
   // PESTAÑA 4: REPORTE DE ASISTENCIA POR MATERIA / CARRERA
   // ═══════════════════════════════════════════════════════════════════════════
   const [reporteRows, setReporteRows] = useState<ReporteAsistenciaAlumno[]>([]);
+  const [reporteDetalleEst, setReporteDetalleEst] = useState<any | null>(null);
+
+  const reporteAgrupado = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const r of reporteRows) {
+      const key = String((r as any).estudiante_id || r.cedula_identidad || r.nombre_completo);
+      const cur = map.get(key);
+      if (!cur) {
+        map.set(key, {
+          ...r,
+          total_sesiones: Number(r.total_sesiones || 0),
+          total_presentes: Number(r.total_presentes || 0),
+          total_faltas: Number(r.total_faltas || 0),
+          total_licencias: Number(r.total_licencias || 0),
+          materias: [r],
+        });
+      } else {
+        cur.total_sesiones += Number(r.total_sesiones || 0);
+        cur.total_presentes += Number(r.total_presentes || 0);
+        cur.total_faltas += Number(r.total_faltas || 0);
+        cur.total_licencias += Number(r.total_licencias || 0);
+        cur.materias.push(r);
+      }
+    }
+    return Array.from(map.values()).map((est) => {
+      const ses = est.total_sesiones;
+      const pct = ses > 0 ? Math.round(((ses - est.total_faltas) * 1000) / ses) / 10 : 0;
+      return { ...est, porcentaje_asistencia: pct };
+    });
+  }, [reporteRows]);
   const [reporteMeta, setReporteMeta] = useState<{ page: number; page_size: number; total: number; total_pages: number }>(
     { page: 1, page_size: 25, total: 0, total_pages: 0 }
   );
@@ -982,7 +1012,7 @@ export function AsistenciasPage() {
           }`}
         >
           <ClipboardCheck size={16} />
-          <span>Supervisión de Aulas (Hoy)</span>
+          <span>Listas Llamadas</span>
         </button>
 
         <button
@@ -1299,135 +1329,83 @@ export function AsistenciasPage() {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {sesionesHoyFiltradas.map((ses) => {
-                const yaConfirmada = ses.estado_sesion === "CONFIRMADA" || ses.estado_sesion === "CONFIRMADA_SIN_DOCENTE";
-                const puedeEditar = !yaConfirmada || esAdmin;
-                return (
-                <div
-                  key={ses.id}
-                  className={`rounded-3xl border-2 p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between space-y-4 ${
-                    ses.estado_sesion === "CONFIRMADA" ? "border-emerald-400 bg-emerald-50" :
-                    ses.estado_sesion === "CONFIRMADA_SIN_DOCENTE" ? "border-rose-400 bg-rose-50" :
-                    ses.estado_sesion === "PENDIENTE_CONFIRMACION" ? "border-amber-400 bg-amber-50" :
-                    "border-slate-200 bg-white"
-                  }`}
-                >
-                  <div>
-                    {/* Badges de estado superior */}
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-black uppercase text-slate-700">
-                        Sesión #{ses.id}
-                      </span>
-
-                      {/* Estado de la Sesión */}
-                      {ses.estado_sesion === "CONFIRMADA" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-[10px] font-black">
-                          <CheckCircle2 size={12} /> Confirmada ✓
-                        </span>
-                      ) : ses.estado_sesion === "CONFIRMADA_SIN_DOCENTE" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-2.5 py-0.5 text-[10px] font-black">
-                          <UserX size={12} /> Docente Ausente ✓
-                        </span>
-                      ) : ses.estado_sesion === "PENDIENTE_CONFIRMACION" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-[10px] font-black animate-pulse">
-                          <Clock size={12} /> Por Confirmar
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 text-blue-800 px-2.5 py-0.5 text-[10px] font-black">
-                          <Eye size={12} /> Abierta
-                        </span>
-                      )}
-                    </div>
-
-                    <h4 className="text-base font-black text-slate-900 leading-snug">
-                      {ses.asignatura_nombre || "Asignatura"}
-                    </h4>
-                    {ses.carrera_nombre && (
-                      <span className="inline-block mt-1 text-[11px] font-bold text-[#dc661f] bg-orange-50 px-2 py-0.5 rounded-md">
-                        {ses.carrera_nombre}
-                      </span>
-                    )}
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 font-medium">
-                      <span>Prof: <strong>{ses.docente_nombre || "Sin docente"}</strong></span>
-                      {ses.grupo_codigo && (
-                        <span>· Grupo: <strong>{ses.grupo_codigo}</strong></span>
-                      )}
-                      {ses.turno_nombre && (
-                        <span className="inline-flex items-center gap-0.5 bg-slate-100 px-1.5 py-0.5 rounded text-[10px] font-bold text-slate-600">
-                          🕐 {ses.turno_nombre}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Presencia del Docente */}
-                    <div className="mt-2.5 flex items-center gap-2 text-xs">
-                      <span className="text-[11px] font-bold text-slate-400">Docente en aula:</span>
-                      {ses.docente_asistio ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md text-[11px]">
-                          <UserCheck size={12} /> Presente
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-rose-700 font-bold bg-rose-50 px-2 py-0.5 rounded-md text-[11px]">
-                          <UserX size={12} /> No asistió
-                        </span>
-                      )}
-                      {ses.verificado_por_nombre && (
-                        <span className="text-[10px] text-slate-400 ml-auto">✓ {ses.verificado_por_nombre}</span>
-                      )}
-                    </div>
-
-                    {/* Resumen de Conteo de Estudiantes */}
-                    <div className="mt-3.5 grid grid-cols-4 gap-1 p-2.5 rounded-2xl bg-white/60 border border-slate-100 text-center text-[10px] font-bold">
-                      <div>
-                        <span className="text-emerald-700 block text-xs font-black">
-                          {ses.conteo_presentes || 0}
-                        </span>
-                        <span className="text-slate-400">Presentes</span>
-                      </div>
-                      <div>
-                        <span className="text-rose-700 block text-xs font-black">
-                          {ses.conteo_faltas || 0}
-                        </span>
-                        <span className="text-slate-400">Faltas</span>
-                      </div>
-                      <div>
-                        <span className="text-amber-700 block text-xs font-black">
-                          {ses.conteo_retrasos || 0}
-                        </span>
-                        <span className="text-slate-400">Retrasos</span>
-                      </div>
-                      <div>
-                        <span className="text-blue-700 block text-xs font-black">
-                          {ses.conteo_licencias || 0}
-                        </span>
-                        <span className="text-slate-400">Licencias</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Botón de acción: Supervisar / Bloqueado */}
-                  {yaConfirmada && !esAdmin ? (
-                    <div className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-black uppercase tracking-wider text-slate-500 bg-slate-100 border border-slate-200">
-                      <Lock size={14} />
-                      <span>Aula Confirmada</span>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleAbrirSupervision(ses)}
-                      className={`w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-black uppercase tracking-wider text-white shadow-sm hover:brightness-110 active:scale-98 transition-all cursor-pointer ${
-                        yaConfirmada ? "bg-slate-700" : ""
-                      }`}
-                      style={!yaConfirmada ? { background: PRIMARY } : {}}
-                    >
-                      {yaConfirmada ? <ShieldCheck size={15} /> : <ClipboardCheck size={15} />}
-                      <span>{yaConfirmada ? "Re-confirmar (Admin)" : "Supervisar / Confirmar Aula"}</span>
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+            <div className="overflow-x-auto rounded-3xl border border-slate-200 bg-white shadow-sm">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Sesión</th>
+                    <th className="px-4 py-3">Asignatura / Carrera</th>
+                    <th className="px-4 py-3">Docente / Turno</th>
+                    <th className="px-4 py-3 text-center">Presentes</th>
+                    <th className="px-4 py-3 text-center">Faltas</th>
+                    <th className="px-4 py-3 text-center">Retrasos</th>
+                    <th className="px-4 py-3 text-center">Licencias</th>
+                    <th className="px-4 py-3 text-center">Estado</th>
+                    <th className="px-4 py-3 text-center">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {sesionesHoyFiltradas.map((ses) => {
+                    const yaConfirmada = ses.estado_sesion === "CONFIRMADA" || ses.estado_sesion === "CONFIRMADA_SIN_DOCENTE";
+                    return (
+                      <tr key={ses.id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-3 font-mono font-bold text-slate-700">#{ses.id}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-900">{ses.asignatura_nombre}</div>
+                          <div className="text-[11px] text-slate-500">{ses.carrera_nombre}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-800">{ses.docente_nombre || "Sin docente"}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {ses.turno_nombre} {ses.grupo_nombre ? `• ${ses.grupo_nombre}` : ""}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-center font-bold text-emerald-700">{ses.presentes ?? 0}</td>
+                        <td className="px-4 py-3 text-center font-bold text-rose-700">{ses.faltas ?? 0}</td>
+                        <td className="px-4 py-3 text-center font-bold text-amber-600">{ses.retrasos ?? 0}</td>
+                        <td className="px-4 py-3 text-center font-bold text-sky-700">{ses.licencias ?? 0}</td>
+                        <td className="px-4 py-3 text-center">
+                          {yaConfirmada ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-800">
+                              <CheckCircle2 size={12} /> Confirmado
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-black text-amber-800">
+                              <Clock size={12} /> Revisar
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => abrirModalSupervision(ses)}
+                              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-bold text-white shadow-xs transition ${
+                                yaConfirmada ? "bg-emerald-600 hover:bg-emerald-700" : "bg-[#dc661f] hover:opacity-90"
+                              }`}
+                            >
+                              <ClipboardCheck size={13} />
+                              {yaConfirmada ? "Confirmado" : "Confirmar"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const url = `${api.defaults.baseURL || ""}/docente/asignaturas/${ses.oferta_asignatura_id}/planilla-pdf`;
+                                window.open(url, "_blank");
+                              }}
+                              title="Exportar PDF para firmar"
+                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                            >
+                              <Download size={13} />
+                              PDF
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
@@ -1989,7 +1967,7 @@ export function AsistenciasPage() {
                       <th className="py-3 px-3">Estudiante</th>
                       <th className="py-3 px-3">C.I.</th>
                       <th className="py-3 px-3">Carrera</th>
-                      <th className="py-3 px-3">Asignatura</th>
+                      <th className="py-3 px-3 text-center">Materias</th>
                       <th className="py-3 px-3 text-center">Sesiones</th>
                       <th className="py-3 px-3 text-center text-emerald-700">Presentes</th>
                       <th className="py-3 px-3 text-center text-rose-700">Faltas</th>
@@ -1999,7 +1977,7 @@ export function AsistenciasPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {reporteRows.map((r, idx) => {
+                    {reporteAgrupado.map((r, idx) => {
                       const pct = r.porcentaje_asistencia ?? 0;
                       const pctColor =
                         pct >= 75
@@ -2020,7 +1998,15 @@ export function AsistenciasPage() {
                           </td>
                           <td className="py-2.5 px-3 font-mono text-slate-500">{r.cedula_identidad || "—"}</td>
                           <td className="py-2.5 px-3 text-slate-600 font-medium max-w-[140px] truncate">{r.carrera_nombre}</td>
-                          <td className="py-2.5 px-3 text-slate-700 font-semibold max-w-[160px] truncate">{r.asignatura_nombre}</td>
+                          <td className="py-2.5 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => setReporteDetalleEst(r)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                            >
+                              {r.materias.length} materia(s) — Ver
+                            </button>
+                          </td>
                           <td className="py-2.5 px-3 text-center font-bold text-slate-600">{r.total_sesiones}</td>
                           <td className="py-2.5 px-3 text-center font-black text-emerald-700">{r.total_presentes}</td>
                           <td className="py-2.5 px-3 text-center font-black text-rose-700">{r.total_faltas}</td>
@@ -2046,6 +2032,53 @@ export function AsistenciasPage() {
                     })}
                   </tbody>
                 </table>
+              {reporteDetalleEst && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+                  <div className="w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl">
+                    <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-900">{reporteDetalleEst.nombre_completo}</h4>
+                        <p className="text-xs text-slate-500">
+                          C.I.: {reporteDetalleEst.cedula_identidad} • {reporteDetalleEst.carrera_nombre}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReporteDetalleEst(null)}
+                        className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <div className="mt-4 max-h-80 overflow-y-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                          <tr>
+                            <th className="px-3 py-2">Asignatura</th>
+                            <th className="px-3 py-2 text-center">Sesiones</th>
+                            <th className="px-3 py-2 text-center text-emerald-700">Presentes</th>
+                            <th className="px-3 py-2 text-center text-rose-700">Faltas</th>
+                            <th className="px-3 py-2 text-center text-blue-700">Licencias</th>
+                            <th className="px-3 py-2 text-right">% Asist.</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {reporteDetalleEst.materias.map((m: any, i: number) => (
+                            <tr key={i}>
+                              <td className="px-3 py-2 font-semibold text-slate-800">{m.asignatura_nombre}</td>
+                              <td className="px-3 py-2 text-center">{m.total_sesiones}</td>
+                              <td className="px-3 py-2 text-center font-semibold text-emerald-700">{m.total_presentes}</td>
+                              <td className="px-3 py-2 text-center font-bold text-rose-700">{m.total_faltas}</td>
+                              <td className="px-3 py-2 text-center font-semibold text-blue-700">{m.total_licencias}</td>
+                              <td className="px-3 py-2 text-right font-bold">{m.porcentaje_asistencia}%</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
               </div>
             )}
           </div>
@@ -2556,11 +2589,24 @@ export function AsistenciasPage() {
                   className="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white"
                 >
                   <option value="">-- Selecciona una carrera --</option>
-                  {carreras.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre}
-                    </option>
-                  ))}
+                  {(() => {
+                    const pSel = periodoSelAbrir ? periodos.find((p) => p.id === Number(periodoSelAbrir)) : null;
+                    const modId = pSel?.modalidad_academica_id;
+                    const modNom = (pSel?.modalidad_nombre || "").toLowerCase().trim();
+                    const filtradas = pSel
+                      ? carreras.filter((c) => {
+                          if (modId && c.modalidad_academica_id) return c.modalidad_academica_id === modId;
+                          const cNom = (c.modalidad_nombre || "").toLowerCase().trim();
+                          if (modNom && cNom) return cNom.includes(modNom) || modNom.includes(cNom);
+                          return true;
+                        })
+                      : carreras;
+                    return (filtradas.length > 0 ? filtradas : carreras).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nombre}
+                      </option>
+                    ));
+                  })()}
                 </select>
               </div>
 
