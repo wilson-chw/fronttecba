@@ -462,10 +462,17 @@ export function MatriculacionesPage() {
   };
 
   const toggleHorario = (asignaturaId: number, horarioId: number) => {
+    const horariosDeMateria = horariosPorMateria.get(asignaturaId) ?? [];
     setSelectedHorarioIds((prev) => {
       const next = new Set(prev);
-      if (next.has(horarioId)) next.delete(horarioId);
-      else next.add(horarioId);
+      if (next.has(horarioId)) {
+        next.delete(horarioId);
+      } else {
+        for (const h of horariosDeMateria) {
+          next.delete(h.id);
+        }
+        next.add(horarioId);
+      }
       return next;
     });
     setSelection((prev) => {
@@ -474,6 +481,24 @@ export function MatriculacionesPage() {
       next.add(asignaturaId);
       return next;
     });
+  };
+
+  const marcarPorTurno = (turnoFiltro: "mañana" | "tarde" | "noche") => {
+    if (!grupoSeleccionado) return;
+    const nextSel = new Set<number>();
+    const nextHor = new Set<number>();
+    for (const mat of grupoSeleccionado.materias) {
+      const list = horariosPorMateria.get(mat.asignatura_id) ?? [];
+      const match = list.find((h) =>
+        String(h.turno_nombre || "").toLowerCase().includes(turnoFiltro)
+      );
+      if (match) {
+        nextSel.add(mat.asignatura_id);
+        nextHor.add(match.id);
+      }
+    }
+    setSelection(nextSel);
+    setSelectedHorarioIds(nextHor);
   };
 
   const limpiarSeleccion = () => {
@@ -1422,6 +1447,41 @@ export function MatriculacionesPage() {
                           </div>
                         </div>
                         <div className="divide-y divide-slate-100">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              Selección rápida por turno:
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => marcarPorTurno("mañana")}
+                                className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800 hover:bg-amber-100"
+                              >
+                                Solo Mañana
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => marcarPorTurno("tarde")}
+                                className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-[10px] font-bold text-orange-800 hover:bg-orange-100"
+                              >
+                                Solo Tarde
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => marcarPorTurno("noche")}
+                                className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
+                              >
+                                Solo Noche
+                              </button>
+                              <button
+                                type="button"
+                                onClick={limpiarSeleccion}
+                                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-100"
+                              >
+                                Desmarcar todo
+                              </button>
+                            </div>
+                          </div>
                           {grupoSeleccionado.materias.map((materia) => {
                             const activa = selection.has(materia.asignatura_id);
                             const prerequisito = prerequisitoVisible(materia);

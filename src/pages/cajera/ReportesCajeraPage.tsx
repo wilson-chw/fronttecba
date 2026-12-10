@@ -13,7 +13,6 @@ import {
   ArrowDownRight,
   Search,
   Download,
-  Filter,
   RefreshCw,
   Info,
   Check,
@@ -39,12 +38,24 @@ import {
   ejecutarCierreGestion,
   exportarInformeConsolidadoCierrePdf,
   exportarInformeEjecutivoCierrePdf,
-  exportarPadronDeudoresPdf,
+  exportarPadronEstudiantesPdf,
+  fetchCarrerasLista,
+  fetchNivelesAcademicos,
+  fetchEstudiantesCatalogoTurnos,
+  fetchGrupos,
   PeriodoCierreInfo,
   ReporteCierreGestionData,
 } from "../../api/client";
+import type { Carrera, CatalogoItem } from "../../types/api";
 
 const COLORS_PIE = ["#10b981", "#ef4444", "#f59e0b", "#6366f1"];
+
+function normalizarTexto(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
 
 function consolidarReportesGestion(list: ReporteCierreGestionData[]): ReporteCierreGestionData {
   if (list.length === 1) return list[0];
@@ -71,6 +82,10 @@ function consolidarReportesGestion(list: ReporteCierreGestionData[]): ReporteCie
     ReporteCierreGestionData["resumen_grupos"][number]
   >();
   const deudoresAll: ReporteCierreGestionData["deudores_snapshot"] = [];
+  const filtrosCarreras = new Map<number, string>();
+  const filtrosNiveles = new Map<number, string>();
+  const filtrosTurnos = new Map<number, string>();
+  const filtrosGrupos = new Map<number, string>();
 
   for (const rep of list) {
     const rg = rep.resumen_general;
@@ -100,6 +115,8 @@ function consolidarReportesGestion(list: ReporteCierreGestionData[]): ReporteCie
         prev.total_deuda += c.total_deuda;
         prev.al_dia_count += c.al_dia_count;
         prev.deudores_count += c.deudores_count;
+        prev.abandono_count = Number(prev.abandono_count || 0) + Number(c.abandono_count || 0);
+        prev.congelado_count = Number(prev.congelado_count || 0) + Number(c.congelado_count || 0);
       }
     }
 
@@ -129,6 +146,11 @@ function consolidarReportesGestion(list: ReporteCierreGestionData[]): ReporteCie
     if (rep.deudores_snapshot) {
       deudoresAll.push(...rep.deudores_snapshot);
     }
+
+    for (const f of rep.filtros_disponibles?.carreras || []) filtrosCarreras.set(f.id, f.nombre);
+    for (const f of rep.filtros_disponibles?.niveles || []) filtrosNiveles.set(f.id, f.nombre);
+    for (const f of rep.filtros_disponibles?.turnos || []) filtrosTurnos.set(f.id, f.nombre);
+    for (const f of rep.filtros_disponibles?.grupos || []) filtrosGrupos.set(f.id, f.nombre);
   }
 
   const resumenCarreras = Array.from(carrerasMap.values())
@@ -198,6 +220,12 @@ function consolidarReportesGestion(list: ReporteCierreGestionData[]): ReporteCie
     resumen_turnos: resumenTurnos,
     resumen_grupos: resumenGrupos,
     deudores_snapshot: deudoresAll.sort((a, b) => b.saldo - a.saldo),
+    filtros_disponibles: {
+      carreras: Array.from(filtrosCarreras.entries()).map(([id, nombre]) => ({ id, nombre })),
+      niveles: Array.from(filtrosNiveles.entries()).map(([id, nombre]) => ({ id, nombre })),
+      turnos: Array.from(filtrosTurnos.entries()).map(([id, nombre]) => ({ id, nombre })),
+      grupos: Array.from(filtrosGrupos.entries()).map(([id, nombre]) => ({ id, nombre })),
+    },
   };
 }
 
@@ -243,7 +271,16 @@ export function ReportesCajeraPage() {
   // Filtros de tabla deudores
   const [tabActiva, setTabActiva] = useState<"deudores" | "carreras" | "turnos">("deudores");
   const [busquedaDeudor, setBusquedaDeudor] = useState("");
-  const [filtroCarrera, setFiltroCarrera] = useState("TODAS");
+  const [filtroCarreraId, setFiltroCarreraId] = useState<number | "">("");
+  const [filtroNivelId, setFiltroNivelId] = useState<number | "">("");
+  const [filtroTurnoId, setFiltroTurnoId] = useState<number | "">("");
+  const [filtroGrupoId, setFiltroGrupoId] = useState<number | "">("");
+
+  // Catálogos para los filtros (fallback cuando el reporte guardado no trae opciones).
+  const [catalogoCarreras, setCatalogoCarreras] = useState<Carrera[]>([]);
+  const [catalogoNiveles, setCatalogoNiveles] = useState<Array<{ id: number; nombre: string }>>([]);
+  const [catalogoTurnos, setCatalogoTurnos] = useState<CatalogoItem[]>([]);
+  const [catalogoGrupos, setCatalogoGrupos] = useState<CatalogoItem[]>([]);
 
   // Cargar lista de períodos
   const cargarPeriodos = async () => {
@@ -268,6 +305,28 @@ export function ReportesCajeraPage() {
 
   useEffect(() => {
     cargarPeriodos();
+  }, []);
+
+  // Catálogos para los filtros de la nómina (carrera, año/semestre, turno y grupo).
+  useEffect(() => {
+    void (async () => {
+      try {
+        const [carrerasData, nivelesData, turnosData, gruposData] = await Promise.all([
+          fetchCarrerasLista(),
+          fetchNivelesAcademicos(),
+          fetchEstudiantesCatalogoTurnos(),
+          fetchGrupos(),
+        ]);
+        setCatalogoCarreras(carrerasData);
+        setCatalogoNiveles(
+          (nivelesData as Array<{ id: number; nombre: string }>).map((n) => ({ id: n.id, nombre: n.nombre })),
+        );
+        setCatalogoTurnos(turnosData);
+        setCatalogoGrupos(gruposData);
+      } catch (err) {
+        console.error("Error al cargar catálogos de filtros:", err);
+      }
+    })();
   }, []);
 
   // Cargar reporte consolidado para los períodos seleccionados
@@ -374,6 +433,58 @@ export function ReportesCajeraPage() {
     }
   };
 
+  // Opciones de filtros: las del reporte (acotadas al período) o los catálogos generales.
+  const filtrosDisponibles = useMemo(() => {
+    const rep = reporte?.filtros_disponibles;
+    return {
+      carreras: rep?.carreras?.length
+        ? rep.carreras
+        : catalogoCarreras.map((c) => ({ id: c.id, nombre: c.nombre })),
+      niveles: rep?.niveles?.length ? rep.niveles : catalogoNiveles,
+      turnos: rep?.turnos?.length
+        ? rep.turnos
+        : catalogoTurnos.map((t) => ({ id: t.id, nombre: t.nombre })),
+      grupos: rep?.grupos?.length
+        ? rep.grupos
+        : catalogoGrupos.map((g) => ({ id: g.id, nombre: g.nombre })),
+    };
+  }, [reporte, catalogoCarreras, catalogoNiveles, catalogoTurnos, catalogoGrupos]);
+
+  // Años o semestres según la modalidad de la carrera seleccionada.
+  const nivelesFiltrados = useMemo(() => {
+    const base = filtrosDisponibles.niveles;
+    if (filtroCarreraId === "") return base;
+
+    const carrera = catalogoCarreras.find((c) => c.id === filtroCarreraId);
+    const modalidad = normalizarTexto(carrera?.modalidad_nombre || "");
+    if (!modalidad) return base;
+
+    const coincide = (nombre: string) => {
+      const n = normalizarTexto(nombre);
+      if (modalidad.includes("anual")) return n.includes("ano");
+      if (modalidad.includes("semestral")) return n.includes("semestre");
+      if (modalidad.includes("modular")) return n.includes("modulo");
+      return true;
+    };
+
+    const delPeriodo = base.filter((n) => coincide(n.nombre));
+    if (delPeriodo.length > 0) return delPeriodo;
+
+    const delCatalogo = catalogoNiveles.filter((n) => coincide(n.nombre));
+    return delCatalogo.length > 0 ? delCatalogo : base;
+  }, [filtrosDisponibles.niveles, filtroCarreraId, catalogoCarreras, catalogoNiveles]);
+
+  const etiquetaNivelTodos = useMemo(() => {
+    const carrera = filtroCarreraId !== ""
+      ? catalogoCarreras.find((c) => c.id === filtroCarreraId)
+      : null;
+    const modalidad = normalizarTexto(carrera?.modalidad_nombre || "");
+    if (modalidad.includes("anual")) return "Todos los años";
+    if (modalidad.includes("semestral")) return "Todos los semestres";
+    if (modalidad.includes("modular")) return "Todos los módulos";
+    return "Todos los años / semestres";
+  }, [filtroCarreraId, catalogoCarreras]);
+
   // Filtrado de lista de deudores
   const deudoresFiltrados = useMemo(() => {
     if (!reporte) return [];
@@ -384,11 +495,14 @@ export function ReportesCajeraPage() {
         d.cedula_identidad.toLowerCase().includes(busquedaDeudor.toLowerCase()) ||
         d.codigo_estudiante.toLowerCase().includes(busquedaDeudor.toLowerCase());
 
-      const matchCarrera = filtroCarrera === "TODAS" || d.carrera_nombre === filtroCarrera;
+      const matchCarrera = filtroCarreraId === "" || d.carrera_id === filtroCarreraId;
+      const matchNivel = filtroNivelId === "" || (d.nivel_id ?? 0) === filtroNivelId;
+      const matchTurno = filtroTurnoId === "" || (d.turno_id ?? 0) === filtroTurnoId;
+      const matchGrupo = filtroGrupoId === "" || (d.grupo_id ?? 0) === filtroGrupoId;
 
-      return matchBusqueda && matchCarrera;
+      return matchBusqueda && matchCarrera && matchNivel && matchTurno && matchGrupo;
     });
-  }, [reporte, busquedaDeudor, filtroCarrera]);
+  }, [reporte, busquedaDeudor, filtroCarreraId, filtroNivelId, filtroTurnoId, filtroGrupoId]);
 
   // Datos para gráficos
   const chartCarreras = useMemo(() => {
@@ -439,23 +553,20 @@ export function ReportesCajeraPage() {
 
   const handleExportarPadron = async () => {
     if (periodosSeleccionadosOrdenados.length === 0) return;
-    let periodoEnProceso = periodosSeleccionadosOrdenados[0];
     try {
       setExportandoPadron(true);
-      for (let index = 0; index < periodosSeleccionadosOrdenados.length; index += 1) {
-        const periodo = periodosSeleccionadosOrdenados[index];
-        periodoEnProceso = periodo;
-        const blob = await exportarPadronDeudoresPdf(periodo.periodo_id);
-        descargarPdf(blob, nombreArchivoPdf("padron_deudores", periodo, index));
-        if (index < periodosSeleccionadosOrdenados.length - 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, 400));
-        }
-      }
+      const blob = await exportarPadronEstudiantesPdf({
+        periodoIds: periodosSeleccionadosOrdenados.map((p) => p.periodo_id),
+        carreraId: filtroCarreraId,
+        nivelId: filtroNivelId,
+        turnoId: filtroTurnoId,
+        grupoId: filtroGrupoId,
+      });
+      const fecha = new Date().toISOString().slice(0, 10);
+      descargarPdf(blob, `padron_estudiantes_${fecha}.pdf`);
     } catch (err: any) {
-      console.error("Error al exportar padrón de deudores:", err);
-      setError(
-        `No se pudo generar el Padrón de Deudores PDF de ${periodoEnProceso.nombre}. Los archivos anteriores de la lista sí pudieron descargarse.`
-      );
+      console.error("Error al exportar padrón de estudiantes:", err);
+      setError("No se pudo generar el Padrón de Estudiantes PDF con los filtros seleccionados.");
     } finally {
       setExportandoPadron(false);
     }
@@ -668,7 +779,7 @@ export function ReportesCajeraPage() {
               </div>
               <p className="mt-1 text-xs text-slate-500">
                 {periodosSeleccionados.length > 1 ? (
-                  "Mostrando la suma consolidada de los períodos marcados. Los PDF se descargan por separado y el cierre procesa cada período abierto."
+                  "Mostrando la suma consolidada de los períodos marcados. El Informe Ejecutivo y el Padrón de Estudiantes se exportan en un solo PDF consolidado y el cierre procesa cada período abierto."
                 ) : reporte.es_historico_fijo ? (
                   <>
                     Cerrado por <strong>{reporte.cierre_info?.cerrado_por_nombre}</strong> el{" "}
@@ -695,15 +806,15 @@ export function ReportesCajeraPage() {
                 {exportandoInforme ? "Generando…" : "Informe Ejecutivo (PDF)"}
               </button>
 
-              {/* PDF Nº 2 — Padrón de Deudores */}
+              {/* PDF Nº 2 — Padrón de Estudiantes (todos los estados de cuenta) */}
               <button
                 onClick={handleExportarPadron}
                 disabled={exportandoPadron || periodosSeleccionados.length === 0}
-                title={periodosSeleccionados.length === 0 ? "Seleccione uno o más períodos para exportar" : undefined}
+                title={periodosSeleccionados.length === 0 ? "Seleccione uno o más períodos para exportar" : "Incluye los filtros de carrera, año/semestre, turno y grupo aplicados en la nómina"}
                 className="inline-flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-bold text-orange-700 shadow-sm transition hover:bg-orange-100 active:scale-95 disabled:opacity-50"
               >
                 <Download className="h-4 w-4" />
-                {exportandoPadron ? "Generando…" : "Padrón Deudores (PDF)"}
+                {exportandoPadron ? "Generando…" : "Padrón Estudiantes (PDF)"}
               </button>
 
               {periodosSeleccionadosParaCierre.length > 0 && (
@@ -723,7 +834,7 @@ export function ReportesCajeraPage() {
           {periodosSeleccionadosOrdenados.length > 1 && (
             <div className="rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3">
               <p className="text-xs font-semibold text-blue-900">
-                Los PDF se descargan por separado y en este orden. Cada archivo mantiene su informe actual con el período y sus totales.
+                El Informe Ejecutivo y el Padrón de Estudiantes se generan en un solo PDF consolidado con los períodos marcados. El cierre se ejecuta por separado en cada período abierto.
               </p>
               <ol className="mt-2 grid gap-1.5 sm:grid-cols-2">
                 {periodosSeleccionadosOrdenados.map((periodo, index) => {
@@ -967,9 +1078,9 @@ export function ReportesCajeraPage() {
             {/* TAB: NÓMINA DE DEUDORES */}
             {tabActiva === "deudores" && (
               <div className="mt-4 space-y-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex flex-1 items-center gap-3">
-                    <div className="relative flex-1 max-w-sm">
+                <div className="space-y-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="relative w-full max-w-sm">
                       <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                       <input
                         type="text"
@@ -980,26 +1091,85 @@ export function ReportesCajeraPage() {
                       />
                     </div>
 
-                    <div className="flex items-center gap-1.5 text-xs text-slate-600">
-                      <Filter className="h-3.5 w-3.5 text-slate-400" />
-                      <select
-                        value={filtroCarrera}
-                        onChange={(e) => setFiltroCarrera(e.target.value)}
-                        className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                    <div className="flex items-center gap-3 text-xs text-slate-500">
+                      <span>
+                        Mostrando <strong>{deudoresFiltrados.length}</strong> de{" "}
+                        <strong>{reporte.deudores_snapshot.length}</strong> deudores
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBusquedaDeudor("");
+                          setFiltroCarreraId("");
+                          setFiltroNivelId("");
+                          setFiltroTurnoId("");
+                          setFiltroGrupoId("");
+                        }}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50"
                       >
-                        <option value="TODAS">Todas las carreras</option>
-                        {reporte.resumen_carreras.map((c) => (
-                          <option key={c.carrera_id} value={c.carrera_nombre}>
-                            {c.carrera_nombre}
-                          </option>
-                        ))}
-                      </select>
+                        Limpiar filtros
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleExportarPadron()}
+                        disabled={exportandoPadron || periodosSeleccionados.length === 0}
+                        title="Exporta en un solo PDF los estudiantes que cumplen los filtros seleccionados"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        {exportandoPadron ? "Generando…" : "Exportar PDF"}
+                      </button>
                     </div>
                   </div>
 
-                  <div className="text-xs text-slate-500">
-                    Mostrando <strong>{deudoresFiltrados.length}</strong> de{" "}
-                    <strong>{reporte.deudores_snapshot.length}</strong> deudores
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    <select
+                      value={filtroCarreraId}
+                      onChange={(e) => {
+                        setFiltroCarreraId(e.target.value ? Number(e.target.value) : "");
+                        setFiltroNivelId("");
+                        setFiltroGrupoId("");
+                      }}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-[#dc661f] focus:bg-white focus:outline-none"
+                    >
+                      <option value="">Todas las carreras</option>
+                      {filtrosDisponibles.carreras.map((c) => (
+                        <option key={c.id} value={c.id}>{c.nombre}</option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={filtroNivelId}
+                      onChange={(e) => setFiltroNivelId(e.target.value ? Number(e.target.value) : "")}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-[#dc661f] focus:bg-white focus:outline-none"
+                    >
+                      <option value="">{etiquetaNivelTodos}</option>
+                      {nivelesFiltrados.map((n) => (
+                        <option key={n.id} value={n.id}>{n.nombre}</option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={filtroTurnoId}
+                      onChange={(e) => setFiltroTurnoId(e.target.value ? Number(e.target.value) : "")}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-[#dc661f] focus:bg-white focus:outline-none"
+                    >
+                      <option value="">Todos los turnos</option>
+                      {filtrosDisponibles.turnos.map((t) => (
+                        <option key={t.id} value={t.id}>{t.nombre}</option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={filtroGrupoId}
+                      onChange={(e) => setFiltroGrupoId(e.target.value ? Number(e.target.value) : "")}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-[#dc661f] focus:bg-white focus:outline-none"
+                    >
+                      <option value="">Todos los grupos</option>
+                      {filtrosDisponibles.grupos.map((g) => (
+                        <option key={g.id} value={g.id}>{g.nombre}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -1020,6 +1190,7 @@ export function ReportesCajeraPage() {
                         <th className="px-4 py-3">Estudiante</th>
                         <th className="px-3 py-3">CI / Código</th>
                         <th className="px-3 py-3">Carrera</th>
+                        <th className="px-3 py-3">Año / Sem.</th>
                         <th className="px-3 py-3">Turno / Grupo</th>
                         <th className="px-3 py-3 text-right">Total Plan</th>
                         <th className="px-3 py-3 text-right">Pagado</th>
@@ -1031,8 +1202,12 @@ export function ReportesCajeraPage() {
                     <tbody className="divide-y divide-slate-100">
                       {deudoresFiltrados.length === 0 ? (
                         <tr>
-                          <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
-                            {busquedaDeudor || filtroCarrera !== "TODAS"
+                          <td colSpan={10} className="px-4 py-8 text-center text-slate-400">
+                            {busquedaDeudor ||
+                            filtroCarreraId !== "" ||
+                            filtroNivelId !== "" ||
+                            filtroTurnoId !== "" ||
+                            filtroGrupoId !== ""
                               ? "No se encontraron estudiantes con los filtros aplicados."
                               : "¡Excelente! No hay estudiantes con deuda pendiente en este período."}
                           </td>
@@ -1046,6 +1221,7 @@ export function ReportesCajeraPage() {
                               <div className="text-slate-400">{d.codigo_estudiante}</div>
                             </td>
                             <td className="px-3 py-3 text-slate-700">{d.carrera_nombre}</td>
+                            <td className="px-3 py-3 text-slate-600">{d.nivel_nombre || "—"}</td>
                             <td className="px-3 py-3 text-slate-600">
                               {d.turno_nombre} — {d.grupo_codigo}
                             </td>

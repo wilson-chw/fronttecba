@@ -905,6 +905,8 @@ export interface BecaEstudiante {
   condicion: "BECADO" | "BECADO_INSTITUCIONAL" | string;
   tipo_beca_id?: number | null;
   tipo_beca_nombre?: string | null;
+  porcentaje_real?: number | null;
+  porcentaje_descuento?: number | null;
   carrera_id?: number | null;
   carrera_nombre?: string | null;
   periodo_academico_id?: number | null;
@@ -4079,6 +4081,8 @@ export interface ReporteCierreGestionData {
     porcentaje_cobranza: number;
     al_dia_count: number;
     deudores_count: number;
+    abandono_count?: number;
+    congelado_count?: number;
   }>;
   resumen_turnos: Array<{
     turno_nombre: string;
@@ -4102,14 +4106,25 @@ export interface ReporteCierreGestionData {
     cedula_identidad: string;
     carrera_id: number;
     carrera_nombre: string;
+    nivel_id?: number;
+    nivel_nombre?: string;
+    turno_id?: number;
     turno_nombre: string;
+    grupo_id?: number;
     grupo_codigo: string;
     total_plan: number;
     total_pagado: number;
+    total_beca?: number;
     saldo: number;
     cuotas_adeudadas: number;
     estado_academico: string;
   }>;
+  filtros_disponibles?: {
+    carreras: Array<{ id: number; nombre: string }>;
+    niveles: Array<{ id: number; nombre: string }>;
+    turnos: Array<{ id: number; nombre: string }>;
+    grupos: Array<{ id: number; nombre: string }>;
+  };
 }
 
 export interface VerificarDeudaEstudianteData {
@@ -4165,6 +4180,27 @@ export async function exportarInformeConsolidadoCierrePdf(periodoIds: number[]):
 
 export async function exportarPadronDeudoresPdf(periodoId: number): Promise<Blob> {
   const { data } = await api.get<Blob>(`/cajera/cierres-gestion/${periodoId}/padron-deudores-pdf`, {
+    responseType: "blob",
+  });
+  return data;
+}
+
+export async function exportarPadronEstudiantesPdf(params: {
+  periodoIds: number[];
+  carreraId?: number | "";
+  nivelId?: number | "";
+  turnoId?: number | "";
+  grupoId?: number | "";
+}): Promise<Blob> {
+  const query: Record<string, string | number> = {
+    periodo_ids: params.periodoIds.join(","),
+  };
+  if (params.carreraId !== undefined && params.carreraId !== "") query.carrera_id = params.carreraId;
+  if (params.nivelId !== undefined && params.nivelId !== "") query.nivel_id = params.nivelId;
+  if (params.turnoId !== undefined && params.turnoId !== "") query.turno_id = params.turnoId;
+  if (params.grupoId !== undefined && params.grupoId !== "") query.grupo_id = params.grupoId;
+  const { data } = await api.get<Blob>(`/cajera/cierres-gestion/padron-estudiantes-pdf`, {
+    params: query,
     responseType: "blob",
   });
   return data;

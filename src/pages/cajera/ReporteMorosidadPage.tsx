@@ -28,6 +28,7 @@ import {
   fetchGrupos,
   fetchNivelesAcademicos,
   fetchPeriodosLista,
+  type EstudianteMoraItem,
   type ReporteMorosidadResponse,
 } from "../../api/client";
 import type { Carrera, CatalogoItem, PeriodoAcademico } from "../../types/api";
@@ -61,6 +62,25 @@ const MODALIDADES = [
   { value: "MODULAR", label: "Modular" },
 ];
 
+// Meses que adeuda el estudiante según sus cuotas vencidas (coincide con la nómina en pantalla).
+function mesesAdeudados(estudiante: EstudianteMoraItem): string {
+  const lista = Array.from(
+    new Set(
+      (estudiante.cuotas_detalle || [])
+        .map((it) => {
+          if (it?.fecha_vencimiento) {
+            const fecha = new Date(String(it.fecha_vencimiento).slice(0, 10) + "T12:00:00");
+            if (!Number.isNaN(fecha.getTime())) return MESES[fecha.getMonth()]?.nombre ?? null;
+          }
+          const desc = String(it?.descripcion || "").toLowerCase();
+          return MESES.find((m) => desc.includes(m.nombre.toLowerCase()))?.nombre ?? null;
+        })
+        .filter((mes): mes is string => Boolean(mes)),
+    ),
+  );
+  return lista.join(", ");
+}
+
 /* ── Componente principal ───────────────────────────────────────────────── */
 
 export function ReporteMorosidadPage() {
@@ -78,7 +98,7 @@ export function ReporteMorosidadPage() {
   const [mes, setMes] = useState<number | "">("");
   const [mesDesde, setMesDesde] = useState<number | "">("");
   const [mesHasta, setMesHasta] = useState<number | "">("");
-  const [anio, setAnio] = useState<number | "">(() => new Date().getFullYear());
+  const [anio, setAnio] = useState<number | "">("");
   const [nivelAtraso, setNivelAtraso] = useState("");
   const [estadoPago, setEstadoPago] = useState<string>("TODOS");
   const [searchTerm, setSearchTerm] = useState("");
@@ -341,7 +361,20 @@ export function ReporteMorosidadPage() {
     const totalSaldo = estudiantesFiltrados.reduce((s, e) => s + e.saldo_plan, 0);
     const pctCobranza = totalPlan > 0 ? ((totalPagado / totalPlan) * 100).toFixed(1) : "0.0";
 
-    const tableRows = estudiantesFiltrados.map((e, idx) => `
+    const tableRows = estudiantesFiltrados.map((e, idx) => {
+      const estadoLabel =
+        e.estado_pago === "ABANDONO" || e.es_baja
+          ? "ABANDONO / RETIRADO"
+          : e.estado_pago === "CONGELADO" || e.es_congelado
+          ? "CONGELADO"
+          : e.estado_pago === "MOROSO"
+          ? "MOROSO"
+          : e.estado_pago === "AL_DIA"
+          ? "AL DÍA"
+          : "PENDIENTE";
+      const mesesDeuda = e.estado_pago === "MOROSO" ? mesesAdeudados(e) : "";
+
+      return `
       <tr style="${idx % 2 === 0 ? "background:#fafafa;" : ""}">
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;">${idx + 1}</td>
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;font-weight:600;">${e.nombre_completo}</td>
@@ -352,13 +385,14 @@ export function ReporteMorosidadPage() {
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;">${e.periodo_nombre}</td>
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;text-align:center;">
           <span style="display:inline-block;padding:2px 8px;border-radius:9999px;font-size:9px;font-weight:700;
-            ${e.estado_pago === "MOROSO"
+            ${e.estado_pago === "MOROSO" || e.es_baja
               ? "background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;"
               : e.estado_pago === "AL_DIA"
               ? "background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0;"
               : "background:#fffbeb;color:#b45309;border:1px solid #fde68a;"}">
-            ${e.estado_pago === "MOROSO" ? "MOROSO" : e.estado_pago === "AL_DIA" ? "AL DÍA" : "PENDIENTE"}
+            ${estadoLabel}
           </span>
+          ${mesesDeuda ? `<div style="margin-top:3px;font-size:8px;font-weight:700;color:#b91c1c;text-transform:uppercase;">${mesesDeuda}</div>` : ""}
         </td>
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;text-align:center;">${e.cuotas_vencidas > 0 ? e.cuotas_vencidas : "—"}</td>
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;text-align:right;font-family:monospace;">${fmtMoney(e.total_plan)}</td>
@@ -367,7 +401,8 @@ export function ReporteMorosidadPage() {
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;text-align:right;font-family:monospace;">${fmtMoney(e.saldo_plan)}</td>
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;">${e.telefono}</td>
       </tr>
-    `).join("");
+    `;
+    }).join("");
 
     const html = `
       <!DOCTYPE html>
@@ -462,7 +497,7 @@ export function ReporteMorosidadPage() {
               <th>Turno</th>
               <th>Grupo</th>
               <th>Período</th>
-              <th style="text-align:center;">Estado</th>
+              <th style="text-align:center;">Estado de Pago</th>
               <th style="text-align:center;">Venc.</th>
               <th style="text-align:right;">Plan (Bs)</th>
               <th style="text-align:right;">Pagado (Bs)</th>
@@ -508,7 +543,7 @@ export function ReporteMorosidadPage() {
     setGrupoId("");
     setModalidad("");
     setMes("");
-    setAnio(new Date().getFullYear());
+    setAnio("");
     setNivelAtraso("");
     setEstadoPago("TODOS");
     setSearchTerm("");
@@ -1324,21 +1359,7 @@ export function ReporteMorosidadPage() {
                             : e.estado_pago === "CONGELADO" || e.es_congelado
                             ? "Congelado"
                             : esMoroso
-                            ? (() => {
-                                const mesesNombres = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
-                                const lista = Array.from(new Set(
-                                  ((e as any).cuotas_detalle || (e as any).items_mora || [])
-                                    .map((it: any) => {
-                                      if (it?.fecha_vencimiento) {
-                                        return mesesNombres[new Date(String(it.fecha_vencimiento).slice(0, 10) + "T12:00:00").getMonth()];
-                                      }
-                                      const desc = String(it?.descripcion || "").toLowerCase();
-                                      return mesesNombres.find((m) => desc.includes(m.toLowerCase())) || null;
-                                    })
-                                    .filter(Boolean)
-                                ));
-                                return lista.length > 0 ? lista.join(", ") : `${e.cuotas_vencidas} cuota(s)`;
-                              })()
+                            ? mesesAdeudados(e) || `${e.cuotas_vencidas} cuota(s)`
                             : esAlDia
                             ? "Al día"
                             : "Pendiente"}

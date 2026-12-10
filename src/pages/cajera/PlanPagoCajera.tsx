@@ -224,6 +224,10 @@ export function PlanPagoCajeraPage() {
   const handleSelectStudent = (student: EstudianteInscripto) => {
     setSelectedStudent(student);
     setSelectedModalidadId(null);
+    // La cobertura de beca se recalcula según la beca del estudiante seleccionado.
+    setCoberturaBeca({});
+    setBecaPlanArchivo(null);
+    setBecaPlanError("");
 
     // La carrera oficial es la que el administrador dejó en la ficha del estudiante.
     const carreraAsignada = student.carrera_asignada_id
@@ -873,6 +877,13 @@ export function PlanPagoCajeraPage() {
   const claveItemPlan = (tipo: string, nroCuota?: number | null) =>
     tipo === "CUOTA" ? `CUOTA-${nroCuota ?? 0}` : tipo;
 
+  // Porcentaje cargado en la Beca del estudiante (Estado del Estudiante → Beca).
+  const porcentajeBeca = useMemo(() => {
+    const pct = Number(becaEstudiante?.porcentaje_real ?? becaEstudiante?.porcentaje_descuento ?? 0);
+    if (!Number.isFinite(pct) || pct <= 0) return 0;
+    return Math.min(100, Math.round(pct * 100) / 100);
+  }, [becaEstudiante]);
+
   const itemsPlan = useMemo<GuardarPlanPagoItems>(() => {
     const items: GuardarPlanPagoItems = [];
     const observacionAnticipo = (montoAplicado: number) =>
@@ -880,10 +891,17 @@ export function PlanPagoCajeraPage() {
         ? `Se descontó Bs ${montoAplicado.toFixed(2)} del anticipo/pago registrado en Caja.`
         : null;
     const montoBecaDe = (tipo: string, nroCuota: number | null | undefined, monto: number) => {
+      if (monto <= 0) return 0;
       const key = claveItemPlan(tipo, nroCuota);
-      const raw = Number(coberturaBeca[key] || 0);
+      const manual = coberturaBeca[key];
+      // Sin edición manual, la cobertura se calcula sola con el porcentaje de la beca.
+      const raw = manual !== undefined
+        ? Number(manual || 0)
+        : porcentajeBeca > 0
+          ? (monto * porcentajeBeca) / 100
+          : 0;
       if (!Number.isFinite(raw) || raw <= 0) return 0;
-      return Math.min(Math.max(0, raw), monto);
+      return Math.min(Math.round(raw * 100) / 100, monto);
     };
 
     if (cobrarAdmision) {
@@ -960,6 +978,7 @@ export function PlanPagoCajeraPage() {
     cobrarPractica,
     cobrarGraduacion,
     coberturaBeca,
+    porcentajeBeca,
     esRayosX,
     anioRayosX,
     calculos.fechaPracticaRayosX,
@@ -1043,6 +1062,12 @@ export function PlanPagoCajeraPage() {
       valores[claveItemPlan(item.tipo, item.nro_cuota)] = "0.00";
     }
     setCoberturaBeca(valores);
+  };
+
+  // Vuelve a la cobertura automática: porcentaje cargado en la Beca del estudiante.
+  const aplicarPorcentajePlan = () => {
+    setCoberturaBeca({});
+    setBecaPlanError("");
   };
 
   // Función para exportar el Plan de Pagos a Excel tipo Kardex
@@ -1713,7 +1738,7 @@ export function PlanPagoCajeraPage() {
               {becaEstudiante && (
                 <div className="mt-4 rounded-xl border border-violet-200 bg-violet-50/70 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Gift className="h-4 w-4 text-violet-700" />
                       <h4 className="text-[10px] font-black uppercase tracking-wider text-violet-800">
                         Beca del estudiante
@@ -1721,6 +1746,11 @@ export function PlanPagoCajeraPage() {
                       <span className="rounded-full border border-violet-200 bg-white px-2 py-0.5 text-[9px] font-bold text-violet-700">
                         {becaEstudiante.condicion === "BECADO_INSTITUCIONAL" ? "Institucional" : "Social / Gobierno"}
                       </span>
+                      {porcentajeBeca > 0 && (
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[9px] font-black text-emerald-700">
+                          {porcentajeBeca}% de cobertura
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -1730,6 +1760,26 @@ export function PlanPagoCajeraPage() {
                       Definir cobertura
                     </button>
                   </div>
+
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <div className="rounded-lg bg-white/80 px-2.5 py-1.5">
+                      <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                        Tipo seleccionado
+                      </span>
+                      <span className="text-[11px] font-bold text-slate-700">
+                        {becaEstudiante.tipo_beca_nombre || "Beca registrada"}
+                      </span>
+                    </div>
+                    <div className="rounded-lg bg-white/80 px-2.5 py-1.5">
+                      <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                        Porcentaje cargado
+                      </span>
+                      <span className={`text-[11px] font-black ${porcentajeBeca > 0 ? "text-violet-700" : "text-slate-400"}`}>
+                        {porcentajeBeca > 0 ? `${porcentajeBeca}%` : "Sin porcentaje"}
+                      </span>
+                    </div>
+                  </div>
+
                   <p className="mt-1.5 text-[10px] text-slate-600">
                     {becaEstudiante.documento_url ? (
                       <a href={becaEstudiante.documento_url} target="_blank" rel="noreferrer" className="font-bold text-violet-700 underline">
@@ -1738,9 +1788,12 @@ export function PlanPagoCajeraPage() {
                     ) : (
                       <span className="font-semibold text-amber-700">Documento pendiente de carga</span>
                     )}
+                    {becaEstudiante.observacion ? ` · ${becaEstudiante.observacion}` : ""}
                   </p>
                   <div className="mt-2 flex items-center justify-between rounded-lg bg-white/80 px-2.5 py-1.5 text-[10px]">
-                    <span className="text-slate-500">Cobertura aplicada</span>
+                    <span className="text-slate-500">
+                      Cobertura aplicada{porcentajeBeca > 0 ? ` (${porcentajeBeca}%)` : ""}
+                    </span>
                     <span className="font-black text-violet-700">Bs {totalBecaPlan.toFixed(2)}</span>
                   </div>
                   <div className="mt-1 flex items-center justify-between rounded-lg bg-white/80 px-2.5 py-1.5 text-[10px]">
@@ -2484,9 +2537,11 @@ export function PlanPagoCajeraPage() {
                 <div>
                   <h2 className="text-base font-black">Cobertura de beca en el plan</h2>
                   <p className="mt-0.5 text-[11px] text-violet-100">
-                    {becaEstudiante.condicion === "BECADO_INSTITUCIONAL"
-                      ? "Beca por la Institución (TECBA)"
-                      : "Beca Social / Gobierno"}
+                    {becaEstudiante.tipo_beca_nombre
+                      || (becaEstudiante.condicion === "BECADO_INSTITUCIONAL"
+                        ? "Beca por la Institución (TECBA)"
+                        : "Beca Social / Gobierno")}
+                    {porcentajeBeca > 0 ? ` · ${porcentajeBeca}% cargado en la beca del estudiante` : ""}
                   </p>
                 </div>
               </div>
@@ -2497,6 +2552,11 @@ export function PlanPagoCajeraPage() {
 
             <div className="space-y-4 p-5">
               <div className="flex flex-wrap gap-2">
+                {porcentajeBeca > 0 && (
+                  <button type="button" onClick={aplicarPorcentajePlan} className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100">
+                    Aplicar {porcentajeBeca}% del plan
+                  </button>
+                )}
                 <button type="button" onClick={cubrirTodoPlan} className="rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-[10px] font-bold text-violet-700 hover:bg-violet-100">
                   Cubrir todo el plan
                 </button>
@@ -2531,7 +2591,7 @@ export function PlanPagoCajeraPage() {
                           min={0}
                           max={item.monto}
                           step="0.01"
-                          value={coberturaBeca[key] ?? ""}
+                          value={coberturaBeca[key] ?? (Number(item.monto_beca || 0) > 0 ? Number(item.monto_beca).toFixed(2) : "")}
                           onChange={(event) => setCoberturaPlan(key, event.target.value)}
                           className="w-24 justify-self-end rounded-lg border border-slate-200 px-2 py-1.5 text-right text-xs font-bold text-violet-800 focus:border-violet-400 focus:outline-none"
                         />

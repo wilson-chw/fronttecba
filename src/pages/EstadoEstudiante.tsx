@@ -19,8 +19,13 @@ import {
 import {
   fetchEstudiantes,
   fetchInscripcionesEstudiante,
+  api,
   cambiarEstadoEstudiante,
+  deleteBecaActiva,
+  fetchBecaActiva,
+  fetchTiposBeca,
   registrarAbandonoEstudiante,
+  upsertBecaActiva,
 } from "../api/client";
 import type { Estudiante, Matriculacion } from "../types/api";
 
@@ -139,6 +144,67 @@ export function EstadoEstudiantePage() {
   const [estudianteSeleccionado, setEstudianteSeleccionado] = useState<Estudiante | null>(null);
   const [matriculaActual, setMatriculaActual] = useState<Matriculacion | null>(null);
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
+
+  // Condición de Beca (Regular <-> Becado) independiente del estado académico
+  const [tiposBeca, setTiposBeca] = useState<{ id: number; nombre: string; porcentaje_descuento?: number }[]>([]);
+  const [condicionBeca, setCondicionBeca] = useState<"REGULAR" | "BECADO">("REGULAR");
+  const [tipoBecaId, setTipoBecaId] = useState<number | "">("");
+  const [porcentajeBeca, setPorcentajeBeca] = useState<number>(50);
+  const [archivoBeca, setArchivoBeca] = useState<File | null>(null);
+  const [guardandoBeca, setGuardandoBeca] = useState(false);
+  const [msgBeca, setMsgBeca] = useState<string | null>(null);
+  const [tabModo, setTabModo] = useState<"academico" | "beca">("academico");
+
+  useEffect(() => {
+    fetchTiposBeca().then((t) => setTiposBeca(t as any)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!estudianteSeleccionado) return;
+    setMsgBeca(null);
+    fetchBecaActiva(estudianteSeleccionado.id)
+      .then((res: any) => {
+        if (res) {
+          setCondicionBeca("BECADO");
+          setTipoBecaId(res.tipo_beca_id || "");
+          setPorcentajeBeca(Number(res.porcentaje_real || res.porcentaje_descuento || 50));
+        } else {
+          setCondicionBeca("REGULAR");
+          setTipoBecaId("");
+          setPorcentajeBeca(50);
+        }
+      })
+      .catch(() => setCondicionBeca("REGULAR"));
+  }, [estudianteSeleccionado]);
+
+  const handleGuardarCondicionBeca = async () => {
+    if (!estudianteSeleccionado) return;
+    setGuardandoBeca(true);
+    setMsgBeca(null);
+    try {
+      if (condicionBeca === "REGULAR") {
+        await deleteBecaActiva(estudianteSeleccionado.id);
+        setMsgBeca("Condición actualizada a REGULAR (beca desactivada).");
+      } else {
+        if (!tipoBecaId) {
+          setMsgBeca("Selecciona el tipo de beca.");
+          setGuardandoBeca(false);
+          return;
+        }
+        await upsertBecaActiva(estudianteSeleccionado.id, Number(tipoBecaId), porcentajeBeca);
+        if (archivoBeca) {
+          const fd = new FormData();
+          fd.append("file", archivoBeca);
+          await api.post(`/estudiantes/${estudianteSeleccionado.id}/beca-activa/documento`, fd);
+        }
+        setMsgBeca(`Condición actualizada a BECADO (${porcentajeBeca}% de cobertura).`);
+      }
+    } catch {
+      setMsgBeca("No se pudo actualizar la condición de beca.");
+    } finally {
+      setGuardandoBeca(false);
+    }
+  };
 
   // 2. Nuevo estado (por defecto CONGELADO como solicitado)
   const [nuevoEstado, setNuevoEstado] = useState<NuevoEstadoTipo>("CONGELADO");
@@ -335,7 +401,7 @@ export function EstadoEstudiantePage() {
         </div>
 
         {/* Tarjeta Principal */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden p-6 sm:p-8">
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-visible p-6 sm:p-8">
           {/* Título de la sección */}
           <div className="flex items-center justify-center gap-2.5 pb-6 border-b border-slate-100 mb-6">
             <div className="p-2.5 rounded-xl bg-sky-50 text-sky-700 border border-sky-100">
@@ -421,6 +487,120 @@ export function EstadoEstudiantePage() {
                 </div>
               )}
 
+              {/* Pestañas separadas: Estado Académico vs Condición de Beca */}
+              <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+                <button
+                  type="button"
+                  onClick={() => setTabModo("academico")}
+                  className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+                    tabModo === "academico" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  Estado Académico (Abandono / Congelado)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTabModo("beca")}
+                  className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+                    tabModo === "beca" ? "bg-amber-600 text-white" : "bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  }`}
+                >
+                  Condición de Beca (Regular ↔ Becado)
+                </button>
+              </div>
+
+              {/* Tarjeta de Condición de Beca (Regular <-> Becado) */}
+              {tabModo === "beca" && estudianteSeleccionado && (
+                <div className="mt-3 p-4 rounded-xl bg-amber-50/60 border border-amber-200 text-xs space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="font-bold text-slate-800 text-xs uppercase tracking-wider">
+                        Condición Financiera / Beca (No afecta estado académico)
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        Cambia entre Regular y Becado para que Contabilidad aplique la cobertura correspondiente.
+                      </p>
+                    </div>
+                    <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setCondicionBeca("REGULAR")}
+                        className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
+                          condicionBeca === "REGULAR" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+                        }`}
+                      >
+                        Regular
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCondicionBeca("BECADO")}
+                        className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
+                          condicionBeca === "BECADO" ? "bg-amber-600 text-white" : "text-slate-600 hover:bg-slate-100"
+                        }`}
+                      >
+                        Becado
+                      </button>
+                    </div>
+                  </div>
+
+                  {condicionBeca === "BECADO" && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Tipo de Beca</label>
+                        <select
+                          value={tipoBecaId}
+                          onChange={(e) => setTipoBecaId(e.target.value ? Number(e.target.value) : "")}
+                          className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800"
+                        >
+                          <option value="">-- Seleccionar --</option>
+                          {tiposBeca.map((tb) => (
+                            <option key={tb.id} value={tb.id}>
+                              {tb.nombre}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">% Cobertura (50 - 100)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={porcentajeBeca}
+                          onChange={(e) => setPorcentajeBeca(Math.min(100, Math.max(1, Number(e.target.value) || 50)))}
+                          className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Carta Respaldo (PDF / Foto)</label>
+                        <input
+                          type="file"
+                          accept=".pdf,image/*"
+                          onChange={(e) => setArchivoBeca(e.target.files?.[0] || null)}
+                          className="w-full text-[11px] text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-amber-100 file:px-2.5 file:py-1.5 file:text-xs file:font-bold file:text-amber-800"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    {msgBeca ? (
+                      <span className="text-xs font-bold text-emerald-700">{msgBeca}</span>
+                    ) : (
+                      <span />
+                    )}
+                    <button
+                      type="button"
+                      disabled={guardandoBeca}
+                      onClick={() => void handleGuardarCondicionBeca()}
+                      className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      {guardandoBeca ? "Guardando..." : condicionBeca === "REGULAR" ? "Guardar como Regular" : "Guardar Beca"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Tarjeta de información del estudiante seleccionado */}
               {estudianteSeleccionado && (
                 <div className="mt-3 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1.5">
@@ -460,7 +640,9 @@ export function EstadoEstudiantePage() {
               )}
             </div>
 
-            {/* 2. Nuevo Estado en el Sistema (con CONGELA incluido) */}
+            {/* 2. Nuevo Estado en el Sistema (solo en pestaña académico) */}
+            {tabModo === "academico" && (
+            <>
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
                 Nuevo Estado en el Sistema
@@ -665,6 +847,8 @@ export function EstadoEstudiantePage() {
                 )}
               </button>
             </div>
+            </>
+            )}
           </form>
         </div>
       </div>
