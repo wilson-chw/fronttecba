@@ -472,7 +472,7 @@ export function DashboardCajeraPage() {
                     type="button"
                     onClick={() => {
                       setSelectedPeriodos([]);
-                      void loadDashboard([]);
+                      void load([]);
                     }}
                     className="font-semibold text-slate-500 hover:text-slate-800"
                   >

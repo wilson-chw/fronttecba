@@ -54,6 +54,7 @@ import { useAuth } from "../hooks/AuthProvider";
 import { getUserRoleCode, ROLE_ADMIN } from "../auth/roles";
 import type {
   Asistencia,
+  Carrera,
   EstadoAsistencia,
   OfertaAsignaturaResumen,
   PageMeta,
@@ -262,7 +263,7 @@ export function AsistenciasPage() {
   // Catálogos generales
   const [periodos, setPeriodos] = useState<PeriodoAcademico[]>([]);
   const [periodoActivoId, setPeriodoActivoId] = useState<number | "">("");
-  const [carreras, setCarreras] = useState<{ id: number; nombre: string }[]>([]);
+  const [carreras, setCarreras] = useState<Carrera[]>([]);
   const [estados, setEstados] = useState<EstadoAsistencia[]>([]);
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1357,13 +1358,13 @@ export function AsistenciasPage() {
                         <td className="px-4 py-3">
                           <div className="font-semibold text-slate-800">{ses.docente_nombre || "Sin docente"}</div>
                           <div className="text-[11px] text-slate-500">
-                            {ses.turno_nombre} {ses.grupo_nombre ? `• ${ses.grupo_nombre}` : ""}
+                            {ses.turno_nombre} {ses.grupo_codigo ? `• ${ses.grupo_codigo}` : ""}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-center font-bold text-emerald-700">{ses.presentes ?? 0}</td>
-                        <td className="px-4 py-3 text-center font-bold text-rose-700">{ses.faltas ?? 0}</td>
-                        <td className="px-4 py-3 text-center font-bold text-amber-600">{ses.retrasos ?? 0}</td>
-                        <td className="px-4 py-3 text-center font-bold text-sky-700">{ses.licencias ?? 0}</td>
+                        <td className="px-4 py-3 text-center font-bold text-emerald-700">{ses.conteo_presentes}</td>
+                        <td className="px-4 py-3 text-center font-bold text-rose-700">{ses.conteo_faltas}</td>
+                        <td className="px-4 py-3 text-center font-bold text-amber-600">{ses.conteo_retrasos}</td>
+                        <td className="px-4 py-3 text-center font-bold text-sky-700">{ses.conteo_licencias}</td>
                         <td className="px-4 py-3 text-center">
                           {yaConfirmada ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-800">
@@ -1379,7 +1380,7 @@ export function AsistenciasPage() {
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => abrirModalSupervision(ses)}
+                              onClick={() => void handleAbrirSupervision(ses)}
                               className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-bold text-white shadow-xs transition ${
                                 yaConfirmada ? "bg-emerald-600 hover:bg-emerald-700" : "bg-[#dc661f] hover:opacity-90"
                               }`}

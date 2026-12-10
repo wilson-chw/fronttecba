@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, BookOpen, Check, FileSpreadsheet, FileText, GraduationCap, Lock, Pencil, Upload, Users, X } from "lucide-react";
 import {
   fetchDesgloseNotas,
@@ -23,6 +23,14 @@ interface ParcialNotas {
   training: string;
 }
 
+interface NotasElementoCompetencia {
+  p1: string;
+  p2: string;
+  p3: string;
+}
+
+type InstanciaElementoCompetencia = "p1" | "p2" | "p3";
+
 interface FilaNotaEstudiante {
   estudiante_id: number;
   nombre_completo: string;
@@ -32,6 +40,7 @@ interface FilaNotaEstudiante {
   p3: ParcialNotas;
   ef: ParcialNotas;
   instancia: string;
+  elementos: NotasElementoCompetencia[];
 }
 
 const emptyParcial = (): ParcialNotas => ({
@@ -49,6 +58,30 @@ const num = (v: string) => {
 
 const sumParcial = (p: ParcialNotas) =>
   num(p.tekno) + num(p.mitek) + num(p.etek) + num(p.desing) + num(p.training);
+
+const normalizarTexto = (value: string) =>
+  value
+    .toUpperCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+function calcularResultadoModular(fila: FilaNotaEstudiante, cantidadEC: number) {
+  const notasPorElemento = fila.elementos.slice(0, cantidadEC).map((elemento) => {
+    const notasRendidas = [elemento.p1, elemento.p2, elemento.p3].filter((nota) => nota !== "");
+    const ultimaNota = notasRendidas[notasRendidas.length - 1];
+    return ultimaNota === undefined ? 0 : num(ultimaNota);
+  });
+  const promedio = notasPorElemento.reduce((suma, nota) => suma + nota, 0) / cantidadEC;
+  const aprobado = promedio >= 51;
+  return {
+    notasPorElemento,
+    promedio,
+    aprobado,
+    observaciones: aprobado ? "APROBADO" : "REPROBADO",
+  };
+}
 
 function calcularResultadoNota(fila: FilaNotaEstudiante, esIngles: boolean, esAnual: boolean) {
   const t1 = sumParcial(fila.p1);
@@ -128,6 +161,7 @@ export function AsignacionNotasDocentePage() {
   const [detalleOferta, setDetalleOferta] = useState<DetalleOfertaDocente | null>(null);
   const [loadingAlumnos, setLoadingAlumnos] = useState(false);
   const [filas, setFilas] = useState<FilaNotaEstudiante[]>([]);
+  const [cantidadEC, setCantidadEC] = useState(4);
   const [visibles, setVisibles] = useState({ p1: true, p2: false, p3: false, ef: false });
   const [advertencia, setAdvertencia] = useState<string | null>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
@@ -194,11 +228,16 @@ export function AsignacionNotasDocentePage() {
     try {
       const [det, guardados] = await Promise.all([
         fetchEstudiantesOfertaDocente(oferta.oferta_id),
-        fetchDesgloseNotas(oferta.oferta_id).catch(() => []),
+        fetchDesgloseNotas(oferta.oferta_id),
       ]);
       setDetalleOferta(det);
       const ests = det?.estudiantes || [];
       const mapGuardados = new Map(guardados.map((g) => [g.estudiante_id, g]));
+      const cantidadGuardada = guardados
+        .map((g) => Number(g.p1?.cantidad_elementos_competencia))
+        .find((cantidad) => Number.isInteger(cantidad) && cantidad > 0);
+      const cantidadElementos = cantidadGuardada || 4;
+      setCantidadEC(cantidadElementos);
       const nextBloq: Record<number, { p1?: boolean; p2?: boolean; p3?: boolean; ef?: boolean }> = {};
       setFilas(
         ests.map((e) => {
@@ -227,14 +266,34 @@ export function AsignacionNotasDocentePage() {
             p3: g ? toParcial(g.p3) : emptyParcial(),
             ef: g ? toParcial(g.ef) : emptyParcial(),
             instancia: g?.instancia ?? "",
+            elementos: Array.from({ length: cantidadElementos }, (_, index) => {
+              const key = `ec_${index + 1}`;
+              return {
+                p1: String(g?.p1?.[key] ?? ""),
+                p2: String(g?.p2?.[key] ?? ""),
+                p3: String(g?.p3?.[key] ?? ""),
+              };
+            }),
           };
         }),
       );
       setBloqueados(nextBloq);
+    } catch (error) {
+      setSelectedOferta(null);
+      setAdvertencia(
+        error instanceof Error
+          ? `No se pudieron cargar las calificaciones: ${error.message}`
+          : "No se pudieron cargar las calificaciones. Intente nuevamente.",
+      );
     } finally {
       setLoadingAlumnos(false);
     }
   };
+
+  const esCarreraModular = (() => {
+    const carrera = normalizarTexto(selectedOferta?.carrera_nombre || selectedCarrera || "");
+    return carrera.includes("ENFERMERIA") || carrera.includes("RAYOS X");
+  })();
 
   const esIngles =
     (selectedCarrera || selectedOferta?.carrera_nombre || "")
@@ -295,14 +354,135 @@ export function AsignacionNotasDocentePage() {
     );
   };
 
+  const updateNotaEC = (
+    filaIndex: number,
+    elementoIndex: number,
+    instancia: InstanciaElementoCompetencia,
+    valor: string,
+  ) => {
+    const fila = filas[filaIndex];
+    if (bloqueados[fila.estudiante_id]?.[instancia]) {
+      setAdvertencia("Esta instancia ya fue registrada y está bloqueada. Desbloquéela para editarla.");
+      return;
+    }
+    if (valor !== "" && (!Number.isFinite(Number(valor)) || Number(valor) < 0 || Number(valor) > 100)) {
+      setAdvertencia("La nota de cada Elemento de Competencia debe estar entre 0 y 100.");
+      return;
+    }
+    setFilas((prev) =>
+      prev.map((item, index) => {
+        if (index !== filaIndex) return item;
+        const elementos = [...item.elementos];
+        elementos[elementoIndex] = { ...elementos[elementoIndex], [instancia]: valor };
+        return { ...item, elementos };
+      }),
+    );
+  };
+
+  const cambiarCantidadEC = (cantidad: number) => {
+    if (!Number.isInteger(cantidad) || cantidad < 1) return;
+    if (
+      cantidad < cantidadEC &&
+      filas.some((fila) =>
+        fila.elementos.slice(cantidad).some((elemento) => elemento.p1 || elemento.p2 || elemento.p3),
+      )
+    ) {
+      setAdvertencia("No se puede reducir el número de E.C. mientras los elementos que se quitarían tengan notas.");
+      return;
+    }
+    setCantidadEC(cantidad);
+    setFilas((prev) =>
+      prev.map((fila) => ({
+        ...fila,
+        elementos: Array.from(
+          { length: cantidad },
+          (_, index) => fila.elementos[index] || { p1: "", p2: "", p3: "" },
+        ),
+      })),
+    );
+  };
+
   const esAnual = selectedOferta
     ? (selectedOferta.periodo_nombre || "").toUpperCase().includes("ANUAL")
     : false;
+  const opcionesEvaluacion: Array<[keyof typeof visibles, string]> = esCarreraModular
+    ? [
+        ["p1", "1ra instancia"],
+        ["p2", "2da instancia"],
+        ["p3", "3ra instancia"],
+      ]
+    : esIngles
+      ? [
+          ["p1", "1er Parcial"],
+          ["p2", "2do Parcial"],
+          ["ef", "Evaluación Final"],
+        ]
+      : [
+          ["p1", "1er Parcial"],
+          ["p2", "2do Parcial"],
+          ["p3", "3er Parcial"],
+          ...(esAnual ? [["ef", "Evaluación Final"] as [keyof typeof visibles, string]] : []),
+        ];
+  const cantidadInstanciasVisibles =
+    Number(visibles.p1) + Number(visibles.p2) + Number(visibles.p3);
 
   const exportarNotas = async (formato: "pdf" | "excel") => {
     if (!selectedOferta) return;
     setExportando(formato);
     try {
+      if (esCarreraModular) {
+        const evaluaciones = [
+          { key: "p1" as const, nombre: "1RA INSTANCIA" },
+          { key: "p2" as const, nombre: "2DA INSTANCIA" },
+          { key: "p3" as const, nombre: "3RA INSTANCIA" },
+        ];
+        const datos: DatosExportacionNotas = {
+          asignatura: selectedOferta.asignatura_nombre,
+          codigoAsignatura: selectedOferta.asignatura_codigo || "-",
+          carrera: selectedOferta.carrera_nombre || selectedCarrera || "Sin carrera",
+          docente: user?.nombre_completo || "Docente",
+          consultor: "-",
+          nivel: selectedOferta.nivel_nombre || "Sin nivel",
+          periodo: selectedOferta.periodo_nombre || "Sin periodo",
+          turno: selectedOferta.turno_nombre || "Sin turno",
+          grupo: selectedOferta.grupo_nombre || "Sin grupo",
+          regimen: "MÓDULOS",
+          componentes: Array.from({ length: cantidadEC }, (_, index) => ({
+            nombre: `ELEMENTO DE COMPETENCIA N°${index + 1}`,
+            subtitulo: "",
+            maximo: 100,
+          })),
+          evaluaciones: evaluaciones.map(({ nombre }) => nombre),
+          filas: filas.map((fila, index) => {
+            const resultado = calcularResultadoModular(fila, cantidadEC);
+            return {
+              numero: index + 1,
+              estudiante: fila.nombre_completo,
+              ci: fila.cedula_identidad,
+              evaluaciones: evaluaciones.map(({ key, nombre }) => {
+                const valores = fila.elementos.slice(0, cantidadEC).map((elemento) => num(elemento[key]));
+                return {
+                  nombre,
+                  valores,
+                  total: valores.reduce((suma, nota) => suma + nota, 0) / cantidadEC,
+                };
+              }),
+              notaFinalTotal: resultado.promedio,
+              instancia: "",
+              notaFinal: resultado.promedio,
+              literal: numeroALiteral(resultado.promedio),
+              observaciones: resultado.observaciones,
+            };
+          }),
+        };
+        if (formato === "pdf") {
+          await exportarNotasPdf(datos);
+        } else {
+          await exportarNotasExcel(datos);
+        }
+        return;
+      }
+
       const evaluaciones = esIngles
         ? [
             { key: "p1" as const, nombre: "PRIMER PARCIAL" },
@@ -387,8 +567,8 @@ export function AsignacionNotasDocentePage() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Portal Docente"
-        title="Asignación de Notas (Prototipo)"
-        description="Selecciona tu carrera y asignatura para visualizar la planilla de calificaciones y probar los cálculos."
+        title="Asignación de Notas"
+        description="Selecciona tu carrera y asignatura para registrar, clasificar y consultar las calificaciones."
       />
 
       {!selectedCarrera && (
@@ -489,7 +669,7 @@ export function AsignacionNotasDocentePage() {
               <ArrowLeft className="h-4 w-4" /> Volver a Asignaturas
             </button>
             <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
-              Modo Prototipo (solo cálculo en pantalla, sin guardar)
+              Calificaciones en línea
             </span>
           </div>
 
@@ -498,7 +678,7 @@ export function AsignacionNotasDocentePage() {
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="rounded-full bg-[#dc661f] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
-                    {esAnual ? "Régimen Anual" : "Régimen Semestral"}
+                    {esCarreraModular ? "Módulos" : esAnual ? "Régimen Anual" : "Régimen Semestral"}
                   </span>
                   <span className="text-xs text-slate-200">
                     {selectedOferta.carrera_nombre}
@@ -538,10 +718,16 @@ export function AsignacionNotasDocentePage() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mr-1">
-                Evaluaciones:
+                {esCarreraModular ? "Instancias:" : "Evaluaciones:"}
               </span>
               {(
-                (esIngles
+                (esCarreraModular
+                  ? [
+                      ["p1", "1ra instancia"],
+                      ["p2", "2da instancia"],
+                      ["p3", "3ra instancia"],
+                    ]
+                  : esIngles
                   ? [
                       ["p1", "1er Parcial"],
                       ["p2", "2do Parcial"],
@@ -570,6 +756,20 @@ export function AsignacionNotasDocentePage() {
                   </button>
                 );
               })}
+              {esCarreraModular && (
+                <label className="ml-2 inline-flex items-center gap-2 text-xs font-bold text-slate-600">
+                  N° de E.C.
+                  <input
+                    aria-label="Número de elementos de competencia"
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={cantidadEC}
+                    onChange={(event) => cambiarCantidadEC(Number(event.target.value))}
+                    className="w-16 rounded-lg border border-slate-200 px-2 py-1.5 text-center font-mono text-xs font-semibold outline-none focus:border-teal-500"
+                  />
+                </label>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -582,7 +782,7 @@ export function AsignacionNotasDocentePage() {
                     p1: visibles.p1,
                     p2: visibles.p2,
                     p3: visibles.p3,
-                    ef: esAnual && visibles.ef,
+                    ef: !esCarreraModular && esAnual && visibles.ef,
                   });
                   setConfirmandoEdicion(false);
                   setModalEditar(true);
@@ -602,7 +802,7 @@ export function AsignacionNotasDocentePage() {
                     p1: visibles.p1,
                     p2: visibles.p2,
                     p3: visibles.p3,
-                    ef: esAnual && visibles.ef,
+                    ef: !esCarreraModular && esAnual && visibles.ef,
                   });
                   setConfirmandoSubida(false);
                   setModalSubir(true);
@@ -653,6 +853,113 @@ export function AsignacionNotasDocentePage() {
             </div>
           )}
 
+          {esCarreraModular ? (
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-md">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-600">
+                  <tr>
+                    <th className="px-2 py-2.5 text-center" rowSpan={2}>N°</th>
+                    <th className="px-3 py-2.5" rowSpan={2}>Nombre de estudiantes</th>
+                    {Array.from({ length: cantidadEC }, (_, index) => (
+                      <th
+                        key={`ec-${index + 1}`}
+                        className="bg-sky-50 px-2 py-2 text-center"
+                        colSpan={[visibles.p1, visibles.p2, visibles.p3].filter(Boolean).length}
+                      >
+                        ELEMENTO DE COMPETENCIA N°{index + 1}
+                      </th>
+                    ))}
+                    <th className="px-3 py-2.5 text-center" rowSpan={2}>PROMEDIO NUMERAL</th>
+                    <th className="px-3 py-2.5 text-center" rowSpan={2}>PROMEDIO LITERAL</th>
+                  </tr>
+                  <tr>
+                    {Array.from({ length: cantidadEC }, (_, ecIndex) => (
+                      <Fragment key={`ec-instancias-${ecIndex + 1}`}>
+                        {visibles.p1 && <th className="px-2 py-2 text-center">1ra</th>}
+                        {visibles.p2 && <th className="px-2 py-2 text-center">2da</th>}
+                        {visibles.p3 && <th className="px-2 py-2 text-center">3ra</th>}
+                      </Fragment>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loadingAlumnos ? (
+                    <tr>
+                      <td colSpan={2 + cantidadEC * cantidadInstanciasVisibles + 2} className="px-4 py-8 text-center text-slate-400">
+                        Cargando estudiantes...
+                      </td>
+                    </tr>
+                  ) : filas.length === 0 ? (
+                    <tr>
+                      <td colSpan={2 + cantidadEC * cantidadInstanciasVisibles + 2} className="px-4 py-8 text-center text-slate-400">
+                        No hay estudiantes inscritos en esta asignatura.
+                      </td>
+                    </tr>
+                  ) : (
+                    filas.map((fila, filaIndex) => {
+                      const resultado = calcularResultadoModular(fila, cantidadEC);
+                      const instancias: Array<[InstanciaElementoCompetencia, string, boolean]> = [
+                        ["p1", "1ra", visibles.p1],
+                        ["p2", "2da", visibles.p2],
+                        ["p3", "3ra", visibles.p3],
+                      ];
+                      return (
+                        <tr key={fila.estudiante_id} className="hover:bg-slate-50/70">
+                          <td className="px-2 py-2 text-center font-bold text-slate-500">{filaIndex + 1}</td>
+                          <td className="px-3 py-2 min-w-[190px]">
+                            <p className="font-bold text-slate-800">{fila.nombre_completo}</p>
+                            <p className="text-[10px] text-slate-400">CI: {fila.cedula_identidad}</p>
+                          </td>
+                          {Array.from({ length: cantidadEC }, (_, ecIndex) => (
+                            <Fragment key={`ec-${ecIndex + 1}`}>
+                              {instancias.filter(([, , visible]) => visible).map(([key, label]) => {
+                                const isLocked = Boolean(bloqueados[fila.estudiante_id]?.[key]);
+                                return (
+                                  <td key={`${ecIndex}-${key}`} className="px-1 py-1.5 text-center">
+                                    <input
+                                      aria-label={`${fila.nombre_completo}, E.C. ${ecIndex + 1}, ${label} instancia`}
+                                      type="number"
+                                      min={0}
+                                      max={100}
+                                      step="any"
+                                      placeholder="—"
+                                      disabled={isLocked}
+                                      value={fila.elementos[ecIndex]?.[key] ?? ""}
+                                      onChange={(event) =>
+                                        updateNotaEC(filaIndex, ecIndex, key, event.target.value)
+                                      }
+                                      title={isLocked ? "Instancia registrada y bloqueada" : undefined}
+                                      className={`w-14 rounded-lg border px-1 py-1.5 text-center font-mono text-[11px] font-semibold outline-none ${isLocked
+                                        ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500"
+                                        : "border-slate-200 bg-slate-50/60 text-slate-800 focus:border-[#dc661f] focus:bg-white focus:ring-2 focus:ring-[#dc661f]/20"
+                                        }`}
+                                    />
+                                  </td>
+                                );
+                              })}
+                            </Fragment>
+                          ))}
+                          <td className="px-3 py-2 text-center font-mono font-bold text-slate-800">
+                            {resultado.promedio}
+                          </td>
+                          <td className="px-3 py-2 text-center">
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${resultado.aprobado
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-red-50 text-red-700"
+                                }`}
+                            >
+                              {resultado.observaciones}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : (
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-md">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-600">
@@ -820,6 +1127,7 @@ export function AsignacionNotasDocentePage() {
               </tbody>
             </table>
           </div>
+          )}
         </div>
       )}
 
@@ -919,7 +1227,7 @@ export function AsignacionNotasDocentePage() {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                      2. ¿Qué evaluaciones deseas subir?
+                      2. ¿Qué {esCarreraModular ? "instancias" : "evaluaciones"} deseas subir?
                     </label>
                     <button
                       type="button"
@@ -928,23 +1236,16 @@ export function AsignacionNotasDocentePage() {
                           p1: true,
                           p2: true,
                           p3: true,
-                          ef: esAnual,
+                          ef: !esCarreraModular && esAnual,
                         })
                       }
                       className="text-[11px] font-bold text-[#1e3a5f] underline"
                     >
-                      Todos los parciales
+                      {esCarreraModular ? "Todas las instancias" : "Todos los parciales"}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {(
-                      [
-                        ["p1", "1er Parcial"],
-                        ["p2", "2do Parcial"],
-                        ["p3", "3er Parcial"],
-                        ...(esAnual ? [["ef", "Evaluación Final"] as const] : []),
-                      ] as const
-                    ).map(([key, label]) => {
+                    {opcionesEvaluacion.map(([key, label]) => {
                       const active = parcialesASubir[key];
                       return (
                         <button
@@ -1033,15 +1334,33 @@ export function AsignacionNotasDocentePage() {
                         const itemsToSave = filas
                           .filter((f) => estudiantesSeleccionados.includes(f.estudiante_id))
                           .map((f) => {
-                            const { notaFinal, aprobado } = calcularResultadoNota(f, esIngles, esAnual);
+                            let notaFinal: number;
+                            let aprobado: boolean;
+                            if (esCarreraModular) {
+                              const resultado = calcularResultadoModular(f, cantidadEC);
+                              notaFinal = resultado.promedio;
+                              aprobado = resultado.aprobado;
+                            } else {
+                              const resultado = calcularResultadoNota(f, esIngles, esAnual);
+                              notaFinal = resultado.notaFinal;
+                              aprobado = resultado.aprobado;
+                            }
                             const bl = nextBloq[f.estudiante_id] || {};
+                            const serializarInstancia = (instancia: InstanciaElementoCompetencia) =>
+                              Object.fromEntries([
+                                ...f.elementos.slice(0, cantidadEC).map((elemento, index) => [
+                                  `ec_${index + 1}`,
+                                  elemento[instancia],
+                                ]),
+                                ["cantidad_elementos_competencia", String(cantidadEC)],
+                              ]);
                             return {
                               estudiante_id: f.estudiante_id,
-                              p1: { ...f.p1 },
-                              p2: { ...f.p2 },
-                              p3: { ...f.p3 },
-                              ef: { ...f.ef },
-                              instancia: f.instancia,
+                              p1: esCarreraModular ? serializarInstancia("p1") : { ...f.p1 },
+                              p2: esCarreraModular ? serializarInstancia("p2") : { ...f.p2 },
+                              p3: esCarreraModular ? serializarInstancia("p3") : { ...f.p3 },
+                              ef: esCarreraModular ? {} : { ...f.ef },
+                              instancia: esCarreraModular ? "" : f.instancia,
                               p1_locked: Boolean(bl.p1),
                               p2_locked: Boolean(bl.p2),
                               p3_locked: Boolean(bl.p3),
@@ -1058,8 +1377,12 @@ export function AsignacionNotasDocentePage() {
                         setMensajeExito(
                           `Notas guardadas en el sistema y bloqueadas para ${estudiantesSeleccionados.length} estudiante(s). Ya son visibles para Estudiante y Administrador.`
                         );
-                      } catch {
-                        setAdvertencia("No se pudieron guardar las notas en el servidor. Intente nuevamente.");
+                      } catch (error) {
+                        setAdvertencia(
+                          error instanceof Error
+                            ? `No se pudieron guardar las notas: ${error.message}`
+                            : "No se pudieron guardar las notas en el servidor. Intente nuevamente.",
+                        );
                       } finally {
                         setGuardandoNotas(false);
                       }
@@ -1169,7 +1492,7 @@ export function AsignacionNotasDocentePage() {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                      2. ¿Qué evaluaciones deseas desbloquear para editar?
+                      2. ¿Qué {esCarreraModular ? "instancias" : "evaluaciones"} deseas desbloquear para editar?
                     </label>
                     <button
                       type="button"
@@ -1178,23 +1501,16 @@ export function AsignacionNotasDocentePage() {
                           p1: true,
                           p2: true,
                           p3: true,
-                          ef: esAnual,
+                          ef: !esCarreraModular && esAnual,
                         })
                       }
                       className="text-[11px] font-bold text-[#1e3a5f] underline"
                     >
-                      Todos los parciales
+                      {esCarreraModular ? "Todas las instancias" : "Todos los parciales"}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {(
-                      [
-                        ["p1", "1er Parcial"],
-                        ["p2", "2do Parcial"],
-                        ["p3", "3er Parcial"],
-                        ...(esAnual ? [["ef", "Evaluación Final"] as const] : []),
-                      ] as const
-                    ).map(([key, label]) => {
+                    {opcionesEvaluacion.map(([key, label]) => {
                       const active = parcialesASubir[key];
                       return (
                         <button

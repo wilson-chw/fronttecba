@@ -3410,11 +3410,13 @@ export async function fetchMisAsistencias(): Promise<EstudianteAsistenciasRespon
 }
 
 export interface EstudianteCalificacionParcial {
-  oferta_asignatura_id: number;
+  inscripcion_id?: number;
+  oferta_asignatura_id: number | null;
   asignatura_nombre: string;
   asignatura_codigo: string;
   carrera_nombre: string;
   periodo_nombre: string;
+  gestion?: string | null;
   p1_total: number | null;
   p2_total: number | null;
   p3_total: number | null;
