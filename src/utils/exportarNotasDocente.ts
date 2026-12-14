@@ -106,7 +106,7 @@ function valoresTabla(datos: DatosExportacionNotas) {
         datos.evaluaciones.map((evaluacion) => `${evaluacion} - ${componente.nombre}`),
       ),
       "PROMEDIO NUMERAL",
-      "PROMEDIO LITERAL",
+      "ESTADO",
     ];
     const filas = datos.filas.map((fila) => [
       fila.numero,

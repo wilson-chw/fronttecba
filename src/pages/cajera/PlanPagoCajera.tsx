@@ -820,6 +820,16 @@ export function PlanPagoCajeraPage() {
     [pagos],
   );
 
+  // Saldo de planes ya registrados para el estudiante (deuda anterior real).
+  const deudaRegistrada = useMemo(
+    () =>
+      planesExistentesEstudiante.reduce(
+        (sum, plan) => sum + Number(plan.saldo || 0),
+        0,
+      ),
+    [planesExistentesEstudiante],
+  );
+
   // Aplica los pagos/anticipos a los cargos iniciales y luego a las cuotas,
   // para que el PDF oficial muestre exactamente lo que falta pagar.
   const planAplicado = useMemo(() => {
@@ -1808,7 +1818,7 @@ export function PlanPagoCajeraPage() {
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      {totalBecaPlan > 0 ? "Total con beca" : "Total plan"}
+                      {totalBecaPlan > 0 ? "Total nuevo plan con beca" : "Total nuevo plan"}
                     </p>
                     <p className="mt-0.5 text-sm font-black text-slate-800">
                       Bs {(saldoEstudiantePlan + planAplicado.anticipoAplicado).toFixed(2)}
@@ -1819,10 +1829,27 @@ export function PlanPagoCajeraPage() {
                     <p className="mt-0.5 text-sm font-black text-emerald-700">Bs {totalPagado.toFixed(2)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Saldo</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Saldo nuevo plan</p>
                     <p className="mt-0.5 text-sm font-black text-orange-700">Bs {saldoEstudiantePlan.toFixed(2)}</p>
                   </div>
                 </div>
+                <div className="mt-2 flex items-center justify-between rounded-lg bg-white/80 px-2.5 py-1.5 text-[10px]">
+                  <span className="text-slate-500">Deuda anterior registrada</span>
+                  <span className={`font-black ${deudaRegistrada > 0.005 ? "text-red-700" : "text-emerald-700"}`}>
+                    Bs {deudaRegistrada.toFixed(2)}
+                  </span>
+                </div>
+                {deudaRegistrada <= 0.005 ? (
+                  <p className="mt-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-700">
+                    El estudiante no tiene deuda pendiente en planes anteriores. El saldo mostrado corresponde al
+                    nuevo plan que se va a generar.
+                  </p>
+                ) : (
+                  <p className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">
+                    El estudiante tiene Bs {deudaRegistrada.toFixed(2)} pendientes en planes anteriores. Este cálculo
+                    corresponde al nuevo plan.
+                  </p>
+                )}
                 {totalBecaPlan > 0 && (
                   <p className="mt-1.5 text-center text-[10px] font-semibold text-violet-700">
                     Gran total base Bs {calculos.granTotalPlan.toFixed(2)} − beca Bs {totalBecaPlan.toFixed(2)}

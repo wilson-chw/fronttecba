@@ -137,22 +137,32 @@ function obtenerCantidadECConfigurada(oferta: AsignaturaDocente): number | null 
   return null;
 }
 
-function calcularResultadoModular(fila: FilaNotaEstudiante, cantidadEC: number) {
-  if (cantidadEC < 1) {
-    return {
-      notasPorElemento: [],
-      promedio: 0,
-      aprobado: false,
-      observaciones: "REPROBADO",
-    };
-  }
-  const notasPorElemento = fila.elementos.slice(0, cantidadEC).map((elemento) => {
-    const notasRendidas = [elemento.p1, elemento.p2, elemento.p3].filter((nota) => nota !== "");
-    const ultimaNota = notasRendidas[notasRendidas.length - 1];
-    return ultimaNota === undefined ? 0 : num(ultimaNota);
-  });
-  const promedio = notasPorElemento.reduce((suma, nota) => suma + nota, 0) / cantidadEC;
-  const aprobado = promedio >= 51;
+function notaElemento(fila: FilaNotaEstudiante, index: number): number | null {
+  const elemento = fila.elementos[index];
+  if (!elemento) return null;
+  const notas = [elemento.p1, elemento.p2, elemento.p3]
+    .map((nota) => String(nota ?? "").trim())
+    .filter((nota) => nota !== "");
+  if (notas.length === 0) return null;
+  const ultima = Number(notas[notas.length - 1]);
+  return Number.isFinite(ultima) ? ultima : null;
+}
+
+function calcularResultadoModular(
+  fila: FilaNotaEstudiante,
+  cantidadEC: number,
+  indicesVisibles?: number[],
+  minimoAprobacion = 61,
+) {
+  const indices = (indicesVisibles ?? Array.from({ length: cantidadEC }, (_, index) => index))
+    .filter((index) => index >= 0 && index < cantidadEC);
+  const notasPorElemento = indices
+    .map((index) => notaElemento(fila, index))
+    .filter((nota): nota is number => nota !== null);
+  const promedio = notasPorElemento.length > 0
+    ? Math.round((notasPorElemento.reduce((suma, nota) => suma + nota, 0) / notasPorElemento.length) * 100) / 100
+    : 0;
+  const aprobado = promedio >= minimoAprobacion;
   return {
     notasPorElemento,
     promedio,
@@ -160,6 +170,7 @@ function calcularResultadoModular(fila: FilaNotaEstudiante, cantidadEC: number) 
     observaciones: aprobado ? "APROBADO" : "REPROBADO",
   };
 }
+
 
 function calcularResultadoNota(fila: FilaNotaEstudiante, esIngles: boolean, esAnual: boolean) {
   const t1 = sumParcial(fila.p1);
@@ -240,7 +251,7 @@ export function AsignacionNotasDocentePage() {
   const [loadingAlumnos, setLoadingAlumnos] = useState(false);
   const [filas, setFilas] = useState<FilaNotaEstudiante[]>([]);
   const [cantidadEC, setCantidadEC] = useState(4);
-  const [elementoSeleccionado, setElementoSeleccionado] = useState(0);
+  const [elementosVisibles, setElementosVisibles] = useState<boolean[]>([]);
   const [visibles, setVisibles] = useState({ p1: true, p2: false, p3: false, ef: false });
   const [advertencia, setAdvertencia] = useState<string | null>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
@@ -250,6 +261,8 @@ export function AsignacionNotasDocentePage() {
   const [bloqueados, setBloqueados] = useState<
     Record<number, { p1?: boolean; p2?: boolean; p3?: boolean; ef?: boolean }>
   >({});
+  // Bloqueo por Elemento de Competencia (Rayos X / Enfermería): estudiante -> E.C. -> bloqueado
+  const [bloqueadosEC, setBloqueadosEC] = useState<Record<number, Record<number, boolean>>>({});
 
   // Modal de Registrar / Subir Notas
   const [modalSubir, setModalSubir] = useState(false);
@@ -261,12 +274,14 @@ export function AsignacionNotasDocentePage() {
     p3: boolean;
     ef: boolean;
   }>({ p1: true, p2: false, p3: false, ef: false });
+  const [competenciasASubir, setCompetenciasASubir] = useState<number[]>([]);
   const [confirmandoSubida, setConfirmandoSubida] = useState(false);
   const [guardandoNotas, setGuardandoNotas] = useState(false);
 
   // Modal de Editar Notas (desbloquear parciales)
   const [modalEditar, setModalEditar] = useState(false);
   const [confirmandoEdicion, setConfirmandoEdicion] = useState(false);
+  const [competenciasAEditar, setCompetenciasAEditar] = useState<number[]>([]);
 
   useEffect(() => {
     if (!advertencia) return;
@@ -303,7 +318,6 @@ export function AsignacionNotasDocentePage() {
 
   const handleSelectOferta = async (oferta: AsignaturaDocente) => {
     setSelectedOferta(oferta);
-    setElementoSeleccionado(0);
     setLoadingAlumnos(true);
     try {
       const [det, guardados] = await Promise.all([
@@ -319,7 +333,9 @@ export function AsignacionNotasDocentePage() {
         .find((cantidad) => Number.isInteger(cantidad) && cantidad >= 1 && cantidad <= 6);
       const cantidadElementos = cantidadECConfigurada ?? cantidadGuardada ?? 0;
       setCantidadEC(cantidadElementos);
+      setElementosVisibles(Array.from({ length: cantidadElementos }, () => true));
       const nextBloq: Record<number, { p1?: boolean; p2?: boolean; p3?: boolean; ef?: boolean }> = {};
+      const nextBloqEC: Record<number, Record<number, boolean>> = {};
       setFilas(
         ests.map((e) => {
           const g = mapGuardados.get(e.estudiante_id);
@@ -330,6 +346,19 @@ export function AsignacionNotasDocentePage() {
               p3: g.p3_locked,
               ef: g.ef_locked,
             };
+            const ecLocksGuardados = g.ec_locked || {};
+            const ecMap: Record<number, boolean> = {};
+            for (let index = 0; index < cantidadElementos; index += 1) {
+              const key = `ec_${index + 1}`;
+              const lockGuardado = ecLocksGuardados[key];
+              const tieneNota = [g.p1, g.p2, g.p3].some(
+                (src) => String(src?.[key] ?? "").trim() !== "",
+              );
+              ecMap[index] = lockGuardado !== undefined
+                ? Boolean(lockGuardado)
+                : tieneNota && Boolean(g.p1_locked || g.p2_locked || g.p3_locked);
+            }
+            nextBloqEC[e.estudiante_id] = ecMap;
           }
           const toParcial = (src?: Record<string, string>): ParcialNotas => ({
             tekno: String(src?.tekno ?? ""),
@@ -359,6 +388,7 @@ export function AsignacionNotasDocentePage() {
         }),
       );
       setBloqueados(nextBloq);
+      setBloqueadosEC(nextBloqEC);
     } catch (error) {
       setSelectedOferta(null);
       setAdvertencia(
@@ -442,8 +472,15 @@ export function AsignacionNotasDocentePage() {
     valor: string,
   ) => {
     const fila = filas[filaIndex];
-    if (bloqueados[fila.estudiante_id]?.[instancia]) {
-      setAdvertencia("Esta instancia ya fue registrada y está bloqueada. Desbloquéela para editarla.");
+    const estaBloqueada = esCarreraModular
+      ? Boolean(bloqueadosEC[fila.estudiante_id]?.[elementoIndex])
+      : Boolean(bloqueados[fila.estudiante_id]?.[instancia]);
+    if (estaBloqueada) {
+      setAdvertencia(
+        esCarreraModular
+          ? "Este E.C. ya fue registrado y está bloqueado. Usá 'Editar Notas' para habilitarlo."
+          : "Esta instancia ya fue registrada y está bloqueada. Desbloquéela para editarla.",
+      );
       return;
     }
     if (valor !== "" && (!Number.isFinite(Number(valor)) || Number(valor) < 0 || Number(valor) > 100)) {
@@ -472,7 +509,9 @@ export function AsignacionNotasDocentePage() {
       return;
     }
     setCantidadEC(cantidad);
-    setElementoSeleccionado((actual) => Math.min(actual, Math.max(cantidad - 1, 0)));
+    setElementosVisibles((prev) =>
+      Array.from({ length: cantidad }, (_, index) => prev[index] !== false),
+    );
     setFilas((prev) =>
       prev.map((fila) => ({
         ...fila,
@@ -490,6 +529,27 @@ export function AsignacionNotasDocentePage() {
   const cantidadECConfigurada = selectedOferta
     ? obtenerCantidadECConfigurada(selectedOferta)
     : null;
+
+  const indicesVisibles = useMemo(
+    () =>
+      elementosVisibles
+        .map((visible, index) => (visible ? index : -1))
+        .filter((index) => index >= 0 && index < cantidadEC),
+    [elementosVisibles, cantidadEC],
+  );
+
+  const toggleElementoVisible = (index: number) => {
+    setElementosVisibles((prev) => {
+      const next = prev.map((visible, i) => (i === index ? !visible : visible));
+      if (!next.some(Boolean)) return prev;
+      return next;
+    });
+  };
+
+  const mostrarTodosLosElementos = () => {
+    setElementosVisibles(Array.from({ length: cantidadEC }, () => true));
+  };
+
   const opcionesEvaluacion: Array<[keyof typeof visibles, string]> = esCarreraModular
     ? [
         ["p1", "1ra instancia"],
@@ -518,6 +578,9 @@ export function AsignacionNotasDocentePage() {
           { key: "p2" as const, nombre: "2DA INSTANCIA" },
           { key: "p3" as const, nombre: "3RA INSTANCIA" },
         ];
+        const indicesExportar = indicesVisibles.length > 0
+          ? indicesVisibles
+          : Array.from({ length: cantidadEC }, (_, index) => index);
         const datos: DatosExportacionNotas = {
           estructuraModular: true,
           asignatura: selectedOferta.asignatura_nombre,
@@ -530,24 +593,26 @@ export function AsignacionNotasDocentePage() {
           turno: selectedOferta.turno_nombre || "Sin turno",
           grupo: selectedOferta.grupo_nombre || "Sin grupo",
           regimen: "MÓDULOS",
-          componentes: Array.from({ length: cantidadEC }, (_, index) => ({
+          componentes: indicesExportar.map((index) => ({
             nombre: `ELEMENTO DE COMPETENCIA N°${index + 1}`,
             subtitulo: "",
             maximo: 100,
           })),
           evaluaciones: evaluaciones.map(({ nombre }) => nombre),
           filas: filas.map((fila, index) => {
-            const resultado = calcularResultadoModular(fila, cantidadEC);
+            const resultado = calcularResultadoModular(fila, cantidadEC, indicesExportar);
             return {
               numero: index + 1,
               estudiante: fila.nombre_completo,
               ci: fila.cedula_identidad,
               evaluaciones: evaluaciones.map(({ key, nombre }) => {
-                const valores = fila.elementos.slice(0, cantidadEC).map((elemento) => num(elemento[key]));
+                const valores = indicesExportar.map((ecIndex) => num(fila.elementos[ecIndex]?.[key]));
                 return {
                   nombre,
                   valores,
-                  total: valores.reduce((suma, nota) => suma + nota, 0) / cantidadEC,
+                  total: valores.length > 0
+                    ? valores.reduce((suma, nota) => suma + nota, 0) / valores.length
+                    : 0,
                 };
               }),
               notaFinalTotal: resultado.promedio,
@@ -844,23 +909,34 @@ export function AsignacionNotasDocentePage() {
               </div>
               {esCarreraModular && cantidadEC > 0 && (
                 <div className="ml-2 flex flex-wrap items-center gap-1.5 border-l border-slate-200 pl-3">
-                  <span className="mr-1 text-xs font-bold text-slate-600">Elemento:</span>
-                  {Array.from({ length: cantidadEC }, (_, index) => (
-                    <button
-                      key={`seleccionar-ec-${index + 1}`}
-                      type="button"
-                      aria-pressed={elementoSeleccionado === index}
-                      aria-label={`Mostrar elemento de competencia número ${index + 1}`}
-                      onClick={() => setElementoSeleccionado(index)}
-                      className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all ${
-                        elementoSeleccionado === index
-                          ? "bg-sky-100 text-sky-800 ring-1 ring-sky-300"
-                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                      }`}
-                    >
-                      E.C. N°{index + 1}
-                    </button>
-                  ))}
+                  <span className="mr-1 text-xs font-bold text-slate-600">Elementos:</span>
+                  {Array.from({ length: cantidadEC }, (_, index) => {
+                    const activo = elementosVisibles[index] !== false;
+                    return (
+                      <button
+                        key={`seleccionar-ec-${index + 1}`}
+                        type="button"
+                        aria-pressed={activo}
+                        aria-label={`${activo ? "Ocultar" : "Mostrar"} elemento de competencia número ${index + 1}`}
+                        title={activo ? "Ocultar de la tabla y de la exportación" : "Mostrar en la tabla y en la exportación"}
+                        onClick={() => toggleElementoVisible(index)}
+                        className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all ${
+                          activo
+                            ? "bg-sky-100 text-sky-800 ring-1 ring-sky-300"
+                            : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                        }`}
+                      >
+                        {activo ? "✓ " : ""}E.C. N°{index + 1}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={mostrarTodosLosElementos}
+                    className="rounded-lg px-2 py-1.5 text-[11px] font-bold text-[#1e3a5f] underline"
+                  >
+                    Todos
+                  </button>
                 </div>
               )}
               {esCarreraModular && (
@@ -898,6 +974,20 @@ export function AsignacionNotasDocentePage() {
                     p3: esCarreraModular || visibles.p3,
                     ef: !esCarreraModular && esAnual && visibles.ef,
                   });
+                  if (esCarreraModular) {
+                    const bloqueadas = new Set<number>();
+                    for (const f of filas) {
+                      const locks = bloqueadosEC[f.estudiante_id] || {};
+                      for (const [idx, locked] of Object.entries(locks)) {
+                        if (locked) bloqueadas.add(Number(idx));
+                      }
+                    }
+                    setCompetenciasAEditar(
+                      bloqueadas.size > 0
+                        ? Array.from(bloqueadas).sort((a, b) => a - b)
+                        : Array.from({ length: cantidadEC }, (_, index) => index),
+                    );
+                  }
                   setConfirmandoEdicion(false);
                   setModalEditar(true);
                 }}
@@ -918,6 +1008,30 @@ export function AsignacionNotasDocentePage() {
                     p3: esCarreraModular || visibles.p3,
                     ef: !esCarreraModular && esAnual && visibles.ef,
                   });
+                  if (esCarreraModular) {
+                    const ecsConDatos = Array.from(
+                      new Set(
+                        filas.flatMap((f) =>
+                          f.elementos.map((elemento, index) =>
+                            [elemento.p1, elemento.p2, elemento.p3].some(
+                              (valor) => String(valor ?? "").trim() !== "",
+                            )
+                              ? index
+                              : -1,
+                          ),
+                        ),
+                      ),
+                    )
+                      .filter((index) => index >= 0)
+                      .sort((a, b) => a - b);
+                    setCompetenciasASubir(
+                      ecsConDatos.length > 0
+                        ? ecsConDatos
+                        : indicesVisibles.length > 0
+                          ? indicesVisibles
+                          : Array.from({ length: cantidadEC }, (_, index) => index),
+                    );
+                  }
                   setConfirmandoSubida(false);
                   setModalSubir(true);
                 }}
@@ -932,7 +1046,7 @@ export function AsignacionNotasDocentePage() {
                 disabled={exportando !== null || filas.length === 0 || (esCarreraModular && cantidadEC === 0)}
                 onClick={() => void exportarNotas("pdf")}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-extrabold text-rose-700 shadow-sm transition hover:bg-rose-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-                title="Descargar todas las notas en PDF"
+                title={esCarreraModular ? "Descargar PDF de los E.C. marcados" : "Descargar todas las notas en PDF"}
               >
                 <FileText className="h-3.5 w-3.5" />
                 {exportando === "pdf" ? "Generando PDF..." : "Exportar PDF"}
@@ -943,7 +1057,7 @@ export function AsignacionNotasDocentePage() {
                 disabled={exportando !== null || filas.length === 0 || (esCarreraModular && cantidadEC === 0)}
                 onClick={() => void exportarNotas("excel")}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-xs font-extrabold text-emerald-700 shadow-sm transition hover:bg-emerald-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-                title="Descargar todas las notas en Excel"
+                title={esCarreraModular ? "Descargar Excel de los E.C. marcados" : "Descargar todas las notas en Excel"}
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 {exportando === "excel" ? "Generando Excel..." : "Exportar Excel"}
@@ -967,6 +1081,13 @@ export function AsignacionNotasDocentePage() {
             </div>
           )}
 
+          {esCarreraModular && cantidadEC > 0 && (
+            <p className="text-[10px] font-semibold text-slate-500">
+              El promedio y estado se calculan con los E.C. marcados. Al registrar, la nota final usa todos los E.C.
+              calificados. Mínimo aprobatorio: 61.
+            </p>
+          )}
+
           {esCarreraModular ? (
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-md">
               <table className="w-full text-left text-xs">
@@ -974,43 +1095,41 @@ export function AsignacionNotasDocentePage() {
                   <tr>
                     <th className="px-2 py-2.5 text-center" rowSpan={2}>N°</th>
                     <th className="px-3 py-2.5" rowSpan={2}>Nombre de estudiantes</th>
-                    {cantidadEC > 0 && (
-                      <th
-                        className="bg-sky-50 px-2 py-2 text-center"
-                        colSpan={3}
-                      >
-                        ELEMENTO DE COMPETENCIA N°{elementoSeleccionado + 1}
+                    {indicesVisibles.map((ecIndex) => (
+                      <th key={`ec-head-${ecIndex}`} className="bg-sky-50 px-2 py-2 text-center" colSpan={3}>
+                        ELEMENTO DE COMPETENCIA N°{ecIndex + 1}
                       </th>
-                    )}
+                    ))}
                     <th className="px-3 py-2.5 text-center" rowSpan={2}>PROMEDIO NUMERAL</th>
                     <th className="px-3 py-2.5 text-center" rowSpan={2}>PROMEDIO LITERAL</th>
+                    <th className="px-3 py-2.5 text-center" rowSpan={2}>ESTADO</th>
                   </tr>
                   <tr>
-                    {cantidadEC > 0 && (
-                      <>
+                    {indicesVisibles.map((ecIndex) => (
+                      <Fragment key={`ec-sub-${ecIndex}`}>
                         <th className="px-2 py-2 text-center">1RA</th>
                         <th className="px-2 py-2 text-center">2DA</th>
                         <th className="px-2 py-2 text-center">3RA</th>
-                      </>
-                    )}
+                      </Fragment>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {loadingAlumnos ? (
                     <tr>
-                      <td colSpan={2 + (cantidadEC > 0 ? 3 : 0) + 2} className="px-4 py-8 text-center text-slate-400">
+                      <td colSpan={2 + indicesVisibles.length * 3 + 3} className="px-4 py-8 text-center text-slate-400">
                         Cargando estudiantes...
                       </td>
                     </tr>
                   ) : filas.length === 0 ? (
                     <tr>
-                      <td colSpan={2 + (cantidadEC > 0 ? 3 : 0) + 2} className="px-4 py-8 text-center text-slate-400">
+                      <td colSpan={2 + indicesVisibles.length * 3 + 3} className="px-4 py-8 text-center text-slate-400">
                         No hay estudiantes inscritos en esta asignatura.
                       </td>
                     </tr>
                   ) : (
                     filas.map((fila, filaIndex) => {
-                      const resultado = calcularResultadoModular(fila, cantidadEC);
+                      const resultado = calcularResultadoModular(fila, cantidadEC, indicesVisibles);
                       const instancias: Array<[InstanciaElementoCompetencia, string]> = [
                         ["p1", "1ra"],
                         ["p2", "2da"],
@@ -1023,34 +1142,38 @@ export function AsignacionNotasDocentePage() {
                             <p className="font-bold text-slate-800">{fila.nombre_completo}</p>
                             <p className="text-[10px] text-slate-400">CI: {fila.cedula_identidad}</p>
                           </td>
-                          {cantidadEC > 0 &&
+                          {indicesVisibles.map((ecIndex) =>
                             instancias.map(([key, label]) => {
-                                const isLocked = Boolean(bloqueados[fila.estudiante_id]?.[key]);
-                                return (
-                                  <td key={`${elementoSeleccionado}-${key}`} className="px-1 py-1.5 text-center">
-                                    <input
-                                      aria-label={`${fila.nombre_completo}, E.C. ${elementoSeleccionado + 1}, ${label} instancia`}
-                                      type="number"
-                                      min={0}
-                                      max={100}
-                                      step="any"
-                                      placeholder="—"
-                                      disabled={isLocked}
-                                      value={fila.elementos[elementoSeleccionado]?.[key] ?? ""}
-                                      onChange={(event) =>
-                                        updateNotaEC(filaIndex, elementoSeleccionado, key, event.target.value)
-                                      }
-                                      title={isLocked ? "Instancia registrada y bloqueada" : undefined}
-                                      className={`w-14 rounded-lg border px-1 py-1.5 text-center font-mono text-[11px] font-semibold outline-none ${isLocked
-                                        ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500"
-                                        : "border-slate-200 bg-slate-50/60 text-slate-800 focus:border-[#dc661f] focus:bg-white focus:ring-2 focus:ring-[#dc661f]/20"
-                                        }`}
-                                    />
-                                  </td>
-                                );
-                            })}
+                              const isLocked = Boolean(bloqueadosEC[fila.estudiante_id]?.[ecIndex]);
+                              return (
+                                <td key={`${ecIndex}-${key}`} className="px-1 py-1.5 text-center">
+                                  <input
+                                    aria-label={`${fila.nombre_completo}, E.C. ${ecIndex + 1}, ${label} instancia`}
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step="any"
+                                    placeholder="—"
+                                    disabled={isLocked}
+                                    value={fila.elementos[ecIndex]?.[key] ?? ""}
+                                    onChange={(event) =>
+                                      updateNotaEC(filaIndex, ecIndex, key, event.target.value)
+                                    }
+                                    title={isLocked ? "Instancia registrada y bloqueada" : undefined}
+                                    className={`w-14 rounded-lg border px-1 py-1.5 text-center font-mono text-[11px] font-semibold outline-none ${isLocked
+                                      ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500"
+                                      : "border-slate-200 bg-slate-50/60 text-slate-800 focus:border-[#dc661f] focus:bg-white focus:ring-2 focus:ring-[#dc661f]/20"
+                                      }`}
+                                  />
+                                </td>
+                              );
+                            }),
+                          )}
                           <td className="px-3 py-2 text-center font-mono font-bold text-slate-800">
-                            {cantidadEC > 0 ? resultado.promedio : "—"}
+                            {cantidadEC > 0 && indicesVisibles.length > 0 ? resultado.promedio : "—"}
+                          </td>
+                          <td className="px-3 py-2 text-center text-[10px] font-bold text-slate-700">
+                            {cantidadEC > 0 && indicesVisibles.length > 0 ? numeroALiteral(resultado.promedio) : "—"}
                           </td>
                           <td className="px-3 py-2 text-center">
                             <span
@@ -1059,7 +1182,7 @@ export function AsignacionNotasDocentePage() {
                                 : "bg-red-50 text-red-700"
                                 }`}
                             >
-                              {cantidadEC > 0 ? resultado.observaciones : "CONFIGURAR E.C."}
+                              {cantidadEC > 0 && indicesVisibles.length > 0 ? resultado.observaciones : "SIN E.C."}
                             </span>
                           </td>
                         </tr>
@@ -1333,48 +1456,80 @@ export function AsignacionNotasDocentePage() {
                   )}
                 </div>
 
-                {/* Paso 2: Elegir parciales */}
+                {/* Paso 2: Elegir competencias (modular) o parciales */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                      2. ¿Qué {esCarreraModular ? "instancias" : "evaluaciones"} deseas subir?
+                      2. ¿Qué {esCarreraModular ? "competencias deseas registrar y bloquear" : "evaluaciones deseas subir"}?
                     </label>
                     <button
                       type="button"
-                      onClick={() =>
-                        setParcialesASubir({
-                          p1: true,
-                          p2: true,
-                          p3: true,
-                          ef: !esCarreraModular && esAnual,
-                        })
-                      }
+                      onClick={() => {
+                        if (esCarreraModular) {
+                          setCompetenciasASubir(Array.from({ length: cantidadEC }, (_, index) => index));
+                        } else {
+                          setParcialesASubir({
+                            p1: true,
+                            p2: true,
+                            p3: true,
+                            ef: !esCarreraModular && esAnual,
+                          });
+                        }
+                      }}
                       className="text-[11px] font-bold text-[#1e3a5f] underline"
                     >
-                      {esCarreraModular ? "Todas las instancias" : "Todos los parciales"}
+                      {esCarreraModular ? "Todas las competencias" : "Todos los parciales"}
                     </button>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {opcionesEvaluacion.map(([key, label]) => {
-                      const active = parcialesASubir[key];
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() =>
-                            setParcialesASubir((prev) => ({ ...prev, [key]: !prev[key] }))
-                          }
-                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${active
-                            ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
-                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                            }`}
-                        >
-                          {active && <Check className="h-3 w-3" />}
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {esCarreraModular ? (
+                    <div className="flex flex-wrap gap-2">
+                      {Array.from({ length: cantidadEC }, (_, index) => {
+                        const active = competenciasASubir.includes(index);
+                        return (
+                          <button
+                            key={`subir-ec-${index}`}
+                            type="button"
+                            onClick={() =>
+                              setCompetenciasASubir((prev) =>
+                                prev.includes(index)
+                                  ? prev.filter((i) => i !== index)
+                                  : [...prev, index].sort((a, b) => a - b),
+                              )
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${active
+                              ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                              }`}
+                          >
+                            {active && <Check className="h-3 w-3" />}
+                            E.C. N°{index + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {opcionesEvaluacion.map(([key, label]) => {
+                        const active = parcialesASubir[key];
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() =>
+                              setParcialesASubir((prev) => ({ ...prev, [key]: !prev[key] }))
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${active
+                              ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                              }`}
+                          >
+                            {active && <Check className="h-3 w-3" />}
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
@@ -1389,11 +1544,12 @@ export function AsignacionNotasDocentePage() {
                     type="button"
                     disabled={
                       estudiantesSeleccionados.length === 0 ||
-                      (esCarreraModular && cantidadEC === 0) ||
-                      (!parcialesASubir.p1 &&
-                        !parcialesASubir.p2 &&
-                        !parcialesASubir.p3 &&
-                        !parcialesASubir.ef)
+                      (esCarreraModular
+                        ? cantidadEC === 0 || competenciasASubir.length === 0
+                        : !parcialesASubir.p1 &&
+                          !parcialesASubir.p2 &&
+                          !parcialesASubir.p3 &&
+                          !parcialesASubir.ef)
                     }
                     onClick={() => setConfirmandoSubida(true)}
                     className="rounded-xl bg-[#dc661f] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#c55615] disabled:opacity-50"
@@ -1411,9 +1567,11 @@ export function AsignacionNotasDocentePage() {
                   </div>
                   <p>
                     Una vez registradas, las notas de{" "}
-                    <strong>{estudiantesSeleccionados.length} estudiante(s)</strong> en las
-                    evaluaciones seleccionadas quedarán <strong>bloqueadas</strong> y ya no se
-                    podrán modificar.
+                    <strong>{estudiantesSeleccionados.length} estudiante(s)</strong>{" "}
+                    {esCarreraModular
+                      ? `en ${competenciasASubir.map((index) => `E.C. N°${index + 1}`).join(", ")}`
+                      : "en las evaluaciones seleccionadas"}{" "}
+                    quedarán <strong>bloqueadas</strong> y ya no se podrán modificar.
                   </p>
                 </div>
 
@@ -1433,14 +1591,21 @@ export function AsignacionNotasDocentePage() {
                       setGuardandoNotas(true);
                       try {
                         const nextBloq = { ...bloqueados };
+                        const nextBloqEC = { ...bloqueadosEC };
                         for (const estId of estudiantesSeleccionados) {
-                          nextBloq[estId] = {
-                            ...(nextBloq[estId] || {}),
-                            ...(parcialesASubir.p1 ? { p1: true } : {}),
-                            ...(parcialesASubir.p2 ? { p2: true } : {}),
-                            ...(parcialesASubir.p3 ? { p3: true } : {}),
-                            ...(parcialesASubir.ef ? { ef: true } : {}),
-                          };
+                          if (esCarreraModular) {
+                            const ecActuales = { ...(nextBloqEC[estId] || {}) };
+                            for (const index of competenciasASubir) ecActuales[index] = true;
+                            nextBloqEC[estId] = ecActuales;
+                          } else {
+                            nextBloq[estId] = {
+                              ...(nextBloq[estId] || {}),
+                              ...(parcialesASubir.p1 ? { p1: true } : {}),
+                              ...(parcialesASubir.p2 ? { p2: true } : {}),
+                              ...(parcialesASubir.p3 ? { p3: true } : {}),
+                              ...(parcialesASubir.ef ? { ef: true } : {}),
+                            };
+                          }
                         }
                         const itemsToSave = filas
                           .filter((f) => estudiantesSeleccionados.includes(f.estudiante_id))
@@ -1457,6 +1622,7 @@ export function AsignacionNotasDocentePage() {
                               aprobado = resultado.aprobado;
                             }
                             const bl = nextBloq[f.estudiante_id] || {};
+                            const ecLocksActuales = nextBloqEC[f.estudiante_id] || {};
                             const serializarInstancia = (instancia: InstanciaElementoCompetencia) =>
                               Object.fromEntries([
                                 ...f.elementos.slice(0, cantidadEC).map((elemento, index) => [
@@ -1472,10 +1638,18 @@ export function AsignacionNotasDocentePage() {
                               p3: esCarreraModular ? serializarInstancia("p3") : { ...f.p3 },
                               ef: esCarreraModular ? {} : { ...f.ef },
                               instancia: esCarreraModular ? "" : f.instancia,
-                              p1_locked: Boolean(bl.p1),
-                              p2_locked: Boolean(bl.p2),
-                              p3_locked: Boolean(bl.p3),
-                              ef_locked: Boolean(bl.ef),
+                              p1_locked: esCarreraModular ? false : Boolean(bl.p1),
+                              p2_locked: esCarreraModular ? false : Boolean(bl.p2),
+                              p3_locked: esCarreraModular ? false : Boolean(bl.p3),
+                              ef_locked: esCarreraModular ? false : Boolean(bl.ef),
+                              ec_locked: esCarreraModular
+                                ? Object.fromEntries(
+                                    Array.from({ length: cantidadEC }, (_, index) => [
+                                      `ec_${index + 1}`,
+                                      Boolean(ecLocksActuales[index]),
+                                    ]),
+                                  )
+                                : {},
                               nota_final: notaFinal,
                               aprobado,
                               sync_final: true,
@@ -1483,10 +1657,13 @@ export function AsignacionNotasDocentePage() {
                           });
                         await saveDesgloseNotas(selectedOferta.oferta_id, itemsToSave);
                         setBloqueados(nextBloq);
+                        setBloqueadosEC(nextBloqEC);
                         setModalSubir(false);
                         setConfirmandoSubida(false);
                         setMensajeExito(
-                          `Notas guardadas en el sistema y bloqueadas para ${estudiantesSeleccionados.length} estudiante(s). Ya son visibles para Estudiante y Administrador.`
+                          esCarreraModular
+                            ? `Notas guardadas y bloqueadas para ${estudiantesSeleccionados.length} estudiante(s) en ${competenciasASubir.map((index) => `E.C. N°${index + 1}`).join(", ")}. Ya son visibles para Estudiante y Administrador. Para corregirlas, usá "Editar Notas".`
+                            : `Notas guardadas en el sistema y bloqueadas para ${estudiantesSeleccionados.length} estudiante(s). Ya son visibles para Estudiante y Administrador. Para corregirlas, usá "Editar Notas".`
                         );
                       } catch (error) {
                         setAdvertencia(
@@ -1603,44 +1780,81 @@ export function AsignacionNotasDocentePage() {
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                      2. ¿Qué {esCarreraModular ? "instancias" : "evaluaciones"} deseas desbloquear para editar?
+                      2. ¿Qué {esCarreraModular ? "competencias deseas desbloquear para editar" : "evaluaciones deseas desbloquear para editar"}?
                     </label>
                     <button
                       type="button"
-                      onClick={() =>
-                        setParcialesASubir({
-                          p1: true,
-                          p2: true,
-                          p3: true,
-                          ef: !esCarreraModular && esAnual,
-                        })
-                      }
+                      onClick={() => {
+                        if (esCarreraModular) {
+                          setCompetenciasAEditar(Array.from({ length: cantidadEC }, (_, index) => index));
+                        } else {
+                          setParcialesASubir({
+                            p1: true,
+                            p2: true,
+                            p3: true,
+                            ef: !esCarreraModular && esAnual,
+                          });
+                        }
+                      }}
                       className="text-[11px] font-bold text-[#1e3a5f] underline"
                     >
-                      {esCarreraModular ? "Todas las instancias" : "Todos los parciales"}
+                      {esCarreraModular ? "Todas las competencias" : "Todos los parciales"}
                     </button>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {opcionesEvaluacion.map(([key, label]) => {
-                      const active = parcialesASubir[key];
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() =>
-                            setParcialesASubir((prev) => ({ ...prev, [key]: !prev[key] }))
-                          }
-                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${active
-                            ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
-                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                            }`}
-                        >
-                          {active && <Check className="h-3 w-3" />}
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {esCarreraModular ? (
+                    <>
+                      <p className="mb-2 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[10px] font-semibold text-blue-800">
+                        Se habilitarán todas las instancias de las competencias que marques.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {Array.from({ length: cantidadEC }, (_, index) => {
+                          const active = competenciasAEditar.includes(index);
+                          return (
+                            <button
+                              key={`editar-ec-${index}`}
+                              type="button"
+                              onClick={() =>
+                                setCompetenciasAEditar((prev) =>
+                                  prev.includes(index)
+                                    ? prev.filter((i) => i !== index)
+                                    : [...prev, index].sort((a, b) => a - b),
+                                )
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${active
+                                ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                }`}
+                            >
+                              {active && <Check className="h-3 w-3" />}
+                              E.C. N°{index + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {opcionesEvaluacion.map(([key, label]) => {
+                        const active = parcialesASubir[key];
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() =>
+                              setParcialesASubir((prev) => ({ ...prev, [key]: !prev[key] }))
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${active
+                              ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                              }`}
+                          >
+                            {active && <Check className="h-3 w-3" />}
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
@@ -1655,10 +1869,12 @@ export function AsignacionNotasDocentePage() {
                     type="button"
                     disabled={
                       estudiantesSeleccionados.length === 0 ||
-                      (!parcialesASubir.p1 &&
-                        !parcialesASubir.p2 &&
-                        !parcialesASubir.p3 &&
-                        !parcialesASubir.ef)
+                      (esCarreraModular
+                        ? competenciasAEditar.length === 0
+                        : !parcialesASubir.p1 &&
+                          !parcialesASubir.p2 &&
+                          !parcialesASubir.p3 &&
+                          !parcialesASubir.ef)
                     }
                     onClick={() => setConfirmandoEdicion(true)}
                     className="rounded-xl bg-[#1e3a5f] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#162d4b] disabled:opacity-50"
@@ -1675,10 +1891,23 @@ export function AsignacionNotasDocentePage() {
                     ¿Está seguro de habilitar la edición de estas notas?
                   </div>
                   <p>
-                    Se desbloquearán las casillas seleccionadas para{" "}
-                    <strong>{estudiantesSeleccionados.length} estudiante(s)</strong> para que pueda
-                    corregirlas. Recuerde volver a presionar <strong>Registrar / Subir Notas</strong>{" "}
-                    cuando termine.
+                    {esCarreraModular ? (
+                      <>
+                        Se desbloquearán las competencias{" "}
+                        <strong>
+                          {competenciasAEditar.map((index) => `E.C. N°${index + 1}`).join(", ")}
+                        </strong>{" "}
+                        para <strong>{estudiantesSeleccionados.length} estudiante(s)</strong> para que
+                        pueda corregirlas.
+                      </>
+                    ) : (
+                      <>
+                        Se desbloquearán las casillas seleccionadas para{" "}
+                        <strong>{estudiantesSeleccionados.length} estudiante(s)</strong> para que pueda
+                        corregirlas.
+                      </>
+                    )}{" "}
+                    Recuerde volver a presionar <strong>Registrar / Subir Notas</strong> cuando termine.
                   </p>
                 </div>
 
@@ -1693,23 +1922,37 @@ export function AsignacionNotasDocentePage() {
                   <button
                     type="button"
                     onClick={() => {
-                      setBloqueados((prev) => {
-                        const next = { ...prev };
-                        for (const estId of estudiantesSeleccionados) {
-                          next[estId] = {
-                            ...(next[estId] || {}),
-                            ...(parcialesASubir.p1 ? { p1: false } : {}),
-                            ...(parcialesASubir.p2 ? { p2: false } : {}),
-                            ...(parcialesASubir.p3 ? { p3: false } : {}),
-                            ...(parcialesASubir.ef ? { ef: false } : {}),
-                          };
-                        }
-                        return next;
-                      });
+                      if (esCarreraModular) {
+                        setBloqueadosEC((prev) => {
+                          const next = { ...prev };
+                          for (const estId of estudiantesSeleccionados) {
+                            const actuales = { ...(next[estId] || {}) };
+                            for (const index of competenciasAEditar) actuales[index] = false;
+                            next[estId] = actuales;
+                          }
+                          return next;
+                        });
+                      } else {
+                        setBloqueados((prev) => {
+                          const next = { ...prev };
+                          for (const estId of estudiantesSeleccionados) {
+                            next[estId] = {
+                              ...(next[estId] || {}),
+                              ...(parcialesASubir.p1 ? { p1: false } : {}),
+                              ...(parcialesASubir.p2 ? { p2: false } : {}),
+                              ...(parcialesASubir.p3 ? { p3: false } : {}),
+                              ...(parcialesASubir.ef ? { ef: false } : {}),
+                            };
+                          }
+                          return next;
+                        });
+                      }
                       setModalEditar(false);
                       setConfirmandoEdicion(false);
                       setAdvertencia(
-                        "Edición habilitada. Modifique las notas y vuelva a presionar 'Registrar / Subir Notas' para guardar los cambios."
+                        esCarreraModular
+                          ? `Edición habilitada para ${competenciasAEditar.map((index) => `E.C. N°${index + 1}`).join(", ")}. Modifique las notas y vuelva a presionar 'Registrar / Subir Notas' para guardar los cambios.`
+                          : "Edición habilitada. Modifique las notas y vuelva a presionar 'Registrar / Subir Notas' para guardar los cambios.",
                       );
                     }}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-[#1e3a5f] px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-[#162d4b]"

@@ -5,6 +5,7 @@ import {
   Clock,
   Download,
   Eye,
+  FileText,
   Filter,
   Lock,
   Receipt,
@@ -24,6 +25,7 @@ import {
   fetchDetalleTurnoCaja,
   fetchEstadoControlCajas,
   fetchTurnosCaja,
+  resolveUploadUrl,
   type AuditoriaCobrosParams,
   type CajaEstadoItem,
   type PagoAuditoriaItem,
@@ -82,6 +84,7 @@ export function TurnosCajaPage() {
   const [loadingAuditoria, setLoadingAuditoria] = useState(false);
   const [pagosAuditoria, setPagosAuditoria] = useState<PagoAuditoriaItem[]>([]);
   const [totalPagosAuditoria, setTotalPagosAuditoria] = useState(0);
+  const [totalRegistrosAuditoria, setTotalRegistrosAuditoria] = useState(0);
   const [totalesAuditoria, setTotalesAuditoria] = useState({
     suma_recaudado: 0,
     suma_efectivo: 0,
@@ -169,6 +172,7 @@ export function TurnosCajaPage() {
       const res = await fetchAuditoriaCobros(params);
       setPagosAuditoria(res.items);
       setTotalPagosAuditoria(res.total);
+      setTotalRegistrosAuditoria(res.total_registros ?? res.total);
       setTotalesAuditoria(res.totales);
     } catch (err) {
       console.error("Error al cargar auditoría de cobros:", err);
@@ -221,13 +225,13 @@ export function TurnosCajaPage() {
     }
   };
 
-  const handleDescargarComprobantePdf = async (grupoOrecibo: string) => {
+  const handleDescargarComprobantePdf = async (grupoOrecibo: string, incluirDescuento = false) => {
     try {
-      const blob = await descargarComprobantePago(grupoOrecibo);
+      const blob = await descargarComprobantePago(grupoOrecibo, incluirDescuento);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Comprobante_${grupoOrecibo}.pdf`;
+      a.download = `Comprobante_${grupoOrecibo}${incluirDescuento ? "_con_descuento" : ""}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1003,7 +1007,7 @@ export function TurnosCajaPage() {
               <p className="text-xl font-black text-indigo-700 mt-1">
                 {totalesAuditoria.cantidad_operaciones} operaciones
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">{totalPagosAuditoria} registros detallados</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">{totalRegistrosAuditoria} pagos detallados</p>
             </div>
           </div>
 
@@ -1011,7 +1015,7 @@ export function TurnosCajaPage() {
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm space-y-3 p-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <span className="text-xs font-bold text-slate-700">
-                Registros de Cobro ({totalPagosAuditoria} encontrados)
+                Operaciones de Cobro ({totalPagosAuditoria} encontradas)
               </span>
               <span className="text-xs text-slate-500">
                 Página <b>{pageAuditoria}</b> de {Math.max(1, Math.ceil(totalPagosAuditoria / pageSizeAuditoria))}
@@ -1022,12 +1026,12 @@ export function TurnosCajaPage() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
                   <tr>
-                    <th className="py-3 px-3">N° Recibo</th>
+                    <th className="py-3 px-3">Comprobante / Recibos</th>
                     <th className="py-3 px-3">Fecha & Hora</th>
-                    <th className="py-3 px-3">Caja / Cajero</th>
                     <th className="py-3 px-3">Estudiante</th>
                     <th className="py-3 px-3">Carrera</th>
-                    <th className="py-3 px-3">Concepto</th>
+                    <th className="py-3 px-3">Concepto / Detalle</th>
+                    <th className="py-3 px-3">Descuento / Autorización</th>
                     <th className="py-3 px-3 text-center">Método</th>
                     <th className="py-3 px-3 text-right">Monto (Bs)</th>
                     <th className="py-3 px-3 text-center">Turno</th>
@@ -1053,11 +1057,33 @@ export function TurnosCajaPage() {
                       const metodo = (p.metodo_pago || "").toUpperCase();
                       const esEfectivo = metodo === "EFECTIVO" || metodo === "EFECTIVO_BS";
                       const esQr = metodo === "QR";
+                      const descuentoMonto = Number(p.descuento_monto || p.descuento_aplicado || 0);
+                      const tieneDescuento = descuentoMonto > 0.005;
+                      const descuentoPct = Number(p.descuento_pct || 0);
+                      const motivoDescuento = p.descuento_motivo || p.observacion;
+                      const mostrarObsEnConcepto =
+                        Boolean(p.observacion) && (!tieneDescuento || p.observacion !== p.descuento_motivo);
+                      const comprobante = p.grupo_comprobante || p.numero_recibo;
+                      const documentoDescuento = resolveUploadUrl(p.descuento_documento_url);
 
                       return (
-                        <tr key={p.id} className="hover:bg-slate-50/80 transition">
+                        <tr key={comprobante} className="hover:bg-slate-50/80 transition align-top">
                           <td className="py-3 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
-                            {p.numero_recibo}
+                            <div>{p.grupo_comprobante || p.numero_recibo}</div>
+                            {Number(p.cantidad_cuotas || 1) > 1 ? (
+                              <div
+                                className="text-[10px] font-sans font-semibold text-violet-600"
+                                title={(p.cuotas_detalle || [])
+                                  .map((c) => `${c.numero_recibo} · Bs ${fmtMoney(c.monto)}`)
+                                  .join("\n")}
+                              >
+                                {p.cantidad_cuotas} recibos agrupados
+                              </div>
+                            ) : (
+                              p.grupo_comprobante && (
+                                <div className="text-[10px] font-sans font-medium text-slate-400">{p.numero_recibo}</div>
+                              )
+                            )}
                           </td>
                           <td className="py-3 px-3 whitespace-nowrap">
                             <div className="font-medium text-slate-800">
@@ -1065,15 +1091,8 @@ export function TurnosCajaPage() {
                             </div>
                             <div className="text-[10px] text-slate-400">{p.hora || "—"}</div>
                           </td>
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                              <Wallet className="h-3 w-3 text-emerald-600" />
-                              <span>{p.cajero_nombre}</span>
-                            </div>
-                            <span className="text-[10px] text-slate-400">@{p.cajero_usuario}</span>
-                          </td>
-                          <td className="py-3 px-3">
-                            <div className="font-bold text-slate-900 line-clamp-1">
+                          <td className="py-3 px-3 max-w-[190px]">
+                            <div className="font-bold text-slate-900 line-clamp-2" title={p.estudiante_nombre}>
                               {p.estudiante_nombre}
                             </div>
                             <div className="text-[10px] text-slate-400">CI: {p.estudiante_ci || "—"}</div>
@@ -1081,14 +1100,52 @@ export function TurnosCajaPage() {
                           <td className="py-3 px-3 whitespace-nowrap text-slate-600 font-medium">
                             {p.carrera_nombre || "—"}
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-3 px-3 max-w-[260px]">
                             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
                               {p.concepto}
                             </span>
                             {p.descripcion && (
-                              <p className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">
+                              <p className="text-[10px] text-slate-500 line-clamp-2 mt-1" title={p.descripcion}>
                                 {p.descripcion}
                               </p>
+                            )}
+                            {mostrarObsEnConcepto && (
+                              <p className="text-[10px] text-slate-400 line-clamp-2 mt-0.5" title={p.observacion || undefined}>
+                                Obs: {p.observacion}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 max-w-[230px]">
+                            {tieneDescuento ? (
+                              <div className="space-y-0.5">
+                                <p className="font-black text-violet-700">
+                                  − Bs {fmtMoney(descuentoMonto)}
+                                  {descuentoPct > 0 && (
+                                    <span className="ml-1 text-[10px] font-bold text-violet-500">({descuentoPct}%)</span>
+                                  )}
+                                </p>
+                                {motivoDescuento && (
+                                  <p className="text-[10px] text-slate-500 line-clamp-2" title={motivoDescuento}>
+                                    {motivoDescuento}
+                                  </p>
+                                )}
+                                {documentoDescuento ? (
+                                  <a
+                                    href={documentoDescuento}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-700 underline hover:text-violet-900"
+                                    title="Abrir carta de autorización cargada"
+                                  >
+                                    <FileText className="h-3 w-3" />
+                                    Ver carta
+                                  </a>
+                                ) : (
+                                  <p className="text-[10px] text-slate-400">Sin documento adjunto</p>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-slate-300">—</span>
                             )}
                           </td>
                           <td className="py-3 px-3 text-center whitespace-nowrap">
@@ -1104,8 +1161,13 @@ export function TurnosCajaPage() {
                               {esEfectivo ? "💵 Efectivo" : esQr ? "📱 QR" : "🏦 Transferencia"}
                             </span>
                           </td>
-                          <td className="py-3 px-3 text-right font-black text-emerald-700 text-sm whitespace-nowrap">
-                            Bs {fmtMoney(p.monto)}
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <p className="font-black text-emerald-700 text-sm">Bs {fmtMoney(p.monto)}</p>
+                            {tieneDescuento && (
+                              <p className="text-[10px] text-slate-400">
+                                Subtotal Bs {fmtMoney(p.monto + descuentoMonto)}
+                              </p>
+                            )}
                           </td>
                           <td className="py-3 px-3 text-center whitespace-nowrap">
                             {p.turno_caja_id ? (
@@ -1117,14 +1179,26 @@ export function TurnosCajaPage() {
                             )}
                           </td>
                           <td className="py-3 px-3 text-center whitespace-nowrap">
-                            <button
-                              onClick={() => void handleDescargarComprobantePdf(p.grupo_comprobante || p.numero_recibo)}
-                              title="Reimprimir Comprobante Oficial PDF"
-                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-orange-600 hover:bg-orange-50 hover:text-orange-700 transition"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                              <span>PDF</span>
-                            </button>
+                            <div className="flex flex-col items-center gap-1">
+                              <button
+                                onClick={() => void handleDescargarComprobantePdf(comprobante)}
+                                title="Reimprimir Comprobante Oficial PDF"
+                                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-orange-600 hover:bg-orange-50 hover:text-orange-700 transition"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                <span>PDF</span>
+                              </button>
+                              {tieneDescuento && (
+                                <button
+                                  onClick={() => void handleDescargarComprobantePdf(comprobante, true)}
+                                  title="Comprobante + información de aplicación del descuento"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2 py-1 text-[10px] font-bold text-violet-700 hover:bg-violet-100 transition"
+                                >
+                                  <FileText className="h-3 w-3" />
+                                  <span>PDF + descuento</span>
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );

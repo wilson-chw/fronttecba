@@ -58,7 +58,8 @@ function fmtHora(t: string) {
   const parts = t.split(":");
   const h = parseInt(parts[0], 10);
   const min = parts[1] || "00";
-  return `${h > 12 ? h - 12 : h}:${min} ${h >= 12 ? "PM" : "AM"}`;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${min} ${h >= 12 ? "PM" : "AM"}`;
 }
 
 export function MisMateriasDocentePage() {
@@ -136,6 +137,28 @@ export function MisMateriasDocentePage() {
     });
     return Array.from(map.values());
   }, [asignaturas]);
+
+  const hoyDia = useMemo(() => {
+    const day = new Date().getDay();
+    return day === 0 ? 7 : day;
+  }, []);
+
+  const fechaHoyTexto = useMemo(
+    () => new Date().toLocaleDateString("es-BO", { weekday: "long", day: "2-digit", month: "long" }),
+    [],
+  );
+
+  const clasesHoy = useMemo(
+    () =>
+      asignaturas
+        .flatMap((asignatura) =>
+          (asignatura.horarios || [])
+            .filter((horario) => Number(horario.dia_semana) === hoyDia)
+            .map((horario) => ({ asignatura, horario })),
+        )
+        .sort((a, b) => a.horario.hora_inicio.localeCompare(b.horario.hora_inicio)),
+    [asignaturas, hoyDia],
+  );
 
   // Carrera activa
   const carreraActiva = useMemo(() => {
@@ -291,12 +314,13 @@ export function MisMateriasDocentePage() {
     document.body.removeChild(link);
   };
 
-  const handleAbrirAsistenciaHoy = async () => {
-    if (!ofertaSeleccionadaId) return;
+  const handleAbrirAsistenciaHoy = async (ofertaIdParam?: number) => {
+    const ofertaId = ofertaIdParam ?? ofertaSeleccionadaId;
+    if (!ofertaId) return;
     setCargandoSesion(true);
     setMensajeExitoAsistencia("");
     try {
-      const ses = await fetchSesionHoy(ofertaSeleccionadaId);
+      const ses = await fetchSesionHoy(ofertaId);
       setSesionHoy(ses);
       setSesionInfoHoy(ses);
       const alumnos = await fetchAlumnosPorSesion(ses.id);
@@ -320,6 +344,14 @@ export function MisMateriasDocentePage() {
     } finally {
       setCargandoSesion(false);
     }
+  };
+
+  const entrarAClase = (asignatura: AsignaturaDocente) => {
+    setCarreraSeleccionadaId(asignatura.carrera_id ?? asignatura.carrera_nombre);
+    setSemestreFiltro("TODOS");
+    setOfertaSeleccionadaId(asignatura.oferta_id);
+    setBusquedaEstudiante("");
+    void handleAbrirAsistenciaHoy(asignatura.oferta_id);
   };
 
   const handleMarcarTodos = (estadoId: 1 | 2) => {
@@ -429,6 +461,94 @@ export function MisMateriasDocentePage() {
       )}
 
       {!loading && asignaturas.length > 0 && (
+        <div
+          className={`rounded-2xl border p-4 shadow-sm ${
+            clasesHoy.length > 0
+              ? "border-emerald-300 bg-emerald-50"
+              : "border-slate-200 bg-white"
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                clasesHoy.length > 0
+                  ? "bg-emerald-600 text-white"
+                  : "bg-slate-100 text-slate-500"
+              }`}
+            >
+              <Calendar size={20} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3
+                  className={`text-sm font-black ${
+                    clasesHoy.length > 0 ? "text-emerald-900" : "text-slate-700"
+                  }`}
+                >
+                  {clasesHoy.length > 0 ? "Hoy tenés clase" : "Hoy no tenés clases programadas"}
+                </h3>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wide ${
+                    clasesHoy.length > 0
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-slate-100 text-slate-500"
+                  }`}
+                >
+                  {fechaHoyTexto}
+                </span>
+                {clasesHoy.length > 0 && (
+                  <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white">
+                    {clasesHoy.length} {clasesHoy.length === 1 ? "clase" : "clases"}
+                  </span>
+                )}
+              </div>
+
+              {clasesHoy.length > 0 ? (
+                <div className="mt-2 space-y-2">
+                  {clasesHoy.map(({ asignatura, horario }) => (
+                    <div
+                      key={`${asignatura.oferta_id}-${horario.id}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-white/90 px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-extrabold text-slate-800">
+                          {asignatura.asignatura_nombre}
+                        </p>
+                        <p className="text-[11px] font-semibold text-slate-500">
+                          {asignatura.carrera_nombre}
+                          {asignatura.nivel_nombre ? ` · ${asignatura.nivel_nombre}` : ""}
+                          {asignatura.turno_nombre ? ` · ${asignatura.turno_nombre}` : ""}
+                          {asignatura.grupo_nombre ? ` · ${asignatura.grupo_nombre}` : ""}
+                          {horario.aula ? ` · Aula ${horario.aula}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-black text-emerald-800">
+                          {fmtHora(horario.hora_inicio)} - {fmtHora(horario.hora_fin)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => entrarAClase(asignatura)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
+                        >
+                          <ClipboardCheck size={14} />
+                          Entrar
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1 text-xs font-semibold text-slate-500">
+                  Tu próxima clase aparecerá aquí el día que corresponda.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!loading && asignaturas.length > 0 && (
         <>
           {/* ========================================================================= */}
           {/* NIVEL 1: VISTA DE CARRERAS (SELECCIONAR CARRERA)                         */}
@@ -451,14 +571,29 @@ export function MisMateriasDocentePage() {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {carreras.map((c) => (
+                {carreras.map((c) => {
+                  const clasesCarreraHoy = clasesHoy.filter(
+                    ({ asignatura }) =>
+                      (asignatura.carrera_id ?? asignatura.carrera_nombre) === c.id,
+                  );
+                  return (
                   <button
                     key={String(c.id)}
                     type="button"
                     onClick={() => handleSeleccionarCarrera(c.id)}
-                    className="group relative flex flex-col justify-between p-6 rounded-2xl bg-white border border-slate-200 hover:border-[#dc661f] hover:shadow-lg transition-all duration-200 text-left overflow-hidden cursor-pointer"
+                    className={`group relative flex flex-col justify-between p-6 rounded-2xl border hover:shadow-lg transition-all duration-200 text-left overflow-hidden cursor-pointer ${
+                      clasesCarreraHoy.length > 0
+                        ? "border-emerald-300 ring-1 ring-emerald-200 bg-white"
+                        : "border-slate-200 bg-white hover:border-[#dc661f]"
+                    }`}
                   >
-                    <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#dc661f] to-amber-500 opacity-80 group-hover:opacity-100 transition-opacity" />
+                    <div
+                      className={`absolute top-0 left-0 right-0 h-1.5 opacity-80 group-hover:opacity-100 transition-opacity ${
+                        clasesCarreraHoy.length > 0
+                          ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
+                          : "bg-gradient-to-r from-[#dc661f] to-amber-500"
+                      }`}
+                    />
 
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-3">
@@ -480,6 +615,23 @@ export function MisMateriasDocentePage() {
                           <span className="truncate">{c.facultad}</span>
                         </p>
                       )}
+
+                      {clasesCarreraHoy.length > 0 && (
+                        <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+                          <p className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-emerald-700">
+                            <Calendar size={12} /> Hoy
+                          </p>
+                          {clasesCarreraHoy.map(({ asignatura, horario }) => (
+                            <p
+                              key={`${asignatura.oferta_id}-${horario.id}`}
+                              className="mt-1 truncate text-[11px] font-bold text-emerald-900"
+                            >
+                              {asignatura.asignatura_nombre} · {fmtHora(horario.hora_inicio)} -{" "}
+                              {fmtHora(horario.hora_fin)}
+                            </p>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-black text-slate-500 group-hover:text-[#dc661f]">
@@ -493,7 +645,8 @@ export function MisMateriasDocentePage() {
                       </span>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -579,18 +732,33 @@ export function MisMateriasDocentePage() {
 
               {/* Grid de Asignaturas */}
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {asignaturasFiltradas.map((asig) => (
+                {asignaturasFiltradas.map((asig) => {
+                  const clasesAsignaturaHoy = clasesHoy.filter(
+                    ({ asignatura }) => asignatura.oferta_id === asig.oferta_id,
+                  );
+                  return (
                   <button
                     key={asig.oferta_id}
                     type="button"
                     onClick={() => handleSeleccionarAsignatura(asig.oferta_id)}
-                    className="group relative flex flex-col justify-between p-5 rounded-2xl bg-white border border-slate-200 hover:border-[#dc661f] hover:shadow-lg transition-all duration-200 text-left cursor-pointer overflow-hidden"
+                    className={`group relative flex flex-col justify-between p-5 rounded-2xl border hover:shadow-lg transition-all duration-200 text-left cursor-pointer overflow-hidden ${
+                      clasesAsignaturaHoy.length > 0
+                        ? "border-emerald-300 ring-1 ring-emerald-200 bg-emerald-50/30"
+                        : "border-slate-200 bg-white hover:border-[#dc661f]"
+                    }`}
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2 mb-2">
-                        <span className="rounded-lg px-2.5 py-1 text-xs font-black uppercase tracking-wider bg-orange-100/70 text-[#dc661f]">
-                          {asig.asignatura_codigo || "ASIG"}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-lg px-2.5 py-1 text-xs font-black uppercase tracking-wider bg-orange-100/70 text-[#dc661f]">
+                            {asig.asignatura_codigo || "ASIG"}
+                          </span>
+                          {clasesAsignaturaHoy.length > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white">
+                              <Calendar size={11} /> HOY
+                            </span>
+                          )}
+                        </div>
                         <span className="flex items-center gap-1 text-xs font-black text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
                           <Users size={12} className="text-[#dc661f]" />
                           {asig.total_estudiantes} inscriptos
@@ -622,16 +790,41 @@ export function MisMateriasDocentePage() {
                       {/* Horario Resumido */}
                       {asig.horarios && asig.horarios.length > 0 && (
                         <div className="mt-3 space-y-1 text-xs text-slate-500 font-semibold">
-                          {asig.horarios.map((h) => (
-                            <div key={h.id} className="flex items-center gap-1.5">
-                              <Clock size={11} className="text-[#dc661f] shrink-0" />
-                              <span>{DIA_LABEL[h.dia_semana]}:</span>
-                              <span className="font-bold text-slate-700">
-                                {fmtHora(h.hora_inicio)} - {fmtHora(h.hora_fin)}
-                              </span>
-                            </div>
-                          ))}
+                          {asig.horarios.map((h) => {
+                            const esHoy = Number(h.dia_semana) === hoyDia;
+                            return (
+                              <div
+                                key={h.id}
+                                className={`flex items-center gap-1.5 ${
+                                  esHoy
+                                    ? "rounded-md bg-emerald-50 px-1.5 py-0.5 text-emerald-800"
+                                    : ""
+                                }`}
+                              >
+                                <Clock
+                                  size={11}
+                                  className={esHoy ? "shrink-0 text-emerald-600" : "shrink-0 text-[#dc661f]"}
+                                />
+                                <span>{DIA_LABEL[h.dia_semana]}:</span>
+                                <span className={`font-bold ${esHoy ? "text-emerald-900" : "text-slate-700"}`}>
+                                  {fmtHora(h.hora_inicio)} - {fmtHora(h.hora_fin)}
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
+                      )}
+
+                      {clasesAsignaturaHoy.length > 0 && (
+                        <p className="mt-2 flex items-center gap-1 text-[11px] font-black text-emerald-700">
+                          <Clock size={12} /> Hoy:{" "}
+                          {clasesAsignaturaHoy
+                            .map(
+                              ({ horario }) =>
+                                `${fmtHora(horario.hora_inicio)} - ${fmtHora(horario.hora_fin)}`,
+                            )
+                            .join(" · ")}
+                        </p>
                       )}
                     </div>
 
@@ -640,7 +833,8 @@ export function MisMateriasDocentePage() {
                       <ChevronRight size={15} className="group-hover:translate-x-1 transition-transform" />
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -727,7 +921,7 @@ export function MisMateriasDocentePage() {
                     {/* Botón Principal: Llamar Asistencia de Hoy */}
                     <button
                       type="button"
-                      onClick={handleAbrirAsistenciaHoy}
+                      onClick={() => void handleAbrirAsistenciaHoy()}
                       disabled={cargandoSesion}
                       className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-white shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                       style={{

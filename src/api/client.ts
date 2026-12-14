@@ -56,6 +56,18 @@ const TOKEN_KEY = "sge_tecba_token";
 const USER_KEY  = "sge_tecba_user";
 const REALTIME_URL = import.meta.env.VITE_REALTIME_URL ?? `${API_URL.replace(/\/api\/v1$/, "")}/api/v1/realtime/stream`;
 
+/** Convierte las rutas relativas de archivos (/uploads/...) en URLs absolutas al backend. */
+export function resolveUploadUrl(path?: string | null): string | null {
+  if (!path) return null;
+  if (/^(https?:|data:|blob:)/i.test(path)) return path;
+  try {
+    const origin = new URL(API_URL, window.location.origin).origin;
+    return `${origin}${path.startsWith("/") ? "" : "/"}${path}`;
+  } catch {
+    return path;
+  }
+}
+
 export const api = axios.create({ baseURL: API_URL, timeout: 30000 });
 
 api.interceptors.request.use((config) => {
@@ -1982,6 +1994,7 @@ export interface DesgloseNotaItem {
   p2_locked: boolean;
   p3_locked: boolean;
   ef_locked: boolean;
+  ec_locked?: Record<string, boolean>;
   nota_final: number;
   sync_final?: boolean;
 }
@@ -2785,6 +2798,7 @@ export interface PlanPagoItem {
   monto: number;
   monto_pagado: number;
   monto_beca: number;
+  monto_descuento: number;
   beca_id?: number | null;
   estado: string;
   orden: number;
@@ -2802,6 +2816,7 @@ export interface PlanPagoGuardado {
   anticipo_aplicado: number;
   total_pagado: number;
   total_beca: number;
+  total_descuento: number;
   saldo: number;
   estado: string;
   observacion?: string | null;
@@ -2825,8 +2840,22 @@ export interface PlanPagoGuardado {
     carrera_nombre: string;
     total_plan: number;
     total_pagado: number;
+    total_descuento: number;
     saldo: number;
     estado: string;
+  }>;
+  descuentos?: Array<{
+    id: number;
+    grupo_comprobante?: string | null;
+    tipo: string;
+    porcentaje: number;
+    subtotal: number;
+    monto_descuento: number;
+    total_pagado: number;
+    motivo?: string | null;
+    documento_url?: string | null;
+    creado_en?: string | null;
+    aplicado_por_nombre?: string | null;
   }>;
   items: PlanPagoItem[];
 }
@@ -2838,6 +2867,7 @@ export interface PlanPagoResumen {
   total_plan: number;
   total_pagado: number;
   total_beca?: number;
+  total_descuento?: number;
   saldo: number;
   estado: string;
   fecha_generacion?: string | null;
@@ -2914,22 +2944,43 @@ export interface PagoPlanHistorial {
 
 export async function pagarItemsPlan(
   planId: number,
-  payload: { items: Array<{ item_id: number; monto: number }>; metodo_pago: string; observacion?: string | null },
+  payload: {
+    items: Array<{ item_id: number; monto: number }>;
+    metodo_pago: string;
+    observacion?: string | null;
+    descuento_pct?: number;
+    descuento_documento_url?: string | null;
+  },
 ): Promise<{
   ok: boolean;
   grupo_comprobante: string;
-  pagos: Array<{ item_id: number; concepto: string; descripcion: string; monto: number; numero_recibo: string }>;
+  pagos: Array<{ item_id: number; concepto: string; descripcion: string; monto: number; descuento_aplicado?: number; numero_recibo: string }>;
   total_pagado: number;
   total_beca: number;
+  total_descuento: number;
   saldo: number;
   estado: string;
   metodo_pago: string;
   fecha_pago: string;
   registrado_por: string;
   observacion?: string | null;
+  descuento_id?: number | null;
+  descuento_pct?: number;
+  descuento_monto?: number;
+  descuento_motivo?: string | null;
+  descuento_documento_url?: string | null;
   plan: PlanPagoGuardado;
 }> {
   const { data } = await api.post(`/cajera/planes/${planId}/pagos`, payload);
+  return data;
+}
+
+export async function subirDocumentoDescuentoPlan(planId: number, file: File): Promise<{ url: string }> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const { data } = await api.post<{ url: string }>(`/cajera/planes/${planId}/descuento/documento`, formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
   return data;
 }
 
@@ -2951,9 +3002,13 @@ export async function aplicarBecaPlan(
   return data;
 }
 
-export async function descargarComprobantePago(grupoComprobante: string): Promise<Blob> {
+export async function descargarComprobantePago(
+  grupoComprobante: string,
+  incluirDescuento = false,
+): Promise<Blob> {
   const { data } = await api.get<Blob>(`/cajera/comprobantes/${encodeURIComponent(grupoComprobante)}/pdf`, {
     responseType: "blob",
+    params: incluirDescuento ? { incluir_descuento: true } : undefined,
   });
   return data;
 }
@@ -3786,9 +3841,11 @@ export interface PagoAuditoriaItem {
   id: number;
   numero_recibo: string;
   grupo_comprobante?: string | null;
+  cantidad_cuotas?: number;
   concepto: string;
   descripcion?: string | null;
   monto: number;
+  descuento_aplicado?: number;
   metodo_pago: string;
   fecha_pago: string;
   hora?: string | null;
@@ -3803,11 +3860,26 @@ export interface PagoAuditoriaItem {
   cajero_id: number;
   cajero_nombre: string;
   cajero_usuario: string;
+  descuento_pct?: number;
+  descuento_subtotal?: number;
+  descuento_monto?: number;
+  descuento_motivo?: string | null;
+  descuento_documento_url?: string | null;
+  descuento_aplicado_por?: string | null;
+  descuento_creado_en?: string | null;
+  cuotas_detalle?: Array<{
+    numero_recibo: string;
+    descripcion: string;
+    nro_cuota?: number | null;
+    monto: number;
+    descuento_aplicado: number;
+  }>;
 }
 
 export interface AuditoriaCobrosResponse {
   items: PagoAuditoriaItem[];
   total: number;
+  total_registros?: number;
   page: number;
   page_size: number;
   totales: {

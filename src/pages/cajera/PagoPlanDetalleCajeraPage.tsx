@@ -38,6 +38,8 @@ import {
   fetchConceptosOtrosIngresos,
   fetchPlanPago,
   pagarItemsPlan,
+  resolveUploadUrl,
+  subirDocumentoDescuentoPlan,
   uploadFotoEstudiante,
   type BecaEstudiante,
   type ConceptoOtroIngreso,
@@ -55,16 +57,28 @@ function badgeEstado(estado: string) {
   return "bg-slate-100 text-slate-600 border-slate-200";
 }
 
-function estadoItem(item: { monto: number; monto_pagado: number; monto_beca: number; estado: string }) {
+function estadoItem(item: {
+  monto: number;
+  monto_pagado: number;
+  monto_beca: number;
+  monto_descuento?: number;
+  estado: string;
+}) {
   const montoBeca = Number(item.monto_beca || 0);
+  const montoDescuento = Number(item.monto_descuento || 0);
   if (item.monto <= 0) return { label: "Anticipo", className: "bg-sky-50 text-sky-700 border-sky-200" };
-  if (montoBeca >= item.monto - 0.005 || item.estado === "CUBIERTO_BECA") {
+  if (item.estado === "CUBIERTO_BECA" || montoBeca >= item.monto - 0.005) {
     return { label: "Cubierto beca", className: badgeEstado("CUBIERTO_BECA") };
   }
-  if (item.estado === "PAGADO" || item.monto_pagado >= item.monto - montoBeca - 0.005) {
+  if (
+    item.estado === "PAGADO" ||
+    item.monto_pagado + montoBeca + montoDescuento >= item.monto - 0.005
+  ) {
     return { label: "Concluido", className: "bg-emerald-50 text-emerald-700 border-emerald-200" };
   }
-  if (item.monto_pagado > 0 || montoBeca > 0) return { label: "Parcial", className: "bg-amber-50 text-amber-700 border-amber-200" };
+  if (item.monto_pagado > 0 || montoBeca > 0 || montoDescuento > 0) {
+    return { label: "Parcial", className: "bg-amber-50 text-amber-700 border-amber-200" };
+  }
   return { label: "Pendiente", className: "bg-slate-100 text-slate-600 border-slate-200" };
 }
 
@@ -72,14 +86,19 @@ type FormState = Record<number, string>;
 
 type Resultado = {
   grupo_comprobante: string;
-  pagos: Array<{ descripcion: string; monto: number; numero_recibo: string }>;
+  pagos: Array<{ descripcion: string; monto: number; descuento_aplicado?: number; numero_recibo: string }>;
   total_pagado: number;
+  total_descuento?: number;
   saldo: number;
   estado: string;
   metodo_pago: string;
   fecha_pago: string;
   registrado_por: string;
   observacion?: string | null;
+  descuento_pct?: number;
+  descuento_monto?: number;
+  descuento_motivo?: string | null;
+  descuento_documento_url?: string | null;
 };
 
 export function PagoPlanDetalleCajeraPage() {
@@ -97,6 +116,10 @@ export function PagoPlanDetalleCajeraPage() {
   const [observacion, setObservacion] = useState("");
   const [saving, setSaving] = useState(false);
   const [pagoError, setPagoError] = useState("");
+  const [descuentoPct, setDescuentoPct] = useState(0);
+  const [descuentoArchivo, setDescuentoArchivo] = useState<File | null>(null);
+  const [descuentoDocumentoUrl, setDescuentoDocumentoUrl] = useState<string | null>(null);
+  const [subiendoDescuento, setSubiendoDescuento] = useState(false);
   const [modalPago, setModalPago] = useState<Resultado | null>(null);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
   const [descargandoComprobante, setDescargandoComprobante] = useState(false);
@@ -263,8 +286,19 @@ export function PagoPlanDetalleCajeraPage() {
     }
   };
 
-  const pendienteDe = (item: { monto: number; monto_pagado: number; monto_beca: number }) =>
-    Math.max(0, Number(item.monto) - Number(item.monto_beca || 0) - Number(item.monto_pagado));
+  const pendienteDe = (item: {
+    monto: number;
+    monto_pagado: number;
+    monto_beca: number;
+    monto_descuento?: number;
+  }) =>
+    Math.max(
+      0,
+      Number(item.monto) -
+        Number(item.monto_beca || 0) -
+        Number(item.monto_descuento || 0) -
+        Number(item.monto_pagado),
+    );
 
   const cargar = async () => {
     if (!planId) return;
@@ -337,16 +371,19 @@ export function PagoPlanDetalleCajeraPage() {
     let cancelado = 0;
     let pendiente = 0;
     let becaTotal = 0;
+    let descuentoTotal = 0;
     for (const item of items) {
       cancelado += Number(item.monto_pagado);
       becaTotal += Number(item.monto_beca || 0);
+      descuentoTotal += Number(item.monto_descuento || 0);
       pendiente += pendienteDe(item);
     }
-    return { cancelado, pendiente, beca: becaTotal };
+    return { cancelado, pendiente, beca: becaTotal, descuento: descuentoTotal };
   }, [items]);
 
   // ── Selección de cards ──
   const toggleSeleccion = (itemId: number) => {
+    if (descuentoPct > 0) return;
     setSeleccionados((prev) => {
       const next = new Set(prev);
       if (next.has(itemId)) {
@@ -359,6 +396,7 @@ export function PagoPlanDetalleCajeraPage() {
   };
 
   const seleccionarTodos = () => {
+    if (descuentoPct > 0) return;
     const pendientes = items.filter((i) => pendienteDe(i) > 0).map((i) => i.id);
     setSeleccionados(new Set(pendientes));
   };
@@ -383,6 +421,9 @@ export function PagoPlanDetalleCajeraPage() {
     setPagoError("");
     setMetodo("EFECTIVO");
     setObservacion("");
+    setDescuentoPct(0);
+    setDescuentoArchivo(null);
+    setDescuentoDocumentoUrl(null);
     setModalCobro(true);
   };
 
@@ -401,16 +442,105 @@ export function PagoPlanDetalleCajeraPage() {
     setMontos((prev) => ({ ...prev, [itemId]: value }));
   };
 
+  const aplicarDescuentoPct = (value: number) => {
+    const pct = Math.min(100, Math.max(0, Number(value) || 0));
+    setDescuentoPct(pct);
+    const pendientes = items.filter((item) => pendienteDe(item) > 0);
+
+    if (pct <= 0) {
+      const init: FormState = {};
+      for (const item of pendientes) {
+        if (seleccionados.has(item.id)) {
+          const pend = pendienteDe(item);
+          init[item.id] = pend > 0 ? pend.toFixed(2) : "";
+        }
+      }
+      setMontos(init);
+      return;
+    }
+
+    const ids = pendientes.map((item) => item.id).sort((a, b) => a - b);
+    setSeleccionados(new Set(ids));
+    const subtotal = pendientes.reduce((sum, item) => sum + pendienteDe(item), 0);
+    const descuentoTotal = Math.round(subtotal * pct) / 100;
+    const shares: Record<number, number> = {};
+    let acumulado = 0;
+    ids.forEach((id, index) => {
+      const item = pendientes.find((i) => i.id === id)!;
+      const pend = pendienteDe(item);
+      let share = index === ids.length - 1
+        ? descuentoTotal - acumulado
+        : subtotal > 0
+          ? (pend / subtotal) * descuentoTotal
+          : 0;
+      share = Math.max(0, Math.min(share, pend));
+      share = Math.round(share * 100) / 100;
+      shares[id] = share;
+      acumulado += share;
+    });
+    let diferencia =
+      Math.round((descuentoTotal - Object.values(shares).reduce((a, b) => a + b, 0)) * 100) / 100;
+    for (const id of [...ids].reverse()) {
+      if (Math.abs(diferencia) < 0.005) break;
+      const item = pendientes.find((i) => i.id === id)!;
+      const pend = pendienteDe(item);
+      if (diferencia > 0) {
+        const disponible = Math.max(0, pend - shares[id]);
+        const ajuste = Math.min(diferencia, disponible);
+        shares[id] = Math.round((shares[id] + ajuste) * 100) / 100;
+        diferencia = Math.round((diferencia - ajuste) * 100) / 100;
+      } else {
+        const ajuste = Math.min(-diferencia, shares[id]);
+        shares[id] = Math.round((shares[id] - ajuste) * 100) / 100;
+        diferencia = Math.round((diferencia + ajuste) * 100) / 100;
+      }
+    }
+    const init: FormState = {};
+    for (const item of pendientes) {
+      init[item.id] = Math.max(0, pendienteDe(item) - (shares[item.id] || 0)).toFixed(2);
+    }
+    setMontos(init);
+  };
+
+  const subtotalSeleccionado = useMemo(
+    () =>
+      items
+        .filter((item) => seleccionados.has(item.id))
+        .reduce((sum, item) => sum + pendienteDe(item), 0),
+    [items, seleccionados],
+  );
+  const descuentoMonto = useMemo(
+    () => Math.round(subtotalSeleccionado * descuentoPct) / 100,
+    [subtotalSeleccionado, descuentoPct],
+  );
+  const totalConDescuento = Math.max(0, subtotalSeleccionado - descuentoMonto);
+
   const registrarPago = async () => {
     if (!plan) return;
     if (sinJornada) {
       setPagoError("Debes iniciar tu jornada de caja antes de registrar pagos.");
       return;
     }
+    if (descuentoPct > 0 && !observacion.trim()) {
+      setPagoError("Ingresá el motivo u observación del descuento.");
+      return;
+    }
+    if (descuentoPct > 0) {
+      const pendientes = items.filter((item) => pendienteDe(item) > 0);
+      if (pendientes.some((item) => !seleccionados.has(item.id))) {
+        setPagoError("El descuento por pago total requiere seleccionar todas las cuotas pendientes.");
+        return;
+      }
+      const totalPagar = pendientes.reduce((sum, item) => sum + Number(montos[item.id] || 0), 0);
+      if (Math.abs(totalPagar - totalConDescuento) > 0.05) {
+        setPagoError("El total a cobrar no coincide con el descuento aplicado. Volvé a ingresar el porcentaje.");
+        return;
+      }
+    }
     const payload = items
       .filter((item) => seleccionados.has(item.id) && pendienteDe(item) > 0)
       .map((item) => ({ item_id: item.id, monto: Number(montos[item.id]) }))
-      .filter((p) => Number.isFinite(p.monto) && p.monto > 0);
+      .filter((p) => Number.isFinite(p.monto) && (descuentoPct > 0 ? p.monto >= 0 : p.monto > 0));
 
     if (payload.length === 0) {
       setPagoError("Ingresá el monto a pagar en al menos una cuota.");
@@ -428,10 +558,20 @@ export function PagoPlanDetalleCajeraPage() {
     setSaving(true);
     setPagoError("");
     try {
+      let documentoUrl = descuentoDocumentoUrl;
+      if (descuentoPct > 0 && descuentoArchivo) {
+        setSubiendoDescuento(true);
+        const subida = await subirDocumentoDescuentoPlan(plan.id, descuentoArchivo);
+        documentoUrl = subida.url;
+        setDescuentoDocumentoUrl(documentoUrl);
+        setDescuentoArchivo(null);
+      }
       const res = await pagarItemsPlan(plan.id, {
         items: payload,
         metodo_pago: metodo,
         observacion: observacion.trim() || null,
+        descuento_pct: descuentoPct,
+        descuento_documento_url: documentoUrl,
       });
       setModalCobro(false);
       setSeleccionados(new Set());
@@ -439,18 +579,30 @@ export function PagoPlanDetalleCajeraPage() {
         grupo_comprobante: res.grupo_comprobante,
         pagos: res.pagos,
         total_pagado: res.total_pagado,
+        total_descuento: res.total_descuento,
         saldo: res.saldo,
         estado: res.estado,
         metodo_pago: res.metodo_pago,
         fecha_pago: res.fecha_pago,
         registrado_por: res.registrado_por,
         observacion: res.observacion,
+        descuento_pct: res.descuento_pct,
+        descuento_monto: res.descuento_monto,
+        descuento_motivo: res.descuento_motivo,
+        descuento_documento_url: res.descuento_documento_url,
       });
       setPlan(res.plan);
       const renovados: FormState = {};
       for (const item of res.plan.items) renovados[item.id] = "";
       setMontos(renovados);
-      showToast("Pago registrado correctamente");
+      setDescuentoPct(0);
+      setDescuentoArchivo(null);
+      setDescuentoDocumentoUrl(null);
+      showToast(
+        Number(res.descuento_monto || 0) > 0
+          ? "Pago con descuento registrado correctamente"
+          : "Pago registrado correctamente",
+      );
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
       if (typeof detail === "string" && detail.toLowerCase().includes("jornada")) {
@@ -458,6 +610,7 @@ export function PagoPlanDetalleCajeraPage() {
       }
       setPagoError(typeof detail === "string" ? detail : "No se pudo registrar el pago.");
     } finally {
+      setSubiendoDescuento(false);
       setSaving(false);
     }
   };
@@ -642,7 +795,7 @@ export function PagoPlanDetalleCajeraPage() {
 
   const itemsPendientes = items.filter((i) => pendienteDe(i) > 0);
   const tieneBeca = totales.beca > 0;
-  const progreso = plan.total_plan > 0 ? Math.min(100, ((totales.cancelado + totales.beca) / plan.total_plan) * 100) : 0;
+  const progreso = plan.total_plan > 0 ? Math.min(100, ((totales.cancelado + totales.beca + totales.descuento) / plan.total_plan) * 100) : 0;
 
   return (
     <section className="space-y-4 pb-10">
@@ -888,6 +1041,13 @@ export function PagoPlanDetalleCajeraPage() {
               </div>
             </div>
 
+            {totales.descuento > 0 && (
+              <div className="flex items-center justify-between border-t border-violet-100 bg-violet-50 px-4 py-2 text-[10px]">
+                <span className="font-black uppercase tracking-wider text-violet-700">Descuento aplicado</span>
+                <span className="font-black text-violet-800">− Bs {fmt(totales.descuento)}</span>
+              </div>
+            )}
+
             {/* Barra de progreso */}
             <div className="px-4 py-3 border-t border-slate-100">
               <div className="flex items-center justify-between mb-1.5">
@@ -908,6 +1068,43 @@ export function PagoPlanDetalleCajeraPage() {
               </div>
             </div>
           </div>
+
+          {plan.descuentos && plan.descuentos.length > 0 && (
+            <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4 shadow-sm">
+              <div className="mb-2 flex items-center gap-2">
+                <Tag size={14} className="text-violet-700" />
+                <h3 className="text-[10px] font-black uppercase tracking-wider text-violet-800">
+                  Descuentos aplicados
+                </h3>
+              </div>
+              <div className="space-y-2">
+                {plan.descuentos.map((d) => (
+                  <div key={d.id} className="rounded-xl border border-violet-100 bg-white px-3 py-2 text-[10px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-black text-violet-800">
+                        {d.porcentaje}% · Bs {fmt(d.monto_descuento)}
+                      </span>
+                      <span className="text-slate-400">{formatFecha(d.creado_en?.slice(0, 10) ?? null)}</span>
+                    </div>
+                    <p className="text-slate-600">{d.motivo || "Sin motivo registrado"}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-slate-400">
+                      <span>Aplicado por: {d.aplicado_por_nombre || "Caja"}</span>
+                      {d.documento_url && (
+                        <a
+                          href={resolveUploadUrl(d.documento_url) || d.documento_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-bold text-violet-700 underline"
+                        >
+                          Ver autorización
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Anticipo aplicado */}
           {plan.anticipo_aplicado > 0 && (
@@ -969,7 +1166,7 @@ export function PagoPlanDetalleCajeraPage() {
                   {beca.condicion === "BECADO_INSTITUCIONAL" ? "Beca por la Institución (TECBA)" : "Beca Social / Gobierno"}
                 </p>
                 {beca.documento_url ? (
-                  <a href={beca.documento_url} target="_blank" rel="noreferrer" className="mt-1 block text-[10px] font-bold text-sky-700 underline">Ver documento</a>
+                  <a href={resolveUploadUrl(beca.documento_url) || beca.documento_url} target="_blank" rel="noreferrer" className="mt-1 block text-[10px] font-bold text-sky-700 underline">Ver documento</a>
                 ) : (
                   <p className="mt-1 text-[10px] font-semibold text-amber-700">Documento pendiente</p>
                 )}
@@ -1119,6 +1316,7 @@ export function PagoPlanDetalleCajeraPage() {
                 const isPaid = pendiente <= 0;
                 const isSelected = seleccionados.has(item.id);
                 const hasBeca = Number(item.monto_beca || 0) > 0;
+                const hasDescuento = Number(item.monto_descuento || 0) > 0;
 
                 return (
                   <button
@@ -1200,6 +1398,12 @@ export function PagoPlanDetalleCajeraPage() {
                           <p className="font-black text-sky-700">Bs {fmt(item.monto_beca || 0)}</p>
                         </div>
                       )}
+                      {hasDescuento && (
+                        <div className="text-center">
+                          <p className="text-[7.5px] font-bold uppercase tracking-wider text-violet-400">Descuento</p>
+                          <p className="font-black text-violet-700">Bs {fmt(item.monto_descuento || 0)}</p>
+                        </div>
+                      )}
                       <div className="text-right">
                         <p className={`text-[7.5px] font-bold uppercase tracking-wider ${isPaid ? "text-emerald-400" : "text-orange-400"}`}>
                           {isPaid ? "Estado" : "Pendiente"}
@@ -1231,6 +1435,7 @@ export function PagoPlanDetalleCajeraPage() {
               <div className="flex flex-wrap gap-4 text-[10px]">
                 <span className="text-slate-500">Total: <span className="font-black text-slate-800">Bs {fmt(plan.total_plan)}</span></span>
                 {tieneBeca && <span className="text-slate-500">Beca: <span className="font-black text-sky-700">Bs {fmt(totales.beca)}</span></span>}
+                {totales.descuento > 0 && <span className="text-slate-500">Descuento: <span className="font-black text-violet-700">Bs {fmt(totales.descuento)}</span></span>}
                 <span className="text-slate-500">Cancelado: <span className="font-black text-emerald-700">Bs {fmt(totales.cancelado)}</span></span>
                 <span className="text-slate-500">Pendiente: <span className="font-black text-orange-700">Bs {fmt(totales.pendiente)}</span></span>
               </div>
@@ -1292,7 +1497,7 @@ export function PagoPlanDetalleCajeraPage() {
               {/* Lista de cuotas seleccionadas con input de monto */}
               <div>
                 <p className="mb-2 text-[10px] font-black uppercase tracking-wider text-slate-400">
-                  Cuotas seleccionadas — indicá el monto a cobrar por cada una
+                  Cuotas seleccionadas — {descuentoPct > 0 ? "monto final con descuento" : "indicá el monto a cobrar por cada una"}
                 </p>
                 <div className="space-y-2">
                   {items
@@ -1328,9 +1533,10 @@ export function PagoPlanDetalleCajeraPage() {
                                 step="0.01"
                                 value={montos[item.id] ?? ""}
                                 onChange={(e) => setMonto(item.id, e.target.value)}
+                                disabled={descuentoPct > 0}
                                 placeholder="0.00"
                                 className={[
-                                  "w-full rounded-lg border py-2 pl-8 pr-2 text-right text-xs font-bold focus:outline-none",
+                                  "w-full rounded-lg border py-2 pl-8 pr-2 text-right text-xs font-bold focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100",
                                   esTotal
                                     ? "border-emerald-400 bg-white text-emerald-800 focus:ring-2 focus:ring-emerald-300"
                                     : esParcial
@@ -1342,23 +1548,91 @@ export function PagoPlanDetalleCajeraPage() {
                             <button
                               type="button"
                               onClick={() => setMonto(item.id, pendiente.toFixed(2))}
-                              className="shrink-0 rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-[9px] font-bold text-emerald-700 hover:bg-emerald-50 transition-colors"
+                              disabled={descuentoPct > 0}
+                              className="shrink-0 rounded-lg border border-emerald-200 bg-white px-2.5 py-2 text-[9px] font-bold text-emerald-700 hover:bg-emerald-50 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               Total
                             </button>
                             <button
                               type="button"
                               onClick={() => setMonto(item.id, "")}
-                              className="shrink-0 rounded-lg border border-slate-200 bg-white p-2 text-slate-400 hover:bg-slate-50 transition-colors"
+                              disabled={descuentoPct > 0}
+                              className="shrink-0 rounded-lg border border-slate-200 bg-white p-2 text-slate-400 hover:bg-slate-50 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               <X size={12} />
                             </button>
                           </div>
+                          {descuentoPct > 0 && (
+                            <p className="mt-1 text-[9px] font-bold text-violet-700">
+                              Descuento aplicado: −Bs {fmt(Math.max(0, pendiente - val))}
+                            </p>
+                          )}
                           {esTotal && <p className="mt-1 text-[9px] font-bold text-emerald-600">✓ Pago completo</p>}
                           {esParcial && <p className="mt-1 text-[9px] font-semibold text-amber-600">Pago parcial · falta Bs {fmt(pendiente - val)}</p>}
                         </div>
                       );
                     })}
+                </div>
+              </div>
+
+              {/* Descuento por pago total */}
+              <div className="rounded-xl border-2 border-violet-200 bg-violet-50/70 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Tag size={14} className="text-violet-700" />
+                    <p className="text-[10px] font-black uppercase tracking-wider text-violet-800">
+                      Descuento por pago total
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.01"
+                      value={descuentoPct}
+                      onChange={(e) => aplicarDescuentoPct(Number(e.target.value))}
+                      disabled={saving || subiendoDescuento}
+                      className="w-20 rounded-lg border border-violet-300 bg-white px-2 py-1.5 text-right text-xs font-bold text-violet-800 focus:outline-none disabled:opacity-50"
+                    />
+                    <span className="text-xs font-black text-violet-700">%</span>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-600">
+                  Se aplica a todas las cuotas pendientes.{" "}
+                  {descuentoPct > 0
+                    ? `Descuento: Bs ${fmt(descuentoMonto)} · Total a pagar: Bs ${fmt(totalConDescuento)}`
+                    : "Dejá 0 si no corresponde descuento."}
+                </p>
+                <div>
+                  <label className="mb-1 block text-[9px] font-black uppercase tracking-wider text-violet-700">
+                    Carta / autorización (opcional, PDF o imagen)
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    onChange={(e) => {
+                      setDescuentoArchivo(e.target.files?.[0] ?? null);
+                      setDescuentoDocumentoUrl(null);
+                    }}
+                    disabled={saving || subiendoDescuento}
+                    className="block w-full text-[10px] text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-violet-100 file:px-2 file:py-1.5 file:text-[10px] file:font-bold file:text-violet-700 disabled:opacity-50"
+                  />
+                  {descuentoArchivo && (
+                    <p className="mt-1 truncate text-[10px] font-semibold text-slate-500">
+                      {descuentoArchivo.name}
+                    </p>
+                  )}
+                  {descuentoDocumentoUrl && (
+                    <a
+                      href={resolveUploadUrl(descuentoDocumentoUrl) || descuentoDocumentoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-violet-700 underline"
+                    >
+                      <FileText size={11} /> Ver autorización cargada
+                    </a>
+                  )}
                 </div>
               </div>
 
@@ -1371,8 +1645,15 @@ export function PagoPlanDetalleCajeraPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Observación</label>
-                  <input value={observacion} onChange={(e) => setObservacion(e.target.value)} placeholder="Opcional" className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Observación {descuentoPct > 0 ? "(motivo del descuento, obligatorio)" : ""}
+                  </label>
+                  <input
+                    value={observacion}
+                    onChange={(e) => setObservacion(e.target.value)}
+                    placeholder={descuentoPct > 0 ? "Ej: pago total anticipado con autorización de Dirección" : "Opcional"}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
                 </div>
               </div>
 
@@ -1383,18 +1664,25 @@ export function PagoPlanDetalleCajeraPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50 px-5 py-3">
               <div className="rounded-xl bg-emerald-600 px-3 py-1.5">
                 <p className="text-[8px] font-bold uppercase tracking-wider text-emerald-100">Total a cobrar</p>
-                <p className="text-sm font-black text-white">Bs {fmt(montoAplicado)}</p>
+                <p className="text-sm font-black text-white">
+                  Bs {fmt(descuentoPct > 0 ? totalConDescuento : montoAplicado)}
+                </p>
+                {descuentoPct > 0 && (
+                  <p className="mt-0.5 text-[8px] font-semibold text-emerald-100">
+                    Subtotal Bs {fmt(subtotalSeleccionado)} · Descuento −Bs {fmt(descuentoMonto)}
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => setModalCobro(false)} className="rounded-xl px-3 py-2 text-xs font-bold text-slate-500 hover:bg-slate-100">Cancelar</button>
                 <button
                   type="button"
                   onClick={() => void registrarPago()}
-                  disabled={saving || montoAplicado <= 0}
+                  disabled={saving || subiendoDescuento || (montoAplicado <= 0 && descuentoMonto <= 0)}
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
                   <Receipt size={13} />
-                  {saving ? "Registrando..." : "Confirmar pago"}
+                  {subiendoDescuento ? "Subiendo carta..." : saving ? "Registrando..." : "Confirmar pago"}
                 </button>
               </div>
             </div>
@@ -1412,7 +1700,9 @@ export function PagoPlanDetalleCajeraPage() {
               <div className="flex items-start gap-3">
                 <div className="rounded-full bg-white/15 p-2"><CheckCircle2 size={24} /></div>
                 <div>
-                  <h2 className="text-base font-black">Pago registrado</h2>
+                  <h2 className="text-base font-black">
+                    {Number(modalPago.descuento_monto || 0) > 0 ? "Pago con descuento registrado" : "Pago registrado"}
+                  </h2>
                   <p className="mt-0.5 font-mono text-[11px] text-emerald-100">{modalPago.grupo_comprobante}</p>
                 </div>
               </div>
@@ -1430,23 +1720,63 @@ export function PagoPlanDetalleCajeraPage() {
                   <p className="text-[9.5px] font-bold uppercase tracking-wider text-emerald-600">Total esta operación</p>
                   <p className="text-xl font-black text-emerald-700">Bs {fmt(totalOperacion)}</p>
                   <p className="text-[10px] text-slate-400">Acumulado: Bs {fmt(modalPago.total_pagado)}</p>
+                  {Number(modalPago.descuento_monto || 0) > 0 && (
+                    <p className="text-[10px] font-black text-violet-700">
+                      Descuento {modalPago.descuento_pct}%: −Bs {fmt(Number(modalPago.descuento_monto || 0))}
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div className="overflow-hidden rounded-xl border border-slate-200">
                 <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[9.5px] font-black uppercase tracking-wider text-slate-500">Conceptos pagados</div>
                 <div className="divide-y divide-slate-100">
-                  {modalPago.pagos.map((pago) => (
-                    <div key={pago.numero_recibo} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-800">{pago.descripcion}</p>
-                        <p className="font-mono text-[10px] text-slate-400">{pago.numero_recibo}</p>
-                      </div>
-                      <p className="shrink-0 text-xs font-black text-slate-800">Bs {fmt(pago.monto)}</p>
+                  {modalPago.pagos.length === 0 ? (
+                    <div className="px-4 py-3 text-[11px] font-semibold text-violet-700">
+                      Descuento del {modalPago.descuento_pct}% aplicado. El plan quedó cubierto sin cobro en efectivo.
                     </div>
-                  ))}
+                  ) : (
+                    modalPago.pagos.map((pago) => (
+                      <div key={pago.numero_recibo} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-800">{pago.descripcion}</p>
+                          <p className="font-mono text-[10px] text-slate-400">{pago.numero_recibo}</p>
+                          {Number(pago.descuento_aplicado || 0) > 0 && (
+                            <p className="text-[9px] font-bold text-violet-600">
+                              Descuento: −Bs {fmt(Number(pago.descuento_aplicado))}
+                            </p>
+                          )}
+                        </div>
+                        <p className="shrink-0 text-xs font-black text-slate-800">Bs {fmt(pago.monto)}</p>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
+
+              {Number(modalPago.descuento_monto || 0) > 0 && (
+                <div className="rounded-xl border border-violet-200 bg-violet-50 p-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-black text-violet-800">
+                      Descuento autorizado ({modalPago.descuento_pct}%)
+                    </span>
+                    <span className="font-black text-violet-800">− Bs {fmt(Number(modalPago.descuento_monto))}</span>
+                  </div>
+                  {modalPago.descuento_motivo && (
+                    <p className="mt-1 text-[10px] text-slate-600">{modalPago.descuento_motivo}</p>
+                  )}
+                  {modalPago.descuento_documento_url && (
+                    <a
+                      href={resolveUploadUrl(modalPago.descuento_documento_url) || modalPago.descuento_documento_url || "#"}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-violet-700 underline"
+                    >
+                      <FileText size={11} /> Ver carta de autorización
+                    </a>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-xl border border-slate-200 p-3">
@@ -1486,9 +1816,19 @@ export function PagoPlanDetalleCajeraPage() {
               <button type="button" onClick={() => { setModalPago(null); navigate(`/cajera/pagos-plan/${plan?.id}/historial`); }} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
                 <History size={13} /> Ver historial
               </button>
-              <button type="button" onClick={() => void descargarComprobante(modalPago.grupo_comprobante)} disabled={descargandoComprobante} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+              <button
+                type="button"
+                onClick={() => void descargarComprobante(modalPago.grupo_comprobante)}
+                disabled={descargandoComprobante || modalPago.pagos.length === 0}
+                title={modalPago.pagos.length === 0 ? "No hubo cobro en efectivo; el descuento quedó registrado en el plan." : undefined}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
                 <Download size={13} />
-                {descargandoComprobante ? "Generando PDF..." : "Descargar comprobante"}
+                {modalPago.pagos.length === 0
+                  ? "Sin cobro en efectivo"
+                  : descargandoComprobante
+                    ? "Generando PDF..."
+                    : "Descargar comprobante"}
               </button>
             </div>
           </div>

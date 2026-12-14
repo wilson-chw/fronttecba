@@ -90,6 +90,7 @@ export function PagosPlanCajeraPage() {
         existing.total_plan = Number(existing.total_plan || 0) + Number(p.total_plan || 0);
         existing.total_pagado = Number(existing.total_pagado || 0) + Number(p.total_pagado || 0);
         existing.total_beca = Number(existing.total_beca || 0) + Number(p.total_beca || 0);
+        existing.total_descuento = Number(existing.total_descuento || 0) + Number(p.total_descuento || 0);
         existing.saldo = Number(existing.saldo || 0) + Number(p.saldo || 0);
         existing.items_pendientes = Number(existing.items_pendientes || 0) + Number(p.items_pendientes || 0);
         if (existing.estado === "PAGADO" && p.estado !== "PAGADO") {
@@ -229,9 +230,13 @@ export function PagosPlanCajeraPage() {
                   onClick={() => navigate(`/cajera/pagos-plan/${item.id}`)}
                   className="col-span-2 text-right hover:opacity-80 transition-opacity"
                 >
+                  <p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">Total original</p>
                   <p className="text-sm font-black text-slate-800">Bs {fmt(item.total_plan)}</p>
                   {(item.total_beca ?? 0) > 0 && (
                     <p className="text-[10px] font-semibold text-violet-700">Beca − Bs {fmt(item.total_beca ?? 0)}</p>
+                  )}
+                  {(item.total_descuento ?? 0) > 0 && (
+                    <p className="text-[10px] font-semibold text-fuchsia-700">Descuento − Bs {fmt(item.total_descuento ?? 0)}</p>
                   )}
                   <p className="text-[10px] font-semibold text-orange-700">Saldo Bs {fmt(item.saldo)}</p>
                 </button>
