@@ -540,6 +540,9 @@ export interface AlumnoParaSesion {
   detalle_id: number | null;
   tiene_licencia?: boolean;
   licencia_motivo?: string | null;
+  observacion?: string | null;
+  estado_estudiante_codigo?: string | null;
+  estado_estudiante_nombre?: string | null;
   modificado_por_asistente?: boolean;
   estado_original_docente_id?: number | null;
   estado_original_docente?: string | null;

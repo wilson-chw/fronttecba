@@ -88,6 +88,7 @@ export function MisMateriasDocentePage() {
   const [guardandoAsistencia, setGuardandoAsistencia] = useState(false);
   const [mensajeExitoAsistencia, setMensajeExitoAsistencia] = useState("");
   const [marcasAsistencia, setMarcasAsistencia] = useState<Record<number, number>>({});
+  const [observacionesAsistencia, setObservacionesAsistencia] = useState<Record<number, string>>({});
 
   // ── Historial de Clases Pasadas Docente ──
   const [modalHistorialAbierto, setModalHistorialAbierto] = useState(false);
@@ -327,6 +328,7 @@ export function MisMateriasDocentePage() {
       setAlumnosAsistencia(alumnos);
 
       const inicial: Record<number, number> = {};
+      const obsInicial: Record<number, string> = {};
       alumnos.forEach((a) => {
         if (a.tiene_licencia) {
           inicial[a.inscripcion_id] = 4; // Licencia oficial protegida
@@ -335,8 +337,12 @@ export function MisMateriasDocentePage() {
         } else {
           inicial[a.inscripcion_id] = 1; // Presente por defecto
         }
+        if (a.observacion) {
+          obsInicial[a.inscripcion_id] = a.observacion;
+        }
       });
       setMarcasAsistencia(inicial);
+      setObservacionesAsistencia(obsInicial);
       setModalAsistenciaAbierto(true);
     } catch (err) {
       console.error("Error abriendo sesión de hoy:", err);
@@ -370,11 +376,18 @@ export function MisMateriasDocentePage() {
     if (!sesionHoy) return;
     setGuardandoAsistencia(true);
     try {
-      const items = alumnosAsistencia.map((a) => ({
-        inscripcion_id: a.inscripcion_id,
-        estudiante_id: a.estudiante_id,
-        estado_asistencia_id: marcasAsistencia[a.inscripcion_id] || 1,
-      }));
+      const items = alumnosAsistencia.map((a) => {
+        const estadoId = marcasAsistencia[a.inscripcion_id] || 1;
+        return {
+          inscripcion_id: a.inscripcion_id,
+          estudiante_id: a.estudiante_id,
+          estado_asistencia_id: estadoId,
+          observacion:
+            estadoId === 3 || estadoId === 4
+              ? observacionesAsistencia[a.inscripcion_id]?.trim() || null
+              : null,
+        };
+      });
       const sesActualizada = await guardarAsistenciaDocente(sesionHoy.id, items);
       setSesionHoy(sesActualizada);
       setSesionInfoHoy(sesActualizada);
@@ -1300,11 +1313,12 @@ export function MisMateriasDocentePage() {
                       <span className="text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded-md">
                         Faltas: <strong>{Object.values(marcasAsistencia).filter((v) => v === 2).length}</strong>
                       </span>
-                      {alumnosAsistencia.some((a) => a.tiene_licencia) && (
-                        <span className="text-blue-700 bg-blue-100/80 px-2 py-0.5 rounded-md">
-                          Licencias: <strong>{alumnosAsistencia.filter((a) => a.tiene_licencia).length}</strong>
-                        </span>
-                      )}
+                      <span className="text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-md">
+                        Retrasos: <strong>{Object.values(marcasAsistencia).filter((v) => v === 3).length}</strong>
+                      </span>
+                      <span className="text-blue-700 bg-blue-100/80 px-2 py-0.5 rounded-md">
+                        Licencias: <strong>{Object.values(marcasAsistencia).filter((v) => v === 4).length}</strong>
+                      </span>
                     </div>
 
                     {/* Botones de acción masiva */}
@@ -1370,9 +1384,29 @@ export function MisMateriasDocentePage() {
                               <tr key={a.inscripcion_id} className="hover:bg-slate-50/80 transition-colors">
                                 <td className="py-3 px-3 text-center text-slate-400 font-bold">{idx + 1}</td>
                                 <td className="py-3 px-3">
-                                  <span className="font-extrabold text-slate-900 block text-sm">
-                                    {a.nombre_completo}
-                                  </span>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-extrabold text-slate-900 text-sm">
+                                      {a.nombre_completo}
+                                    </span>
+                                    {a.estado_estudiante_codigo &&
+                                      ["CONGELADO", "ABANDONO", "LICENCIA", "RETIRADO", "INACTIVO"].includes(
+                                        a.estado_estudiante_codigo.toUpperCase()
+                                      ) && (
+                                        <span
+                                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wider border ${
+                                            a.estado_estudiante_codigo.toUpperCase() === "CONGELADO"
+                                              ? "bg-sky-50 text-sky-700 border-sky-200"
+                                              : a.estado_estudiante_codigo.toUpperCase() === "ABANDONO"
+                                                ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                : a.estado_estudiante_codigo.toUpperCase() === "LICENCIA"
+                                                  ? "bg-violet-50 text-violet-700 border-violet-200"
+                                                  : "bg-slate-100 text-slate-700 border-slate-200"
+                                          }`}
+                                        >
+                                          {a.estado_estudiante_nombre || a.estado_estudiante_codigo}
+                                        </span>
+                                      )}
+                                  </div>
                                   {a.codigo_estudiante && (
                                     <span className="text-[10px] text-slate-400 font-mono">
                                       Código: {a.codigo_estudiante}
@@ -1383,7 +1417,8 @@ export function MisMateriasDocentePage() {
                                   {a.cedula_identidad || "—"}
                                 </td>
                                 <td className="py-3 px-3 text-right">
-                                  {a.tiene_licencia ? (
+                                  {a.tiene_licencia ||
+                                  a.estado_estudiante_codigo?.toUpperCase() === "LICENCIA" ? (
                                     <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs font-black shadow-2xs">
                                       <FileCheck size={14} />
                                       <span>LICENCIA OFICIAL</span>
@@ -1393,43 +1428,117 @@ export function MisMateriasDocentePage() {
                                         </span>
                                       )}
                                     </div>
+                                  ) : a.estado_estudiante_codigo?.toUpperCase() === "CONGELADO" ? (
+                                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 text-xs font-black shadow-2xs">
+                                      <Lock size={14} />
+                                      <span>CONGELADO</span>
+                                    </div>
+                                  ) : a.estado_estudiante_codigo?.toUpperCase() === "ABANDONO" ? (
+                                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black shadow-2xs">
+                                      <UserX size={14} />
+                                      <span>ABANDONO INSTITUCIONAL</span>
+                                    </div>
                                   ) : (
-                                    <div className="inline-flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
-                                      <button
-                                        type="button"
-                                        disabled={sesionBloqueada}
-                                        onClick={() =>
-                                          setMarcasAsistencia((p) => ({ ...p, [a.inscripcion_id]: 1 }))
-                                        }
-                                        className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
-                                          sesionBloqueada ? "cursor-not-allowed opacity-80" : "cursor-pointer"
-                                        } ${
-                                          marca === 1
-                                            ? "bg-emerald-600 text-white shadow-xs"
-                                            : "text-slate-600 hover:text-emerald-700 hover:bg-emerald-50"
-                                        }`}
-                                      >
-                                        <Check size={13} />
-                                        <span>Presente</span>
-                                      </button>
+                                    <div className="flex flex-col items-end gap-2">
+                                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                                        <button
+                                          type="button"
+                                          disabled={sesionBloqueada}
+                                          onClick={() =>
+                                            setMarcasAsistencia((p) => ({ ...p, [a.inscripcion_id]: 1 }))
+                                          }
+                                          className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                                            sesionBloqueada ? "cursor-not-allowed opacity-80" : "cursor-pointer"
+                                          } ${
+                                            marca === 1
+                                              ? "bg-emerald-600 text-white shadow-xs"
+                                              : "text-slate-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                          }`}
+                                        >
+                                          <Check size={13} />
+                                          <span>Presente</span>
+                                        </button>
 
-                                      <button
-                                        type="button"
-                                        disabled={sesionBloqueada}
-                                        onClick={() =>
-                                          setMarcasAsistencia((p) => ({ ...p, [a.inscripcion_id]: 2 }))
-                                        }
-                                        className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
-                                          sesionBloqueada ? "cursor-not-allowed opacity-80" : "cursor-pointer"
-                                        } ${
-                                          marca === 2
-                                            ? "bg-rose-600 text-white shadow-xs"
-                                            : "text-slate-600 hover:text-rose-700 hover:bg-rose-50"
-                                        }`}
-                                      >
-                                        <X size={13} />
-                                        <span>Falta</span>
-                                      </button>
+                                        <button
+                                          type="button"
+                                          disabled={sesionBloqueada}
+                                          onClick={() =>
+                                            setMarcasAsistencia((p) => ({ ...p, [a.inscripcion_id]: 2 }))
+                                          }
+                                          className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                                            sesionBloqueada ? "cursor-not-allowed opacity-80" : "cursor-pointer"
+                                          } ${
+                                            marca === 2
+                                              ? "bg-rose-600 text-white shadow-xs"
+                                              : "text-slate-600 hover:text-rose-700 hover:bg-rose-50"
+                                          }`}
+                                        >
+                                          <X size={13} />
+                                          <span>Falta</span>
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          disabled={sesionBloqueada}
+                                          onClick={() =>
+                                            setMarcasAsistencia((p) => ({ ...p, [a.inscripcion_id]: 3 }))
+                                          }
+                                          className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                                            sesionBloqueada ? "cursor-not-allowed opacity-80" : "cursor-pointer"
+                                          } ${
+                                            marca === 3
+                                              ? "bg-amber-500 text-white shadow-xs"
+                                              : "text-slate-600 hover:text-amber-700 hover:bg-amber-50"
+                                          }`}
+                                        >
+                                          <Clock size={13} />
+                                          <span>Retraso</span>
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          disabled={sesionBloqueada}
+                                          onClick={() =>
+                                            setMarcasAsistencia((p) => ({ ...p, [a.inscripcion_id]: 4 }))
+                                          }
+                                          className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
+                                            sesionBloqueada ? "cursor-not-allowed opacity-80" : "cursor-pointer"
+                                          } ${
+                                            marca === 4
+                                              ? "bg-blue-600 text-white shadow-xs"
+                                              : "text-slate-600 hover:text-blue-700 hover:bg-blue-50"
+                                          }`}
+                                        >
+                                          <FileText size={13} />
+                                          <span>Licencia</span>
+                                        </button>
+                                      </div>
+
+                                      {(marca === 3 || marca === 4) && (
+                                        <div className="w-full max-w-xs">
+                                          <input
+                                            type="text"
+                                            disabled={sesionBloqueada}
+                                            value={observacionesAsistencia[a.inscripcion_id] || ""}
+                                            onChange={(e) =>
+                                              setObservacionesAsistencia((p) => ({
+                                                ...p,
+                                                [a.inscripcion_id]: e.target.value,
+                                              }))
+                                            }
+                                            placeholder={
+                                              marca === 3
+                                                ? "Observaciones (motivo del retraso)..."
+                                                : "Observaciones (motivo de la licencia)..."
+                                            }
+                                            className={`w-full px-3 py-1.5 rounded-lg border text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                                              marca === 3
+                                                ? "border-amber-300 bg-amber-50/40 focus:ring-amber-400/40"
+                                                : "border-blue-300 bg-blue-50/40 focus:ring-blue-400/40"
+                                            } ${sesionBloqueada ? "opacity-75 cursor-not-allowed" : ""}`}
+                                          />
+                                        </div>
+                                      )}
                                     </div>
                                   )}
                                 </td>

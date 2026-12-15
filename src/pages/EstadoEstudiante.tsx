@@ -17,6 +17,7 @@ import {
   UserX,
 } from "lucide-react";
 import {
+  crearLicencia,
   fetchEstudiantes,
   fetchInscripcionesEstudiante,
   api,
@@ -213,6 +214,12 @@ export function EstadoEstudiantePage() {
   const [fechaEstado, setFechaEstado] = useState(() => {
     return new Date().toISOString().split("T")[0];
   });
+  const [fechaInicioLicencia, setFechaInicioLicencia] = useState(() => {
+    return new Date().toISOString().split("T")[0];
+  });
+  const [fechaFinLicencia, setFechaFinLicencia] = useState(() => {
+    return new Date().toISOString().split("T")[0];
+  });
 
   // 4. Causa y Observaciones
   const [causa, setCausa] = useState("");
@@ -353,6 +360,20 @@ export function EstadoEstudiantePage() {
           });
         } catch (errAb) {
           console.warn("Nota: el abandono institucional ya estaba registrado o se aplicó directamente:", errAb);
+        }
+      }
+
+      // 3. Si el nuevo estado es LICENCIA, registrar la licencia temporal en sesiones/licencias
+      if (nuevoEstado === "LICENCIA") {
+        try {
+          await crearLicencia({
+            estudiante_id: estudianteSeleccionado.id,
+            fecha_inicio: fechaInicioLicencia,
+            fecha_fin: fechaFinLicencia,
+            motivo: observacion.trim() ? `${causa}: ${observacion.trim()}` : causa,
+          });
+        } catch (errLic) {
+          console.warn("Nota: no se pudo registrar la licencia en el módulo de asistencias:", errLic);
         }
       }
 
@@ -706,6 +727,44 @@ export function EstadoEstudiantePage() {
                 />
               </div>
             </div>
+
+            {nuevoEstado === "LICENCIA" && (
+              <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black uppercase tracking-wider text-violet-800">
+                    Vigencia de la Licencia Temporal
+                  </span>
+                  <span className="text-[11px] font-semibold text-violet-600">
+                    Permiso aprobado por secretaría/dirección
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-violet-700 mb-1">
+                      Fecha de Inicio
+                    </label>
+                    <input
+                      type="date"
+                      value={fechaInicioLicencia}
+                      onChange={(e) => setFechaInicioLicencia(e.target.value)}
+                      className="w-full rounded-xl border border-violet-300 bg-white px-3.5 py-2 text-sm text-slate-800 shadow-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-violet-700 mb-1">
+                      Fecha de Finalización
+                    </label>
+                    <input
+                      type="date"
+                      value={fechaFinLicencia}
+                      min={fechaInicioLicencia}
+                      onChange={(e) => setFechaFinLicencia(e.target.value)}
+                      className="w-full rounded-xl border border-violet-300 bg-white px-3.5 py-2 text-sm text-slate-800 shadow-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* 4. Causa */}
             <div>

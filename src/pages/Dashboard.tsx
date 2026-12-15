@@ -159,61 +159,61 @@ export function DashboardPage() {
     accent: string;
     bg: string;
   }[] = [
-    {
-      key: "total_inscritos",
-      title: "Total Inscriptos",
-      value: selectedIds.length === 0 ? 0 : (data?.total_inscritos ?? 0),
-      subtitle: "Estudiantes activos en los períodos",
-      icon: Users,
-      accent: "text-emerald-700",
-      bg: "border-emerald-200 bg-emerald-50/60",
-    },
-    {
-      key: "regulares",
-      title: "Estudiantes Regulares",
-      value: selectedIds.length === 0 ? 0 : (data?.regulares ?? 0),
-      subtitle: "Inscriptos sin beca activa",
-      icon: UserCheck,
-      accent: "text-sky-700",
-      bg: "border-sky-200 bg-sky-50/60",
-    },
-    {
-      key: "con_plan_pagos",
-      title: "Con Plan de Pagos",
-      value: selectedIds.length === 0 ? 0 : (data?.con_plan_pagos ?? 0),
-      subtitle: "Tienen plan generado en caja",
-      icon: CreditCard,
-      accent: "text-teal-700",
-      bg: "border-teal-200 bg-teal-50/60",
-    },
-    {
-      key: "becados",
-      title: "Becados",
-      value: selectedIds.length === 0 ? 0 : (data?.becados ?? 0),
-      subtitle: "Cuentan con beca activa",
-      icon: Award,
-      accent: "text-violet-700",
-      bg: "border-violet-200 bg-violet-50/60",
-    },
-    {
-      key: "abandonos",
-      title: "Abandonos",
-      value: selectedIds.length === 0 ? 0 : (data?.abandonos ?? 0),
-      subtitle: "Estudiantes en estado abandono",
-      icon: UserMinus,
-      accent: "text-red-700",
-      bg: "border-red-200 bg-red-50/60",
-    },
-    {
-      key: "congelados",
-      title: "Congelados",
-      value: selectedIds.length === 0 ? 0 : (data?.congelados ?? 0),
-      subtitle: "Matrícula congelada",
-      icon: Snowflake,
-      accent: "text-amber-700",
-      bg: "border-amber-200 bg-amber-50/60",
-    },
-  ];
+      {
+        key: "total_inscritos",
+        title: "Total Inscriptos",
+        value: selectedIds.length === 0 ? 0 : (data?.total_inscritos ?? 0),
+        subtitle: "Estudiantes activos en los períodos",
+        icon: Users,
+        accent: "text-emerald-700",
+        bg: "border-emerald-200 bg-emerald-50/60",
+      },
+      {
+        key: "regulares",
+        title: "Estudiantes Regulares",
+        value: selectedIds.length === 0 ? 0 : (data?.regulares ?? 0),
+        subtitle: "Inscriptos sin beca activa",
+        icon: UserCheck,
+        accent: "text-sky-700",
+        bg: "border-sky-200 bg-sky-50/60",
+      },
+      {
+        key: "con_plan_pagos",
+        title: "Con Plan de Pagos",
+        value: selectedIds.length === 0 ? 0 : (data?.con_plan_pagos ?? 0),
+        subtitle: "Tienen plan generado en caja",
+        icon: CreditCard,
+        accent: "text-teal-700",
+        bg: "border-teal-200 bg-teal-50/60",
+      },
+      {
+        key: "becados",
+        title: "Becados",
+        value: selectedIds.length === 0 ? 0 : (data?.becados ?? 0),
+        subtitle: "Cuentan con beca activa",
+        icon: Award,
+        accent: "text-violet-700",
+        bg: "border-violet-200 bg-violet-50/60",
+      },
+      {
+        key: "abandonos",
+        title: "Abandonos",
+        value: selectedIds.length === 0 ? 0 : (data?.abandonos ?? 0),
+        subtitle: "Estudiantes en estado abandono",
+        icon: UserMinus,
+        accent: "text-red-700",
+        bg: "border-red-200 bg-red-50/60",
+      },
+      {
+        key: "congelados",
+        title: "Congelados",
+        value: selectedIds.length === 0 ? 0 : (data?.congelados ?? 0),
+        subtitle: "Matrícula congelada",
+        icon: Snowflake,
+        accent: "text-amber-700",
+        bg: "border-amber-200 bg-amber-50/60",
+      },
+    ];
 
   const modalStudents = useMemo(() => {
     if (!modalCard || !data || selectedIds.length === 0) return [];
@@ -264,61 +264,61 @@ export function DashboardPage() {
               Limpiar matrículas
             </button>
             <div className="relative" ref={dropdownRef}>
-            <button
-              type="button"
-              onClick={() => setDropdownOpen((v) => !v)}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm hover:border-teal-400"
-            >
-              <Calendar className="h-4 w-4 text-teal-600" />
-              <span>{periodosLabel}</span>
-              <ChevronDown className="h-4 w-4 text-slate-400" />
-            </button>
+              <button
+                type="button"
+                onClick={() => setDropdownOpen((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm hover:border-teal-400"
+              >
+                <Calendar className="h-4 w-4 text-teal-600" />
+                <span>{periodosLabel}</span>
+                <ChevronDown className="h-4 w-4 text-slate-400" />
+              </button>
 
-            {dropdownOpen && (
-              <div className="absolute right-0 z-30 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
-                <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={selectAllPeriodos}
-                    className="font-bold text-teal-700 hover:underline"
-                  >
-                    Seleccionar todos
-                  </button>
-                  <button
-                    type="button"
-                    onClick={clearPeriodos}
-                    className="font-semibold text-slate-500 hover:text-slate-800"
-                  >
-                    Limpiar
-                  </button>
-                </div>
+              {dropdownOpen && (
+                <div className="absolute right-0 z-30 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                  <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={selectAllPeriodos}
+                      className="font-bold text-teal-700 hover:underline"
+                    >
+                      Seleccionar todos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearPeriodos}
+                      className="font-semibold text-slate-500 hover:text-slate-800"
+                    >
+                      Limpiar
+                    </button>
+                  </div>
 
-                <div className="max-h-64 space-y-1 overflow-y-auto">
-                  {(data?.periodos_disponibles || []).map((p) => {
-                    const checked = selectedIds.includes(p.id);
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => togglePeriodo(p.id)}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs hover:bg-slate-50"
-                      >
-                        {checked ? (
-                          <CheckSquare className="h-4 w-4 shrink-0 text-teal-600" />
-                        ) : (
-                          <Square className="h-4 w-4 shrink-0 text-slate-300" />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-semibold text-slate-800">{p.nombre}</p>
-                          <p className="text-[10px] text-slate-400">{p.codigo}</p>
-                        </div>
-                      </button>
-                    );
-                  })}
+                  <div className="max-h-64 space-y-1 overflow-y-auto">
+                    {(data?.periodos_disponibles || []).map((p) => {
+                      const checked = selectedIds.includes(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => togglePeriodo(p.id)}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs hover:bg-slate-50"
+                        >
+                          {checked ? (
+                            <CheckSquare className="h-4 w-4 shrink-0 text-teal-600" />
+                          ) : (
+                            <Square className="h-4 w-4 shrink-0 text-slate-300" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-semibold text-slate-800">{p.nombre}</p>
+                            <p className="text-[10px] text-slate-400">{p.codigo}</p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
           </div>
         }
       />

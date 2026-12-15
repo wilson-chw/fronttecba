@@ -319,6 +319,7 @@ export function AsistenciasPage() {
   const [docenteAsistioInput, setDocenteAsistioInput] = useState(true);
   const [observacionAsistente, setObservacionAsistente] = useState("");
   const [rectificaciones, setRectificaciones] = useState<Record<number, number>>({});
+  const [observacionesSupervision, setObservacionesSupervision] = useState<Record<number, string>>({});
   const [guardandoSupervision, setGuardandoSupervision] = useState(false);
   const [mensajeExitoSupervision, setMensajeExitoSupervision] = useState("");
 
@@ -489,6 +490,7 @@ export function AsistenciasPage() {
       setAlumnosSupervisados(alumnos);
 
       const inicial: Record<number, number> = {};
+      const obsInicial: Record<number, string> = {};
       alumnos.forEach((a) => {
         if (a.tiene_licencia) {
           inicial[a.inscripcion_id] = 4; // Licencia oficial
@@ -497,8 +499,12 @@ export function AsistenciasPage() {
         } else {
           inicial[a.inscripcion_id] = 1; // Presente
         }
+        if (a.observacion) {
+          obsInicial[a.inscripcion_id] = a.observacion;
+        }
       });
       setRectificaciones(inicial);
+      setObservacionesSupervision(obsInicial);
       setModalSupervisionAbierto(true);
     } catch (err) {
       console.error("Error cargando alumnos para supervisión:", err);
@@ -512,11 +518,18 @@ export function AsistenciasPage() {
     if (!sesionSupervisada) return;
     setGuardandoSupervision(true);
     try {
-      const rectList = alumnosSupervisados.map((a) => ({
-        inscripcion_id: a.inscripcion_id,
-        estudiante_id: a.estudiante_id,
-        nuevo_estado_id: rectificaciones[a.inscripcion_id] || 1,
-      }));
+      const rectList = alumnosSupervisados.map((a) => {
+        const estadoId = rectificaciones[a.inscripcion_id] || 1;
+        return {
+          inscripcion_id: a.inscripcion_id,
+          estudiante_id: a.estudiante_id,
+          nuevo_estado_id: estadoId,
+          observacion:
+            estadoId === 3 || estadoId === 4
+              ? observacionesSupervision[a.inscripcion_id]?.trim() || null
+              : null,
+        };
+      });
 
       await confirmarAsistenciaAsistente(sesionSupervisada.id, {
         docente_asistio: docenteAsistioInput,
@@ -2182,6 +2195,9 @@ export function AsistenciasPage() {
                   <span className="text-rose-700 bg-rose-100 px-2.5 py-1 rounded-xl">
                     Faltas: {Object.values(rectificaciones).filter((v) => v === 2).length}
                   </span>
+                  <span className="text-blue-700 bg-blue-100 px-2.5 py-1 rounded-xl">
+                    Licencias: {Object.values(rectificaciones).filter((v) => v === 4).length}
+                  </span>
                 </div>
               </div>
 
@@ -2273,54 +2289,97 @@ export function AsistenciasPage() {
                                 <span>LICENCIA AUTORIZADA</span>
                               </div>
                             ) : (
-                              <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setRectificaciones((p) => ({ ...p, [a.inscripcion_id]: 1 }))
-                                  }
-                                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                                    marca === 1
-                                      ? "bg-emerald-600 text-white shadow-xs"
-                                      : "text-slate-600 hover:text-emerald-700"
-                                  }`}
-                                  title="Presente en aula"
-                                >
-                                  <Check size={12} />
-                                  <span>Presente</span>
-                                </button>
+                              <div className="flex flex-col items-end gap-2">
+                                <div className="inline-flex flex-wrap items-center justify-end gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRectificaciones((p) => ({ ...p, [a.inscripcion_id]: 1 }))
+                                    }
+                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                                      marca === 1
+                                        ? "bg-emerald-600 text-white shadow-xs"
+                                        : "text-slate-600 hover:text-emerald-700"
+                                    }`}
+                                    title="Presente en aula"
+                                  >
+                                    <Check size={12} />
+                                    <span>Presente</span>
+                                  </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setRectificaciones((p) => ({ ...p, [a.inscripcion_id]: 3 }))
-                                  }
-                                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                                    marca === 3
-                                      ? "bg-amber-600 text-white shadow-xs"
-                                      : "text-slate-600 hover:text-amber-700"
-                                  }`}
-                                  title="Llegó tarde / retraso"
-                                >
-                                  <Clock size={12} />
-                                  <span>Retraso</span>
-                                </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRectificaciones((p) => ({ ...p, [a.inscripcion_id]: 3 }))
+                                    }
+                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                                      marca === 3
+                                        ? "bg-amber-600 text-white shadow-xs"
+                                        : "text-slate-600 hover:text-amber-700"
+                                    }`}
+                                    title="Llegó tarde / retraso"
+                                  >
+                                    <Clock size={12} />
+                                    <span>Retraso</span>
+                                  </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setRectificaciones((p) => ({ ...p, [a.inscripcion_id]: 2 }))
-                                  }
-                                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                                    marca === 2
-                                      ? "bg-rose-600 text-white shadow-xs"
-                                      : "text-slate-600 hover:text-rose-700"
-                                  }`}
-                                  title="Falta confirmada"
-                                >
-                                  <X size={12} />
-                                  <span>Falta</span>
-                                </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRectificaciones((p) => ({ ...p, [a.inscripcion_id]: 4 }))
+                                    }
+                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                                      marca === 4
+                                        ? "bg-blue-600 text-white shadow-xs"
+                                        : "text-slate-600 hover:text-blue-700"
+                                    }`}
+                                    title="Licencia / Ausente justificado"
+                                  >
+                                    <FileCheck size={12} />
+                                    <span>Licencia</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRectificaciones((p) => ({ ...p, [a.inscripcion_id]: 2 }))
+                                    }
+                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                                      marca === 2
+                                        ? "bg-rose-600 text-white shadow-xs"
+                                        : "text-slate-600 hover:text-rose-700"
+                                    }`}
+                                    title="Falta confirmada"
+                                  >
+                                    <X size={12} />
+                                    <span>Falta</span>
+                                  </button>
+                                </div>
+
+                                {(marca === 3 || marca === 4) && (
+                                  <div className="w-full max-w-xs">
+                                    <input
+                                      type="text"
+                                      value={observacionesSupervision[a.inscripcion_id] || ""}
+                                      onChange={(e) =>
+                                        setObservacionesSupervision((p) => ({
+                                          ...p,
+                                          [a.inscripcion_id]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder={
+                                        marca === 3
+                                          ? "Observaciones (motivo del retraso)..."
+                                          : "Observaciones (motivo de la licencia)..."
+                                      }
+                                      className={`w-full px-3 py-1.5 rounded-lg border text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                                        marca === 3
+                                          ? "border-amber-300 bg-amber-50/40 focus:ring-amber-400/40"
+                                          : "border-blue-300 bg-blue-50/40 focus:ring-blue-400/40"
+                                      }`}
+                                    />
+                                  </div>
+                                )}
                               </div>
                             )}
                           </td>
