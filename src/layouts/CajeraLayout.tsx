@@ -24,6 +24,7 @@ const navItems = [
   { label: "Control Cajas y Turnos", path: "/cajera/turnos",       icon: Calculator      },
   { label: "Búsqueda de plan",    path: "/cajera/pagos-plan",      icon: Search          },
   { label: "Reporte Morosidad",   path: "/cajera/morosidad",       icon: AlertTriangle   },
+  { label: "Recuperación de Deuda", path: "/cajera/recuperacion-deuda", icon: FileBarChart },
   { label: "Modalidad de cobro",  path: "/cajera/modalidad-cobro", icon: CreditCard      },
   { label: "Finalización de Gestión", path: "/cajera/reportes",   icon: FileBarChart    },
 ];

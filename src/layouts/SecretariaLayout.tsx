@@ -24,7 +24,6 @@ const navItems = [
   { label: "Estudiantes",      path: "/secretaria/estudiantes",      icon: Users           },
   { label: "Matriculaciones",  path: "/secretaria/matriculaciones",  icon: BookMarked      },
   { label: "Horarios",         path: "/secretaria/horarios",         icon: CalendarRange   },
-  { label: "Panel Alumnos",    path: "/secretaria/panel-alumnos",    icon: UserCheck       },
   { label: "Asistencias",      path: "/secretaria/asistencias",      icon: ClipboardList   },
   { label: "Calificaciones",   path: "/secretaria/calificaciones",   icon: Award           },
   { label: "Reporte Abandono", path: "/secretaria/reporte-abandono", icon: UserMinus       },

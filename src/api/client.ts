@@ -653,9 +653,16 @@ export async function updateEstudiante(id: number, data: {
   return res;
 }
 
-export async function cambiarEstadoEstudiante(estudianteId: number, estadoEstudianteId: number): Promise<Estudiante> {
+export async function cambiarEstadoEstudiante(
+  estudianteId: number,
+  estadoEstudianteId: number,
+  extra?: { causa?: string | null; observacion?: string | null; documento_url?: string | null },
+): Promise<Estudiante> {
   const { data } = await api.patch<Estudiante>(`/estudiantes/${estudianteId}/estado`, {
     estado_estudiante_id: estadoEstudianteId,
+    causa: extra?.causa ?? null,
+    observacion: extra?.observacion ?? null,
+    documento_url: extra?.documento_url ?? null,
   });
   return data;
 }
@@ -1257,9 +1264,57 @@ export async function crearLicencia(payload: {
   fecha_fin: string;
   motivo: string;
   documento_adjunto?: string | null;
+  estado_anterior_id?: number | null;
+  actualizar_estado?: boolean;
 }): Promise<LicenciaEstudiante> {
   const { data } = await api.post<LicenciaEstudiante>("/sesiones/licencias", payload);
   return data;
+}
+
+export async function actualizarLicencia(
+  licenciaId: number,
+  payload: { fecha_inicio: string; fecha_fin: string; motivo?: string | null },
+): Promise<LicenciaEstudiante> {
+  const { data } = await api.patch<LicenciaEstudiante>(`/sesiones/licencias/${licenciaId}`, payload);
+  return data;
+}
+
+export interface RegistroEstadoEstudiante {
+  id: string;
+  tipo: "LICENCIA" | "LICENCIA_SIN_FECHAS" | "CAMBIO_ESTADO";
+  estudiante_id: number;
+  estudiante_nombre: string;
+  cedula_identidad?: string | null;
+  codigo_estudiante?: string | null;
+  fecha?: string | null;
+  fecha_inicio?: string | null;
+  fecha_fin?: string | null;
+  retorno?: string | null;
+  estado_licencia?: string | null;
+  motivo?: string | null;
+  activo?: boolean;
+  documento_url?: string | null;
+  usuario_nombre?: string | null;
+  estado_anterior_codigo?: string | null;
+  estado_anterior_nombre?: string | null;
+  estado_nuevo_codigo?: string | null;
+  estado_nuevo_nombre?: string | null;
+  estado_actual_codigo?: string | null;
+  estado_actual_nombre?: string | null;
+  causa?: string | null;
+  observacion?: string | null;
+  licencia_id?: number | null;
+  es_editable?: boolean;
+}
+
+export async function fetchRegistrosEstado(params?: {
+  estudiante_id?: number | null;
+  limit?: number;
+}): Promise<RegistroEstadoEstudiante[]> {
+  const query: Record<string, string | number> = { limit: params?.limit ?? 30 };
+  if (params?.estudiante_id) query.estudiante_id = params.estudiante_id;
+  const { data } = await api.get<RegistroEstadoEstudiante[]>("/estudiantes/estado-registros", { params: query });
+  return Array.isArray(data) ? data : [];
 }
 
 export async function anularLicencia(licencia_id: number): Promise<void> {
@@ -2445,6 +2500,7 @@ export interface DashboardCajeraCarrera {
   becados?: number;
   abandonos?: number;
   congelados?: number;
+  licencias?: number;
   estudiantes_con_plan?: number;
   planes: number;
   total_plan: number;
@@ -2459,6 +2515,7 @@ export interface DashboardCajeraComposicion {
   becados_institucional: number;
   abandonos?: number;
   congelados?: number;
+  licencias?: number;
   total: number;
 }
 
@@ -2479,6 +2536,13 @@ export interface DashboardCajeraEstudiante {
   total_pagado: number;
   saldo: number;
   estado_plan: string | null;
+  licencia_id?: number | null;
+  licencia_fecha_inicio?: string | null;
+  licencia_fecha_fin?: string | null;
+  licencia_retorno?: string | null;
+  licencia_motivo?: string | null;
+  licencia_estado?: string | null;
+  es_licencia_vigente?: boolean;
 }
 
 export interface DashboardCajeroResumen {
@@ -2518,6 +2582,11 @@ export interface DashboardCajeraResumen {
   inscritos_con_plan: number;
   abandonos?: number;
   congelados?: number;
+  licencias?: number;
+  licencias_vigentes?: number;
+  licencias_programadas?: number;
+  licencias_sin_fechas?: number;
+  saldo_licencias?: number;
   becados: number;
   planes: number;
   total_plan: number;
@@ -2576,15 +2645,23 @@ export interface EstudianteMoraItem {
   total_items: number;
   items_pagados: number;
   monto_mora: number;
-  nivel_atraso: "LEVE" | "MEDIA" | "SEVERA" | "AL_DIA" | "PENDIENTE" | "ABANDONO" | "CONGELADO";
+  nivel_atraso: "LEVE" | "MEDIA" | "SEVERA" | "AL_DIA" | "PENDIENTE" | "ABANDONO" | "CONGELADO" | "LICENCIA";
   nivel_atraso_label: string;
-  estado_pago: "MOROSO" | "AL_DIA" | "PENDIENTE" | "ABANDONO" | "CONGELADO";
+  estado_pago: "MOROSO" | "AL_DIA" | "PENDIENTE" | "ABANDONO" | "CONGELADO" | "LICENCIA";
   estado_estudiante: string;
   estado_estudiante_codigo?: string;
   estudiante_activo?: boolean;
-  condicion_academica?: "REGULAR" | "ABANDONO" | "CONGELADO";
+  condicion_academica?: "REGULAR" | "ABANDONO" | "CONGELADO" | "LICENCIA";
   es_baja?: boolean;
   es_congelado?: boolean;
+  es_licencia?: boolean;
+  licencia_id?: number | null;
+  licencia_fecha_inicio?: string | null;
+  licencia_fecha_fin?: string | null;
+  licencia_retorno?: string | null;
+  licencia_motivo?: string | null;
+  licencia_estado?: string | null;
+  es_licencia_vigente?: boolean;
   cuotas_detalle: CuotaMoraItem[];
 }
 
@@ -2634,9 +2711,14 @@ export interface ReporteMorosidadResponse {
     PENDIENTE: number;
     ABANDONO?: number;
     CONGELADO?: number;
+    LICENCIA?: number;
   };
   total_estudiantes_abandonos?: number;
   total_estudiantes_congelados?: number;
+  total_estudiantes_licencias?: number;
+  total_estudiantes_licencias_vigentes?: number;
+  total_estudiantes_licencias_programadas?: number;
+  total_estudiantes_licencias_sin_fechas?: number;
   por_carrera: CarreraMoraItem[];
   por_turno: Array<{ turno: string; turno_id?: number; monto_mora?: number; total_estudiantes?: number; morosos?: number; al_dia?: number }>;
   por_grupo: Array<{ grupo: string; grupo_id?: number; monto_mora?: number; total_estudiantes?: number; morosos?: number }>;
@@ -4140,6 +4222,11 @@ export interface ReporteCierreGestionData {
     total_estudiantes_con_deuda: number;
     total_estudiantes_abandono: number;
     total_estudiantes_congelados: number;
+    total_estudiantes_licencia?: number;
+    total_estudiantes_licencia_vigentes?: number;
+    total_estudiantes_licencia_programadas?: number;
+    total_estudiantes_licencia_sin_fechas?: number;
+    saldo_licencias?: number;
     carrera_mayor_ingreso: string;
     carrera_menor_ingreso: string;
   };
@@ -4155,6 +4242,7 @@ export interface ReporteCierreGestionData {
     deudores_count: number;
     abandono_count?: number;
     congelado_count?: number;
+    licencia_count?: number;
   }>;
   resumen_turnos: Array<{
     turno_nombre: string;
@@ -4190,6 +4278,13 @@ export interface ReporteCierreGestionData {
     saldo: number;
     cuotas_adeudadas: number;
     estado_academico: string;
+    estado?: string;
+    es_licencia?: boolean;
+    licencia_fecha_inicio?: string | null;
+    licencia_fecha_fin?: string | null;
+    licencia_retorno?: string | null;
+    licencia_motivo?: string | null;
+    licencia_estado?: string | null;
   }>;
   filtros_disponibles?: {
     carreras: Array<{ id: number; nombre: string }>;

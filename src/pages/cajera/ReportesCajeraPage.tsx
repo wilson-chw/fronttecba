@@ -68,6 +68,7 @@ function consolidarReportesGestion(list: ReporteCierreGestionData[]): ReporteCie
   let conDeuda = 0;
   let abandono = 0;
   let congelados = 0;
+  let licencias = 0;
 
   const carrerasMap = new Map<
     number,
@@ -97,12 +98,14 @@ function consolidarReportesGestion(list: ReporteCierreGestionData[]): ReporteCie
         (Number(rg.total_estudiantes_concluidos || 0) +
           Number(rg.total_estudiantes_con_deuda || 0) +
           Number(rg.total_estudiantes_abandono || 0) +
-          Number(rg.total_estudiantes_congelados || 0))
+          Number(rg.total_estudiantes_congelados || 0) +
+          Number(rg.total_estudiantes_licencia || 0))
     );
     concluidos += Number(rg.total_estudiantes_concluidos || 0);
     conDeuda += Number(rg.total_estudiantes_con_deuda || 0);
     abandono += Number(rg.total_estudiantes_abandono || 0);
     congelados += Number(rg.total_estudiantes_congelados || 0);
+    licencias += Number(rg.total_estudiantes_licencia || 0);
 
     for (const c of rep.resumen_carreras || []) {
       const prev = carrerasMap.get(c.carrera_id);
@@ -117,6 +120,7 @@ function consolidarReportesGestion(list: ReporteCierreGestionData[]): ReporteCie
         prev.deudores_count += c.deudores_count;
         prev.abandono_count = Number(prev.abandono_count || 0) + Number(c.abandono_count || 0);
         prev.congelado_count = Number(prev.congelado_count || 0) + Number(c.congelado_count || 0);
+        prev.licencia_count = Number(prev.licencia_count || 0) + Number(c.licencia_count || 0);
       }
     }
 
@@ -213,6 +217,7 @@ function consolidarReportesGestion(list: ReporteCierreGestionData[]): ReporteCie
       total_estudiantes_con_deuda: conDeuda,
       total_estudiantes_abandono: abandono,
       total_estudiantes_congelados: congelados,
+      total_estudiantes_licencia: licencias,
       carrera_mayor_ingreso: resumenCarreras[0]?.carrera_nombre || "Ninguna",
       carrera_menor_ingreso: resumenCarreras[resumenCarreras.length - 1]?.carrera_nombre || "Ninguna",
     },
@@ -522,6 +527,7 @@ export function ReportesCajeraPage() {
       { name: "Con Deuda", value: rg.total_estudiantes_con_deuda },
       { name: "Abandono", value: rg.total_estudiantes_abandono },
       { name: "Congelados", value: rg.total_estudiantes_congelados },
+      { name: "Licencia Temporal", value: rg.total_estudiantes_licencia || 0 },
     ].filter((item) => item.value > 0);
   }, [reporte]);
 
@@ -921,7 +927,7 @@ export function ReportesCajeraPage() {
                 </span>
                 <span className="text-xs font-medium text-emerald-600">al día (100% pago)</span>
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-2 text-center text-xs">
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2 text-center text-xs sm:grid-cols-4">
                 <div>
                   <div className="font-bold text-red-600">{reporte.resumen_general.total_estudiantes_con_deuda}</div>
                   <div className="text-[10px] text-slate-400">Con Deuda</div>
@@ -933,6 +939,10 @@ export function ReportesCajeraPage() {
                 <div>
                   <div className="font-bold text-indigo-600">{reporte.resumen_general.total_estudiantes_congelados}</div>
                   <div className="text-[10px] text-slate-400">Congelados</div>
+                </div>
+                <div>
+                  <div className="font-bold text-violet-700">{reporte.resumen_general.total_estudiantes_licencia ?? 0}</div>
+                  <div className="text-[10px] text-slate-400">Licencia</div>
                 </div>
               </div>
             </div>
@@ -1234,9 +1244,27 @@ export function ReportesCajeraPage() {
                               </span>
                             </td>
                             <td className="px-4 py-3">
-                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200">
-                                {d.estado_academico}
-                              </span>
+                              {d.es_licencia || d.estado === "LICENCIA" ? (
+                                <div className="space-y-0.5">
+                                  <span className="inline-flex rounded-md bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700 border border-violet-200">
+                                    Licencia temporal
+                                  </span>
+                                  <div className="text-[9px] leading-tight text-violet-700 font-semibold">
+                                    {d.licencia_estado === "SIN_FECHAS" || !d.licencia_fecha_inicio ? (
+                                      "Sin fechas registradas"
+                                    ) : (
+                                      <>
+                                        <div>{d.licencia_fecha_inicio?.slice(8, 10)}/{d.licencia_fecha_inicio?.slice(5, 7)} al {d.licencia_fecha_fin?.slice(8, 10)}/{d.licencia_fecha_fin?.slice(5, 7)}</div>
+                                        <div className="font-black">Retorna {d.licencia_retorno?.slice(8, 10)}/{d.licencia_retorno?.slice(5, 7)}</div>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200">
+                                  {d.estado_academico}
+                                </span>
+                              )}
                             </td>
                           </tr>
                         ))

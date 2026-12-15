@@ -61,11 +61,17 @@ function fmtMoney(value: number) {
   return value.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function fmtFechaCorta(value?: string | null) {
+  if (!value) return "—";
+  const [y, m, d] = value.slice(0, 10).split("-");
+  return y && m && d ? `${d}/${m}` : value;
+}
+
 type CondicionKey = "REGULAR" | "BECADO" | "BECADO_INSTITUCIONAL";
-type DetalleEstadoFiltro = "todos" | "inscritos" | "becados" | "abandonos" | "congelados" | "deuda" | "sin_deuda";
+type DetalleEstadoFiltro = "todos" | "inscritos" | "becados" | "abandonos" | "congelados" | "licencias" | "deuda" | "sin_deuda";
 
 type DetalleFiltro =
-  | { tipo: "estado"; valor: "INSCRITO" | "ABANDONO" | "CONGELADO" | "PREINSCRITO"; titulo: string; subtitulo: string }
+  | { tipo: "estado"; valor: "INSCRITO" | "ABANDONO" | "CONGELADO" | "LICENCIA" | "PREINSCRITO"; titulo: string; subtitulo: string }
   | { tipo: "condicion"; valor: CondicionKey; titulo: string; subtitulo: string }
   | { tipo: "carrera"; valor: number; titulo: string; subtitulo: string }
   | { tipo: "global"; valor: null; titulo: string; subtitulo: string };
@@ -105,10 +111,16 @@ const ESTADO_META: Record<string, { label: string; short: string; badge: string;
     color: "#dc2626",
   },
   CONGELADO: {
-    label: "Congelado / Licencia",
+    label: "Congelado",
     short: "Congelado",
     badge: "border-amber-200 bg-amber-50 text-amber-700",
     color: "#d97706",
+  },
+  LICENCIA: {
+    label: "Licencia Temporal",
+    short: "Licencia",
+    badge: "border-violet-200 bg-violet-50 text-violet-700",
+    color: "#7c3aed",
   },
   PREINSCRITO: {
     label: "Preinscripto",
@@ -132,6 +144,9 @@ function estadoEstudiante(estudiante: DashboardCajeraEstudiante) {
   }
   if (estadoCode === "CONGELADO") {
     return { label: "Congelado", className: "border-amber-200 bg-amber-50 text-amber-700" };
+  }
+  if (estadoCode === "LICENCIA") {
+    return { label: "Licencia temporal", className: "border-violet-200 bg-violet-50 text-violet-700" };
   }
 
   if (!estudiante.plan_id) {
@@ -221,6 +236,7 @@ export function DashboardCajeraPage() {
     becados_institucional: 0,
     abandonos: 0,
     congelados: 0,
+    licencias: 0,
     total: 0,
   };
 
@@ -228,6 +244,7 @@ export function DashboardCajeraPage() {
   const totalInscritos = data?.inscritos ?? composicion.regulares + composicion.becados_social + composicion.becados_institucional;
   const totalAbandonos = data?.abandonos ?? composicion.abandonos ?? 0;
   const totalCongelados = data?.congelados ?? composicion.congelados ?? 0;
+  const totalLicencias = data?.licencias ?? composicion.licencias ?? 0;
   const totalBecados = data?.becados ?? (composicion.becados_social + composicion.becados_institucional);
 
   // Tasas
@@ -271,14 +288,22 @@ export function DashboardCajeraPage() {
       },
       {
         key: "CONGELADO",
-        label: "Congelado / Licencia",
+        label: "Congelado",
         value: totalCongelados,
         color: "#f59e0b",
         estado: "CONGELADO" as const,
         condicion: null,
       },
+      {
+        key: "LICENCIA",
+        label: "Licencia Temporal",
+        value: totalLicencias,
+        color: "#7c3aed",
+        estado: "LICENCIA" as const,
+        condicion: null,
+      },
     ].filter((item) => item.value > 0);
-  }, [composicion, totalAbandonos, totalCongelados]);
+  }, [composicion, totalAbandonos, totalCongelados, totalLicencias]);
 
   const poblacionSegments = useMemo(() => {
     const total = totalEstudiantes || 1;
@@ -348,6 +373,9 @@ export function DashboardCajeraPage() {
     if (detalleEstado === "congelados") {
       return detalleBase.filter((e) => (e.estado_estudiante || "").toUpperCase() === "CONGELADO");
     }
+    if (detalleEstado === "licencias") {
+      return detalleBase.filter((e) => (e.estado_estudiante || "").toUpperCase() === "LICENCIA");
+    }
     if (detalleEstado === "deuda") {
       return detalleBase.filter(
         (e) => (e.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO" && e.plan_id && e.saldo > 0.005
@@ -371,6 +399,8 @@ export function DashboardCajeraPage() {
         .filter((e) => (e.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO" && e.plan_id && e.saldo > 0.005)
         .map((e) => e.estudiante_id),
     );
+    const verDeudaLicencia =
+      detalleFiltro?.tipo === "estado" && detalleFiltro.valor === "LICENCIA";
     return {
       estudiantes: estudiantesUnicos.size,
       inscritos: inscritosUnicos.size,
@@ -379,10 +409,13 @@ export function DashboardCajeraPage() {
       totalBeca: detalleRows.reduce((sum, e) => sum + Number(e.total_beca || 0), 0),
       totalPagado: detalleRows.reduce((sum, e) => sum + Number(e.total_pagado || 0), 0),
       saldoReal: detalleRows
-        .filter((e) => (e.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO")
+        .filter((e) => {
+          const est = (e.estado_estudiante || "INSCRITO").toUpperCase();
+          return est === "INSCRITO" || (verDeudaLicencia && est === "LICENCIA");
+        })
         .reduce((sum, e) => sum + Number(e.saldo || 0), 0),
     };
-  }, [detalleRows]);
+  }, [detalleRows, detalleFiltro]);
 
   return (
     <section>
@@ -525,7 +558,7 @@ export function DashboardCajeraPage() {
           Segmentación de Población Estudiantil
         </h3>
       </div>
-      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {/* Total Estudiantes */}
         <button
           type="button"
@@ -623,6 +656,26 @@ export function DashboardCajeraPage() {
             label="Congelamientos"
             value={loading ? "..." : totalCongelados}
             icon={<Snowflake className="h-5 w-5 text-amber-600" />}
+          />
+        </button>
+
+        {/* Licencias temporales */}
+        <button
+          type="button"
+          onClick={() =>
+            abrirDetalle({
+              tipo: "estado",
+              valor: "LICENCIA",
+              titulo: "Estudiantes con Licencia Temporal",
+              subtitulo: "Permisos temporales con fecha de inicio, fin y retorno.",
+            })
+          }
+          className="text-left"
+        >
+          <StatCard
+            label="Licencias Temporales"
+            value={loading ? "..." : totalLicencias}
+            icon={<Calendar className="h-5 w-5 text-violet-600" />}
           />
         </button>
       </div>
@@ -727,7 +780,7 @@ export function DashboardCajeraPage() {
                 Distribución Institucional de Alumnos
               </h3>
               <p className="text-[10px] text-slate-400">
-                Relación de inscriptos regulares, becados, deserciones y congelamientos.
+                Relación de inscriptos regulares, becados, deserciones, congelamientos y licencias temporales.
               </p>
             </div>
           </div>
@@ -782,7 +835,7 @@ export function DashboardCajeraPage() {
               </p>
             </div>
 
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
               {/* Regulares */}
               <button
                 type="button"
@@ -877,7 +930,7 @@ export function DashboardCajeraPage() {
                   abrirDetalle({
                     tipo: "estado",
                     valor: "CONGELADO",
-                    titulo: "Congelamientos y Licencias",
+                    titulo: "Congelamientos",
                     subtitulo: "Matrículas en pausa que no generan mora activa.",
                   })
                 }
@@ -886,7 +939,7 @@ export function DashboardCajeraPage() {
                 <div className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-full bg-[#f59e0b]" />
                   <span className="text-[10px] font-black uppercase tracking-wide text-slate-700">
-                    Congelados / Licencia
+                    Congelados
                   </span>
                 </div>
                 <p className="mt-2 text-2xl font-black text-amber-600">{totalCongelados}</p>
@@ -895,6 +948,36 @@ export function DashboardCajeraPage() {
                 </p>
                 <div className="mt-2 flex items-center justify-between border-t border-amber-100 pt-2 text-[10px] font-bold text-amber-600">
                   <span>Planes en pausa</span>
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </button>
+
+              {/* Licencias temporales */}
+              <button
+                type="button"
+                onClick={() =>
+                  abrirDetalle({
+                    tipo: "estado",
+                    valor: "LICENCIA",
+                    titulo: "Licencias Temporales",
+                    subtitulo: "Permisos temporales con fecha de retorno al estado regular.",
+                  })
+                }
+                className="group rounded-xl border border-violet-100 bg-violet-50/30 p-3.5 text-left transition hover:border-violet-300 hover:bg-violet-50/60"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#7c3aed]" />
+                  <span className="text-[10px] font-black uppercase tracking-wide text-slate-700">
+                    Licencia Temporal
+                  </span>
+                </div>
+                <p className="mt-2 text-2xl font-black text-violet-700">{totalLicencias}</p>
+                <p className="text-[10px] text-slate-500">
+                  {data?.licencias_vigentes ?? 0} vigentes · {data?.licencias_programadas ?? 0} programada(s)
+                  {(data?.licencias_sin_fechas ?? 0) > 0 ? ` · ${data?.licencias_sin_fechas} sin fechas` : ""}
+                </p>
+                <div className="mt-2 flex items-center justify-between border-t border-violet-100 pt-2 text-[10px] font-bold text-violet-600">
+                  <span>Ver licencias</span>
                   <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </div>
               </button>
@@ -942,6 +1025,7 @@ export function DashboardCajeraPage() {
                   <th className="px-3 py-3 text-center text-violet-700">Becados</th>
                   <th className="px-3 py-3 text-center text-red-600">Abandonos</th>
                   <th className="px-3 py-3 text-center text-amber-600">Congelados</th>
+                  <th className="px-3 py-3 text-center text-violet-700">Licencias</th>
                   <th className="px-3 py-3 text-right text-emerald-700">Ingreso Actual (Bs)</th>
                   <th className="px-3 py-3 text-right text-teal-700">Ingreso Extra (Bs)</th>
                   <th className="px-3 py-3 text-right text-emerald-800">Recaudado Total (Bs)</th>
@@ -957,6 +1041,7 @@ export function DashboardCajeraPage() {
                   const cBecados = c.becados ?? 0;
                   const cAbandonos = c.abandonos ?? 0;
                   const cCongelados = c.congelados ?? 0;
+                  const cLicencias = c.licencias ?? 0;
 
                   return (
                     <tr key={c.carrera_id} className="hover:bg-slate-50/80 transition-colors">
@@ -988,6 +1073,15 @@ export function DashboardCajeraPage() {
                         {cCongelados > 0 ? (
                           <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 font-bold text-amber-600">
                             {cCongelados}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">0</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 text-center">
+                        {cLicencias > 0 ? (
+                          <span className="inline-flex rounded-full bg-violet-50 px-2 py-0.5 font-bold text-violet-700">
+                            {cLicencias}
                           </span>
                         ) : (
                           <span className="text-slate-300">0</span>
@@ -1038,6 +1132,7 @@ export function DashboardCajeraPage() {
                   <td className="px-3 py-3 text-center text-violet-700 font-black">{totalBecados}</td>
                   <td className="px-3 py-3 text-center text-red-600 font-black">{totalAbandonos}</td>
                   <td className="px-3 py-3 text-center text-amber-600 font-black">{totalCongelados}</td>
+                  <td className="px-3 py-3 text-center text-violet-700 font-black">{totalLicencias}</td>
                   <td className="px-3 py-3 text-right font-mono font-black text-emerald-700">
                     Bs {fmtMoney((data?.total_pagado ?? 0) - Number((data as any)?.recaudado_gestiones_anteriores ?? 0))}
                   </td>
@@ -1091,13 +1186,18 @@ export function DashboardCajeraPage() {
                     openPrintPdf(
                       `TECBA — ${detalleFiltro.titulo}`,
                       `Estudiantes listados: ${detalleRows.length} · ${new Date().toLocaleString("es-BO")}`,
-                      ["Estudiante", "CI", "Código", "Carrera", "Estado", "Total Plan", "Beca", "Extra", "Pagado", "Deuda Real"],
+                      ["Estudiante", "CI", "Código", "Carrera", "Estado", "Licencia / Retorno", "Total Plan", "Beca", "Extra", "Pagado", "Deuda Real"],
                       detalleRows.map((e) => [
                         e.nombre_completo,
                         e.cedula_identidad || "S/CI",
                         e.codigo_estudiante || "S/C",
                         e.carrera_nombre,
                         e.estado_estudiante || "INSCRITO",
+                        (e.estado_estudiante || "").toUpperCase() === "LICENCIA"
+                          ? e.licencia_estado === "SIN_FECHAS" || !e.licencia_fecha_inicio
+                            ? "Sin fechas registradas"
+                            : `${fmtFechaCorta(e.licencia_fecha_inicio)} al ${fmtFechaCorta(e.licencia_fecha_fin)} · Retorna ${fmtFechaCorta(e.licencia_retorno)}`
+                          : "—",
                         e.plan_id ? `Bs ${fmtMoney(e.total_plan)}` : "Sin plan",
                         e.total_beca > 0 ? `Bs ${fmtMoney(e.total_beca)}` : "—",
                         Number((e as any).ingreso_extra || 0) > 0 ? `Bs ${fmtMoney(Number((e as any).ingreso_extra || 0))}` : "—",
@@ -1134,7 +1234,9 @@ export function DashboardCajeraPage() {
                   <p className="mt-1 text-sm font-black text-emerald-700">Bs {fmtMoney(detalleResumen.totalPagado)}</p>
                 </div>
                 <div className="rounded-xl border border-orange-100 bg-orange-50 p-3">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-orange-500">Deuda Real Activa</p>
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-orange-500">
+                    {detalleFiltro?.tipo === "estado" && detalleFiltro.valor === "LICENCIA" ? "Deuda en Licencia" : "Deuda Real Activa"}
+                  </p>
                   <p className="mt-1 text-sm font-black text-orange-700">Bs {fmtMoney(detalleResumen.saldoReal)}</p>
                 </div>
                 <div className="rounded-xl border border-violet-100 bg-violet-50 p-3">
@@ -1166,6 +1268,11 @@ export function DashboardCajeraPage() {
                     key: "congelados",
                     label: "Congelados",
                     count: detalleBase.filter((e) => (e.estado_estudiante || "").toUpperCase() === "CONGELADO").length,
+                  },
+                  {
+                    key: "licencias",
+                    label: "Licencias",
+                    count: detalleBase.filter((e) => (e.estado_estudiante || "").toUpperCase() === "LICENCIA").length,
                   },
                   {
                     key: "deuda",
@@ -1207,6 +1314,7 @@ export function DashboardCajeraPage() {
                         <th className="px-3 py-2.5">Estudiante</th>
                         <th className="px-3 py-2.5">Carrera</th>
                         <th className="px-3 py-2.5 text-center">Estado Académico</th>
+                        <th className="px-3 py-2.5 text-center">Licencia / Retorno</th>
                         <th className="px-3 py-2.5">Condición</th>
                         <th className="px-3 py-2.5 text-right">Total Plan</th>
                         <th className="px-3 py-2.5 text-right">Beca</th>
@@ -1247,6 +1355,25 @@ export function DashboardCajeraPage() {
                                 {estadoAcad.short}
                               </span>
                             </td>
+                            <td className="px-3 py-2.5 text-center">
+                              {(estudiante.estado_estudiante || "").toUpperCase() === "LICENCIA" ? (
+                                <div className="text-[9px] leading-tight font-semibold text-violet-700">
+                                  {estudiante.licencia_estado === "SIN_FECHAS" || !estudiante.licencia_fecha_inicio ? (
+                                    <span>Sin fechas registradas</span>
+                                  ) : (
+                                    <>
+                                      {estudiante.licencia_estado === "PROGRAMADA" && (
+                                        <div className="text-[8px] font-black uppercase text-violet-500">Programada</div>
+                                      )}
+                                      <div>{fmtFechaCorta(estudiante.licencia_fecha_inicio)} al {fmtFechaCorta(estudiante.licencia_fecha_fin)}</div>
+                                      <div className="font-black">Retorna {fmtFechaCorta(estudiante.licencia_retorno)}</div>
+                                    </>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-slate-300">—</span>
+                              )}
+                            </td>
                             <td className="px-3 py-2.5">
                               <span
                                 className={`inline-flex rounded-full border px-2 py-0.5 text-[9px] font-bold ${condicion.badge}`}
@@ -1269,7 +1396,7 @@ export function DashboardCajeraPage() {
                               {estudiante.plan_id ? `Bs ${fmtMoney(estudiante.total_pagado)}` : "—"}
                             </td>
                             <td className="px-3 py-2.5 text-right font-mono font-black text-orange-700">
-                              {(estudiante.estado_estudiante || "INSCRITO").toUpperCase() === "INSCRITO" && estudiante.plan_id
+                              {["INSCRITO", "LICENCIA"].includes((estudiante.estado_estudiante || "INSCRITO").toUpperCase()) && estudiante.plan_id
                                 ? `Bs ${fmtMoney(estudiante.saldo)}`
                                 : "—"}
                             </td>
@@ -1308,7 +1435,7 @@ export function DashboardCajeraPage() {
               <div className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-[10px] leading-relaxed text-slate-500">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                 <p>
-                  <b>Nota de Arqueo y Finanzas:</b> Los estudiantes en estado <b>Abandono</b> o <b>Congelado</b> mantienen sus cobros históricos registrados en la recaudación real, pero sus cuotas futuras no se contabilizan como mora activa por haberse pausado o rescindido el servicio académico.
+                  <b>Nota de Arqueo y Finanzas:</b> Los estudiantes en estado <b>Abandono</b>, <b>Congelado</b> o <b>Licencia Temporal</b> mantienen sus cobros históricos registrados en la recaudación real. La licencia temporal muestra su saldo pero no se contabiliza como mora activa mientras esté vigente; al vencer, el estudiante retorna automáticamente a su estado regular.
                 </p>
               </div>
             </div>

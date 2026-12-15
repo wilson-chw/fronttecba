@@ -40,6 +40,18 @@ function fmtMoney(value: number) {
   return value.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function fmtFechaCorta(value?: string | null) {
+  if (!value) return "—";
+  const [y, m, d] = value.slice(0, 10).split("-");
+  return y && m && d ? `${d}/${m}` : value;
+}
+
+function licenciaTexto(e: EstudianteMoraItem) {
+  if (!e.es_licencia && !(e.estado_pago === "LICENCIA")) return "";
+  if (e.licencia_estado === "SIN_FECHAS" || !e.licencia_fecha_inicio) return "Sin fechas registradas";
+  return `${fmtFechaCorta(e.licencia_fecha_inicio)} al ${fmtFechaCorta(e.licencia_fecha_fin)} · Retorna ${fmtFechaCorta(e.licencia_retorno)}`;
+}
+
 const MESES = [
   { id: 1, nombre: "Enero" },
   { id: 2, nombre: "Febrero" },
@@ -310,7 +322,7 @@ export function ReporteMorosidadPage() {
     if (!estudiantesFiltrados.length) return;
     const headers = [
       "Estudiante", "C.I.", "Código", "Carrera", "Turno", "Grupo",
-      "Período", "Modalidad", "Estado Pago", "Nivel Atraso",
+      "Período", "Modalidad", "Estado Pago", "Licencia / Retorno", "Nivel Atraso",
       "Cuotas Vencidas", "Total Plan (Bs)", "Total Pagado (Bs)",
       "Monto en Mora (Bs)", "Saldo Plan (Bs)", "Teléfono",
     ];
@@ -324,6 +336,7 @@ export function ReporteMorosidadPage() {
       `"${e.periodo_nombre}"`,
       `"${e.modalidad_nombre}"`,
       `"${e.estado_pago}"`,
+      `"${licenciaTexto(e)}"`,
       `"${e.nivel_atraso_label}"`,
       e.cuotas_vencidas,
       e.total_plan.toFixed(2),
@@ -367,11 +380,15 @@ export function ReporteMorosidadPage() {
           ? "ABANDONO / RETIRADO"
           : e.estado_pago === "CONGELADO" || e.es_congelado
           ? "CONGELADO"
+          : e.estado_pago === "LICENCIA" || e.es_licencia
+          ? "LICENCIA TEMPORAL"
           : e.estado_pago === "MOROSO"
           ? "MOROSO"
           : e.estado_pago === "AL_DIA"
           ? "AL DÍA"
           : "PENDIENTE";
+      const esLicencia = e.estado_pago === "LICENCIA" || e.es_licencia;
+      const detalleLicencia = esLicencia ? licenciaTexto(e) : "";
       const mesesDeuda = e.estado_pago === "MOROSO" ? mesesAdeudados(e) : "";
 
       return `
@@ -385,19 +402,22 @@ export function ReporteMorosidadPage() {
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;">${e.periodo_nombre}</td>
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;text-align:center;">
           <span style="display:inline-block;padding:2px 8px;border-radius:9999px;font-size:9px;font-weight:700;
-            ${e.estado_pago === "MOROSO" || e.es_baja
+            ${esLicencia
+              ? "background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;"
+              : e.estado_pago === "MOROSO" || e.es_baja
               ? "background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;"
               : e.estado_pago === "AL_DIA"
               ? "background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0;"
               : "background:#fffbeb;color:#b45309;border:1px solid #fde68a;"}">
             ${estadoLabel}
           </span>
+          ${detalleLicencia ? `<div style="margin-top:3px;font-size:8px;font-weight:700;color:#6d28d9;">${detalleLicencia}</div>` : ""}
           ${mesesDeuda ? `<div style="margin-top:3px;font-size:8px;font-weight:700;color:#b91c1c;text-transform:uppercase;">${mesesDeuda}</div>` : ""}
         </td>
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;text-align:center;">${e.cuotas_vencidas > 0 ? e.cuotas_vencidas : "—"}</td>
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;text-align:right;font-family:monospace;">${fmtMoney(e.total_plan)}</td>
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;text-align:right;font-family:monospace;color:#15803d;">${fmtMoney(e.total_pagado)}</td>
-        <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;text-align:right;font-family:monospace;color:#b91c1c;font-weight:700;">${e.monto_mora > 0 ? fmtMoney(e.monto_mora) : "—"}</td>
+        <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;text-align:right;font-family:monospace;color:#b91c1c;font-weight:700;">${esLicencia ? "En licencia" : e.monto_mora > 0 ? fmtMoney(e.monto_mora) : "—"}</td>
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;text-align:right;font-family:monospace;">${fmtMoney(e.saldo_plan)}</td>
         <td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:10px;">${e.telefono}</td>
       </tr>
@@ -1199,6 +1219,17 @@ export function ReporteMorosidadPage() {
           >
             ❄️ Congelados ({data?.total_estudiantes_congelados ?? data?.distribucion_niveles?.CONGELADO ?? 0})
           </button>
+          <button
+            type="button"
+            onClick={() => setEstadoPago("LICENCIA")}
+            className={`rounded-xl px-3.5 py-2 text-xs font-black transition-all ${
+              estadoPago === "LICENCIA"
+                ? "bg-violet-600 text-white shadow-sm"
+                : "bg-white border border-violet-200 text-violet-700 hover:bg-violet-50"
+            }`}
+          >
+            🗓️ Licencias temporales ({data?.total_estudiantes_licencias ?? data?.distribucion_niveles?.LICENCIA ?? 0})
+          </button>
         </div>
 
         {/* Botones de Descarga */}
@@ -1317,11 +1348,22 @@ export function ReporteMorosidadPage() {
                               Congelado
                             </span>
                           )}
+                          {(e.estado_pago === "LICENCIA" || e.es_licencia) && (
+                            <span className="rounded bg-violet-600 px-1.5 py-0.2 text-[8px] font-black text-white uppercase">
+                              Licencia temporal
+                            </span>
+                          )}
                         </div>
                         <span className="text-[10px] text-slate-500 font-mono">
                           CI: {e.cedula_identidad}
                           {e.codigo_estudiante && ` · ${e.codigo_estudiante}`}
                         </span>
+                        {(e.estado_pago === "LICENCIA" || e.es_licencia) && (
+                          <div className="mt-1 text-[10px] font-semibold text-violet-700">
+                            {e.licencia_estado === "PROGRAMADA" ? "Programada: " : "Licencia: "}
+                            {licenciaTexto(e)}
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2.5">
                         <span className="text-xs font-semibold text-slate-800">{e.carrera_nombre}</span>
@@ -1343,6 +1385,8 @@ export function ReporteMorosidadPage() {
                               ? "border-red-300 bg-red-100 text-red-800"
                               : e.estado_pago === "CONGELADO" || e.es_congelado
                               ? "border-amber-300 bg-amber-100 text-amber-800"
+                              : e.estado_pago === "LICENCIA" || e.es_licencia
+                              ? "border-violet-300 bg-violet-100 text-violet-800"
                               : esMoroso
                               ? e.nivel_atraso === "SEVERA"
                                 ? "border-rose-200 bg-rose-50 text-rose-700"
@@ -1358,6 +1402,12 @@ export function ReporteMorosidadPage() {
                             ? "Abandono / Retirado"
                             : e.estado_pago === "CONGELADO" || e.es_congelado
                             ? "Congelado"
+                            : e.estado_pago === "LICENCIA" || e.es_licencia
+                            ? e.licencia_estado === "PROGRAMADA"
+                              ? "Licencia programada"
+                              : e.licencia_estado === "SIN_FECHAS"
+                              ? "Licencia s/fecha"
+                              : "Licencia temporal"
                             : esMoroso
                             ? mesesAdeudados(e) || `${e.cuotas_vencidas} cuota(s)`
                             : esAlDia
@@ -1372,7 +1422,9 @@ export function ReporteMorosidadPage() {
                         Bs {fmtMoney(e.total_pagado)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono text-xs">
-                        {e.monto_mora > 0 ? (
+                        {e.estado_pago === "LICENCIA" || e.es_licencia ? (
+                          <span className="text-[10px] font-bold text-violet-600">En licencia</span>
+                        ) : e.monto_mora > 0 ? (
                           <span className="font-black text-rose-700">Bs {fmtMoney(e.monto_mora)}</span>
                         ) : (
                           <span className="text-slate-300">—</span>
@@ -1413,7 +1465,7 @@ export function ReporteMorosidadPage() {
                 <span className="text-slate-300">|</span>
                 <span>Cobrado: <strong className="text-emerald-700">Bs {fmtMoney(estudiantesFiltrados.reduce((s, e) => s + e.total_pagado, 0))}</strong></span>
                 <span className="text-slate-300">|</span>
-                <span>En Mora: <strong className="text-rose-700">Bs {fmtMoney(estudiantesFiltrados.reduce((s, e) => s + e.monto_mora, 0))}</strong></span>
+                <span>En Mora: <strong className="text-rose-700">Bs {fmtMoney(estudiantesFiltrados.filter((e) => e.estado_pago === "MOROSO").reduce((s, e) => s + e.monto_mora, 0))}</strong></span>
                 <span className="text-slate-300">|</span>
                 <span>Saldo: <strong className="text-slate-800">Bs {fmtMoney(estudiantesFiltrados.reduce((s, e) => s + e.saldo_plan, 0))}</strong></span>
               </div>

@@ -36,6 +36,13 @@ interface EstudianteResumen {
   carrera_nombre: string;
   tiene_plan: boolean;
   es_becado: boolean;
+  licencia_id?: number | null;
+  licencia_fecha_inicio?: string | null;
+  licencia_fecha_fin?: string | null;
+  licencia_retorno?: string | null;
+  licencia_motivo?: string | null;
+  licencia_estado?: string | null;
+  es_licencia_vigente?: boolean;
 }
 
 interface AcademicoResumenResponse {
@@ -47,6 +54,10 @@ interface AcademicoResumenResponse {
   becados: number;
   abandonos: number;
   congelados: number;
+  licencias?: number;
+  licencias_vigentes?: number;
+  licencias_programadas?: number;
+  licencias_sin_fechas?: number;
   carreras_resumen?: { carrera_nombre: string; cantidad: number }[];
   carreras_detalle?: { carrera_nombre: string; grupo_nombre: string; turno_nombre: string; cantidad: number }[];
   estudiantes: EstudianteResumen[];
@@ -54,13 +65,20 @@ interface AcademicoResumenResponse {
 
 const DONUT_COLORS = ["#0d9488", "#0284c7", "#7c3aed", "#d97706", "#e11d48", "#059669", "#4f46e5"];
 
+function fmtFechaCorta(value?: string | null) {
+  if (!value) return "—";
+  const [y, m, d] = value.slice(0, 10).split("-");
+  return y && m && d ? `${d}/${m}` : value;
+}
+
 type CardKey =
   | "total_inscritos"
   | "regulares"
   | "con_plan_pagos"
   | "becados"
   | "abandonos"
-  | "congelados";
+  | "congelados"
+  | "licencias";
 
 export function DashboardPage() {
   const [data, setData] = useState<AcademicoResumenResponse | null>(null);
@@ -213,6 +231,15 @@ export function DashboardPage() {
         accent: "text-amber-700",
         bg: "border-amber-200 bg-amber-50/60",
       },
+      {
+        key: "licencias",
+        title: "Licencias Temporales",
+        value: selectedIds.length === 0 ? 0 : (data?.licencias ?? 0),
+        subtitle: "Permisos temporales con retorno",
+        icon: Calendar,
+        accent: "text-violet-700",
+        bg: "border-violet-200 bg-violet-50/60",
+      },
     ];
 
   const modalStudents = useMemo(() => {
@@ -231,6 +258,8 @@ export function DashboardPage() {
           return e.estado_codigo === "ABANDONO";
         case "congelados":
           return e.estado_codigo === "CONGELADO";
+        case "licencias":
+          return e.estado_codigo === "LICENCIA";
       }
     });
     const q = modalSearch.trim().toLowerCase();
@@ -329,7 +358,7 @@ export function DashboardPage() {
         </div>
       ) : (
         <>
-          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
             {cards.map((card) => {
               const Icon = card.icon;
               return (
@@ -557,6 +586,7 @@ export function DashboardPage() {
                       <th className="px-3 py-2.5">Código</th>
                       <th className="px-3 py-2.5">Carrera</th>
                       <th className="px-3 py-2.5 text-center">Estado</th>
+                      <th className="px-3 py-2.5 text-center">Licencia / Retorno</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -573,9 +603,30 @@ export function DashboardPage() {
                         </td>
                         <td className="px-3 py-2.5 text-xs text-slate-600">{e.carrera_nombre}</td>
                         <td className="px-3 py-2.5 text-center">
-                          <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
-                            {e.estado_nombre}
+                          <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                            e.estado_codigo === "LICENCIA"
+                              ? "bg-violet-50 text-violet-700 border border-violet-200"
+                              : "bg-slate-100 text-slate-700"
+                          }`}>
+                            {e.estado_codigo === "LICENCIA" ? "Licencia temporal" : e.estado_nombre}
                           </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-center text-[10px] leading-tight text-violet-700 font-semibold">
+                          {e.estado_codigo === "LICENCIA" ? (
+                            e.licencia_estado === "SIN_FECHAS" || !e.licencia_fecha_inicio ? (
+                              <span className="text-slate-400">Sin fechas registradas</span>
+                            ) : (
+                              <>
+                                {e.licencia_estado === "PROGRAMADA" && (
+                                  <div className="text-[8px] font-black uppercase text-violet-500">Programada</div>
+                                )}
+                                <div>{fmtFechaCorta(e.licencia_fecha_inicio)} al {fmtFechaCorta(e.licencia_fecha_fin)}</div>
+                                <div className="font-black">Retorna {fmtFechaCorta(e.licencia_retorno)}</div>
+                              </>
+                            )
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
                         </td>
                       </tr>
                     ))}

@@ -560,6 +560,7 @@ export interface LicenciaEstudiante {
   activo: boolean;
   registrado_por?: number | null;
   registrado_por_nombre?: string | null;
+  estado_anterior_id?: number | null;
   creado_en: string;
 }
 
