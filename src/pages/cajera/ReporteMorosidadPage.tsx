@@ -74,23 +74,31 @@ const MODALIDADES = [
   { value: "MODULAR", label: "Modular" },
 ];
 
-// Meses que adeuda el estudiante según sus cuotas vencidas (coincide con la nómina en pantalla).
+// Meses que adeuda el estudiante con su monto pendiente según cuotas vencidas (tabla, PDF y CSV).
 function mesesAdeudados(estudiante: EstudianteMoraItem): string {
-  const lista = Array.from(
-    new Set(
-      (estudiante.cuotas_detalle || [])
-        .map((it) => {
-          if (it?.fecha_vencimiento) {
-            const fecha = new Date(String(it.fecha_vencimiento).slice(0, 10) + "T12:00:00");
-            if (!Number.isNaN(fecha.getTime())) return MESES[fecha.getMonth()]?.nombre ?? null;
-          }
-          const desc = String(it?.descripcion || "").toLowerCase();
-          return MESES.find((m) => desc.includes(m.nombre.toLowerCase()))?.nombre ?? null;
-        })
-        .filter((mes): mes is string => Boolean(mes)),
-    ),
-  );
-  return lista.join(", ");
+  const porMes = new Map<string, number>();
+  for (const it of estudiante.cuotas_detalle || []) {
+    let mesNombre: string | null = null;
+    if (it?.fecha_vencimiento) {
+      const fecha = new Date(String(it.fecha_vencimiento).slice(0, 10) + "T12:00:00");
+      if (!Number.isNaN(fecha.getTime())) {
+        mesNombre = MESES[fecha.getMonth()]?.nombre ?? null;
+      }
+    }
+    if (!mesNombre) {
+      const desc = String(it?.descripcion || "").toLowerCase();
+      mesNombre = MESES.find((m) => desc.includes(m.nombre.toLowerCase()))?.nombre ?? null;
+    }
+    if (!mesNombre) continue;
+    const montoItem = Number(it?.saldo_item ?? it?.monto ?? 0);
+    porMes.set(mesNombre, (porMes.get(mesNombre) || 0) + (Number.isFinite(montoItem) ? montoItem : 0));
+  }
+  return Array.from(porMes.entries())
+    .map(([mes, total]) => {
+      const montoStr = Math.abs(total - Math.round(total)) < 0.005 ? String(Math.round(total)) : total.toFixed(2);
+      return `${mes} (${montoStr})`;
+    })
+    .join(", ");
 }
 
 /* ── Componente principal ───────────────────────────────────────────────── */
@@ -322,7 +330,7 @@ export function ReporteMorosidadPage() {
     if (!estudiantesFiltrados.length) return;
     const headers = [
       "Estudiante", "C.I.", "Código", "Carrera", "Turno", "Grupo",
-      "Período", "Modalidad", "Estado Pago", "Licencia / Retorno", "Nivel Atraso",
+      "Período", "Modalidad", "Estado Pago", "Licencia / Retorno", "Meses Adeudados (Bs)",
       "Cuotas Vencidas", "Total Plan (Bs)", "Total Pagado (Bs)",
       "Monto en Mora (Bs)", "Saldo Plan (Bs)", "Teléfono",
     ];
@@ -337,7 +345,7 @@ export function ReporteMorosidadPage() {
       `"${e.modalidad_nombre}"`,
       `"${e.estado_pago}"`,
       `"${licenciaTexto(e)}"`,
-      `"${e.nivel_atraso_label}"`,
+      `"${e.estado_pago === "MOROSO" ? (mesesAdeudados(e) || e.nivel_atraso_label) : e.nivel_atraso_label}"`,
       e.cuotas_vencidas,
       e.total_plan.toFixed(2),
       e.total_pagado.toFixed(2),
