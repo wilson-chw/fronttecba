@@ -2883,6 +2883,7 @@ export interface PlanPagoItem {
   monto_beca: number;
   monto_descuento: number;
   beca_id?: number | null;
+  deuda_historica_id?: number | null;
   estado: string;
   orden: number;
 }
@@ -2987,6 +2988,7 @@ export interface GuardarPlanPagoPayload {
     fecha_vencimiento?: string | null;
     monto: number;
     monto_beca?: number;
+    deuda_historica_id?: number | null;
     orden?: number;
   }>;
 }
@@ -4316,6 +4318,27 @@ export interface VerificarDeudaEstudianteData {
     cuotas_adeudadas: number;
     plan_estado: string;
   }>;
+  tiene_deuda_historica?: boolean;
+  total_deuda_historica?: number;
+  deudas_historicas?: Array<{
+    id: number;
+    ci: string;
+    nombre_completo: string;
+    carrera: string;
+    turno?: string;
+    estado_academico: string;
+    gestion: string;
+    regimen?: string;
+    plan_pago?: string;
+    cantidad_materias?: number | null;
+    deuda_pasada_2025: number;
+    saldo_1_2026: number;
+    saldo_2_2026: number;
+    monto_total?: number;
+    saldo: number;
+    observacion?: string;
+    plan_asignado_id?: number | null;
+  }>;
 }
 
 export async function fetchPeriodosParaCierre(): Promise<PeriodoCierreInfo[]> {
@@ -4450,6 +4473,151 @@ export async function exportarReporteCobrosCajeraPdf(params: MisReportesCajeraPa
     responseType: "blob",
   });
   return data;
+}
+
+// ── Deudas Históricas (Recuperación de Deuda) ─────────────────────────────
+export interface DeudaHistoricaRow {
+  id?: number;
+  estudiante_id?: number | null;
+  nro?: string | null;
+  codigo_estudiante?: string | null;
+  ci: string;
+  nombre_completo: string;
+  genero?: string | null;
+  telefono?: string | null;
+  correo?: string | null;
+  carrera: string;
+  turno?: string | null;
+  estado_academico?: string | null;
+  gestion: string;
+  regimen?: string | null;
+  plan_pago?: string | null;
+  cantidad_materias?: number | null;
+  deuda_pasada_2025: number;
+  saldo_1_2026: number;
+  saldo_2_2026: number;
+  monto_total: number;
+  monto_pagado?: number;
+  saldo?: number;
+  estado_deuda?: string;
+  observacion?: string | null;
+  plan_asignado_id?: number | null;
+}
+
+export interface ImportDeudaHistoricaResult {
+  ok: boolean;
+  insertados: number;
+  emparejados: number;
+  sin_vincular: number;
+  con_deuda: number;
+  sin_deuda: number;
+  omitidos_sin_deuda: number;
+  total_monto: number;
+}
+
+export interface ProgresoImportacionDeuda {
+  tipo: "inicio" | "progreso" | "fin" | "error";
+  total?: number;
+  procesados?: number;
+  porcentaje?: number;
+  actual?: string;
+  ci?: string;
+  mensaje?: string;
+  error?: string;
+  resultado?: ImportDeudaHistoricaResult;
+}
+
+export async function fetchDeudasHistoricas(): Promise<{ items: DeudaHistoricaRow[] }> {
+  const { data } = await api.get<{ items: DeudaHistoricaRow[] }>("/cajera/deudas-historicas");
+  return data;
+}
+
+export async function deleteDeudasHistoricas(): Promise<{ ok: boolean; eliminados: number }> {
+  const { data } = await api.delete<{ ok: boolean; eliminados: number }>("/cajera/deudas-historicas");
+  return data;
+}
+
+export async function pagarDeudaHistorica(
+  deudaId: number,
+  monto: number
+): Promise<{ ok: boolean; saldo: number; monto_pagado: number; estado_deuda: string }> {
+  const { data } = await api.post<{ ok: boolean; saldo: number; monto_pagado: number; estado_deuda: string }>(
+    `/cajera/deudas-historicas/${deudaId}/pagar`,
+    { monto }
+  );
+  return data;
+}
+
+export async function importarDeudasHistoricasStream(
+  file: File,
+  onProgreso: (p: ProgresoImportacionDeuda) => void
+): Promise<ImportDeudaHistoricaResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const token = localStorage.getItem(TOKEN_KEY);
+  const response = await fetch(`${API_URL}/cajera/deudas-historicas/importar-excel-progreso`, {
+    method: "POST",
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    let errorMsg = "No se pudo iniciar la importación del archivo.";
+    try {
+      const errJson = await response.json();
+      errorMsg = errJson.detail || errorMsg;
+    } catch {
+      // ignore
+    }
+    throw new Error(errorMsg);
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error("El navegador no soporta lectura de flujo en tiempo real.");
+  }
+
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let resultadoFinal: ImportDeudaHistoricaResult | null = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const item = JSON.parse(trimmed) as ProgresoImportacionDeuda;
+      onProgreso(item);
+      if (item.tipo === "fin" && item.resultado) {
+        resultadoFinal = item.resultado;
+      } else if (item.tipo === "error" && item.error) {
+        throw new Error(item.error);
+      }
+    }
+  }
+
+  if (buffer.trim()) {
+    const item = JSON.parse(buffer.trim()) as ProgresoImportacionDeuda;
+    onProgreso(item);
+    if (item.tipo === "fin" && item.resultado) {
+      resultadoFinal = item.resultado;
+    } else if (item.tipo === "error" && item.error) {
+      throw new Error(item.error);
+    }
+  }
+
+  if (!resultadoFinal) {
+    throw new Error("No se recibió confirmación final del servidor.");
+  }
+  return resultadoFinal;
 }
 
 

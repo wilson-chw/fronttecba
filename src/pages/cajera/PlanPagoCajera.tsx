@@ -33,6 +33,7 @@ import {
   eliminarPagosAnticiposEstudiante,
   fetchPlanesPagoRegistrados,
   uploadFotoEstudiante,
+  verificarDeudaEstudiante,
   type BecaEstudiante,
   type EstudianteInscripto,
   type GuardarPlanPagoPayload,
@@ -41,6 +42,7 @@ import {
   type PensumItem,
   type PlanPagoGuardado,
   type PlanPagoResumen,
+  type VerificarDeudaEstudianteData,
 } from "../../api/client";
 import type { PeriodoAcademico } from "../../types/api";
 
@@ -124,6 +126,9 @@ export function PlanPagoCajeraPage() {
   const [confirmarEliminarPagos, setConfirmarEliminarPagos] = useState(false);
   const [eliminandoPagos, setEliminandoPagos] = useState(false);
   const [mensajeEliminacion, setMensajeEliminacion] = useState("");
+  const [deudasHistoricasEst, setDeudasHistoricasEst] = useState<NonNullable<VerificarDeudaEstudianteData["deudas_historicas"]>>([]);
+  const [totalDeudaHistoricaEst, setTotalDeudaHistoricaEst] = useState(0);
+  const [deudasHistoricasSeleccionadas, setDeudasHistoricasSeleccionadas] = useState<Set<number>>(new Set());
 
   // Cargar catálogo de modalidades de pago al iniciar
   useEffect(() => {
@@ -151,6 +156,9 @@ export function PlanPagoCajeraPage() {
       setBecaEstudiante(null);
       setCoberturaBeca({});
       setPlanesExistentesEstudiante([]);
+      setDeudasHistoricasEst([]);
+      setTotalDeudaHistoricaEst(0);
+      setDeudasHistoricasSeleccionadas(new Set());
       return;
     }
     let active = true;
@@ -184,6 +192,19 @@ export function PlanPagoCajeraPage() {
       })
       .catch(() => {
         if (active) setBecaEstudiante(null);
+      });
+    void verificarDeudaEstudiante(selectedStudent.estudiante_id)
+      .then((res) => {
+        if (active) {
+          setDeudasHistoricasEst(res.deudas_historicas || []);
+          setTotalDeudaHistoricaEst(Number(res.total_deuda_historica || 0));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setDeudasHistoricasEst([]);
+          setTotalDeudaHistoricaEst(0);
+        }
       });
     return () => {
       active = false;
@@ -228,6 +249,7 @@ export function PlanPagoCajeraPage() {
     setCoberturaBeca({});
     setBecaPlanArchivo(null);
     setBecaPlanError("");
+    setDeudasHistoricasSeleccionadas(new Set());
 
     // La carrera oficial es la que el administrador dejó en la ficha del estudiante.
     const carreraAsignada = student.carrera_asignada_id
@@ -894,6 +916,32 @@ export function PlanPagoCajeraPage() {
     return Math.min(100, Math.round(pct * 100) / 100);
   }, [becaEstudiante]);
 
+  const selectedDeudasHistoricas = useMemo(
+    () =>
+      deudasHistoricasEst.filter(
+        (dh) =>
+          dh.id &&
+          !dh.plan_asignado_id &&
+          Number(dh.saldo || 0) > 0.01 &&
+          deudasHistoricasSeleccionadas.has(dh.id),
+      ),
+    [deudasHistoricasEst, deudasHistoricasSeleccionadas],
+  );
+
+  const totalDeudaHistoricaIncluida = useMemo(
+    () => selectedDeudasHistoricas.reduce((sum, dh) => sum + Number(dh.saldo || 0), 0),
+    [selectedDeudasHistoricas],
+  );
+
+  const toggleDeudaHistorica = (id: number) => {
+    setDeudasHistoricasSeleccionadas((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   const itemsPlan = useMemo<GuardarPlanPagoItems>(() => {
     const items: GuardarPlanPagoItems = [];
     const observacionAnticipo = (montoAplicado: number) =>
@@ -901,7 +949,7 @@ export function PlanPagoCajeraPage() {
         ? `Se descontó Bs ${montoAplicado.toFixed(2)} del anticipo/pago registrado en Caja.`
         : null;
     const montoBecaDe = (tipo: string, nroCuota: number | null | undefined, monto: number) => {
-      if (monto <= 0) return 0;
+      if (tipo === "DEUDA_HISTORICA" || monto <= 0) return 0;
       const key = claveItemPlan(tipo, nroCuota);
       const manual = coberturaBeca[key];
       // Sin edición manual, la cobertura se calcula sola con el porcentaje de la beca.
@@ -980,6 +1028,18 @@ export function PlanPagoCajeraPage() {
       });
     });
 
+    selectedDeudasHistoricas.forEach((dh, idxDh) => {
+      items.push({
+        tipo: "DEUDA_HISTORICA",
+        deuda_historica_id: dh.id,
+        descripcion: `Deuda Histórica (Gest. ${dh.gestion || "—"} — ${dh.carrera || "—"})`,
+        observacion: dh.estado_academico ? `Estado histórico: ${dh.estado_academico}` : null,
+        monto: Number(dh.saldo || 0),
+        monto_beca: 0,
+        orden: 100 + idxDh,
+      });
+    });
+
     return items;
   }, [
     planAplicado,
@@ -993,6 +1053,7 @@ export function PlanPagoCajeraPage() {
     anioRayosX,
     calculos.fechaPracticaRayosX,
     calculos.fechaGraduacionRayosX,
+    selectedDeudasHistoricas,
   ]);
 
   const totalBecaPlan = useMemo(
@@ -1000,7 +1061,8 @@ export function PlanPagoCajeraPage() {
     [itemsPlan],
   );
 
-  const saldoEstudiantePlan = Math.max(0, planAplicado.granTotal - totalBecaPlan);
+  const planTotalBruto = planAplicado.granTotal + totalDeudaHistoricaIncluida;
+  const saldoEstudiantePlan = Math.max(0, planTotalBruto - totalBecaPlan);
 
   const becaPorClave = useMemo(() => {
     const mapa: Record<string, number> = {};
@@ -1017,7 +1079,7 @@ export function PlanPagoCajeraPage() {
 
   const totalBecaInicial = useMemo(
     () => itemsPlan
-      .filter((item) => item.tipo !== "CUOTA")
+      .filter((item) => item.tipo !== "CUOTA" && item.tipo !== "DEUDA_HISTORICA")
       .reduce((sum, item) => sum + Number(item.monto_beca || 0), 0),
     [itemsPlan],
   );
@@ -1052,7 +1114,8 @@ export function PlanPagoCajeraPage() {
   const cubrirTodoPlan = () => {
     const valores: Record<string, string> = {};
     for (const item of itemsPlan) {
-      valores[claveItemPlan(item.tipo, item.nro_cuota)] = Number(item.monto).toFixed(2);
+      valores[claveItemPlan(item.tipo, item.nro_cuota)] =
+        item.tipo === "DEUDA_HISTORICA" ? "0.00" : Number(item.monto).toFixed(2);
     }
     setCoberturaBeca(valores);
   };
@@ -1166,10 +1229,22 @@ export function PlanPagoCajeraPage() {
       ]);
     });
 
+    if (selectedDeudasHistoricas.length > 0) {
+      kardexRows.push([]);
+      kardexRows.push(["3B. DEUDA HISTÓRICA INCLUIDA EN ESTE PLAN"]);
+      kardexRows.push(["Gestión", "Carrera", "Estado Histórico", "Saldo Incluido (Bs)"]);
+      selectedDeudasHistoricas.forEach((dh) => {
+        kardexRows.push([dh.gestion, dh.carrera, dh.estado_academico, Number(dh.saldo || 0)]);
+      });
+    }
+
     kardexRows.push([]);
     kardexRows.push(["4. RESUMEN FINANCIERO"]);
     kardexRows.push(["Total Inicial a pagar:", "", "", "", totalInicialNeto]);
     kardexRows.push(["Total Colegiatura a pagar:", "", "", "", totalCuotasNeto]);
+    if (totalDeudaHistoricaIncluida > 0) {
+      kardexRows.push(["Deuda Histórica incluida:", "", "", "", totalDeudaHistoricaIncluida]);
+    }
     kardexRows.push(["ANTICIPO / PAGOS APLICADOS:", "", "", "", planAplicado.anticipoAplicado]);
     kardexRows.push(["BECA APLICADA:", "", "", "", totalBecaPlan]);
     kardexRows.push(["SALDO A CARGO DEL ESTUDIANTE:", "", "", "", saldoEstudiantePlan]);
@@ -1242,7 +1317,7 @@ export function PlanPagoCajeraPage() {
         matriculacion_id: currentCarrera.matriculacion_id ?? null,
         periodo_academico_id: periodoPlan?.id ?? null,
         carrera_id: currentCarrera.carrera_id,
-        total_plan: planAplicado.granTotal,
+        total_plan: planTotalBruto,
         total_inicial: planAplicado.totalInicial,
         total_colegiatura: planAplicado.totalCuotas,
         anticipo_aplicado: planAplicado.anticipoAplicado,
@@ -1254,6 +1329,7 @@ export function PlanPagoCajeraPage() {
       });
       setPlanRegistrado(plan);
       setPlanesGenerados((prev) => ({ ...prev, [currentCarrera.carrera_id]: true }));
+      setDeudasHistoricasSeleccionadas(new Set());
       void fetchPlanesPagoRegistrados(
         selectedStudent.cedula_identidad || selectedStudent.codigo_estudiante || selectedStudent.nombre_completo,
       ).then((list) =>
@@ -1261,6 +1337,10 @@ export function PlanPagoCajeraPage() {
           list.filter((p) => p.estudiante_id === selectedStudent.estudiante_id),
         ),
       );
+      void verificarDeudaEstudiante(selectedStudent.estudiante_id).then((res) => {
+        setDeudasHistoricasEst(res.deudas_historicas || []);
+        setTotalDeudaHistoricaEst(Number(res.total_deuda_historica || 0));
+      });
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
       setPlanModalError(typeof detail === "string" ? detail : "No se pudo registrar el plan de pagos.");
@@ -1881,6 +1961,137 @@ export function PlanPagoCajeraPage() {
                 )}
               </div>
 
+              {/* Card aparte en rojo: Deuda Histórica (opcional para incluir en el nuevo plan) */}
+              {deudasHistoricasEst.length > 0 && (
+                <div className="mt-3 rounded-xl border-2 border-rose-300 bg-rose-50 p-3.5 shadow-sm space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                      <div>
+                        <h4 className="text-xs font-black uppercase tracking-wider text-rose-800">
+                          Deuda Histórica Registrada
+                        </h4>
+                        <p className="text-[10px] text-rose-700">
+                          Podés marcar una deuda pendiente para cobrarla como ítem en este nuevo plan (no aplica beca). Al pagarse en Caja, su saldo pasará a Bs 0.00.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {deudasHistoricasEst.some((d) => !d.plan_asignado_id && Number(d.saldo || 0) > 0.01) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const elegibles = deudasHistoricasEst
+                              .filter((d) => !d.plan_asignado_id && Number(d.saldo || 0) > 0.01)
+                              .map((d) => d.id);
+                            const todasMarcadas = elegibles.length > 0 && elegibles.every((id) => deudasHistoricasSeleccionadas.has(id));
+                            setDeudasHistoricasSeleccionadas(todasMarcadas ? new Set() : new Set(elegibles));
+                          }}
+                          className="rounded-lg border border-rose-400 bg-white px-2.5 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-100 transition-colors"
+                        >
+                          {deudasHistoricasEst.filter((d) => !d.plan_asignado_id && Number(d.saldo || 0) > 0.01).every((d) => deudasHistoricasSeleccionadas.has(d.id))
+                            ? "Quitar selección"
+                            : "Incluir en este plan"}
+                        </button>
+                      )}
+                      {totalDeudaHistoricaIncluida > 0 && (
+                        <span className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-black text-white font-mono">
+                          Incluida: +Bs {totalDeudaHistoricaIncluida.toFixed(2)}
+                        </span>
+                      )}
+                      <span className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-black text-white font-mono">
+                        Total: Bs {totalDeudaHistoricaEst.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-lg border border-rose-200 bg-white">
+                    <table className="w-full text-left text-[11px] whitespace-nowrap">
+                      <thead className="border-b border-rose-100 bg-rose-100/60 text-[9px] font-black uppercase text-rose-800">
+                        <tr>
+                          <th className="px-2.5 py-2 text-center">Cobrar en Plan</th>
+                          <th className="px-2.5 py-2">Carrera</th>
+                          <th className="px-2.5 py-2">Turno</th>
+                          <th className="px-2.5 py-2 text-center">Estado Actual</th>
+                          <th className="px-2.5 py-2 text-center">Gestión</th>
+                          <th className="px-2.5 py-2 text-center">Régimen</th>
+                          <th className="px-2.5 py-2 text-center">Plan Pago</th>
+                          <th className="px-2.5 py-2 text-center">Mat.</th>
+                          <th className="px-2.5 py-2 text-right">Deuda 2025</th>
+                          <th className="px-2.5 py-2 text-right">Saldo 1/2026</th>
+                          <th className="px-2.5 py-2 text-right">Saldo 2/2026</th>
+                          <th className="px-2.5 py-2 text-right">Total Por Cobrar</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-rose-100">
+                        {deudasHistoricasEst.map((dh) => {
+                          const marcada = deudasHistoricasSeleccionadas.has(dh.id);
+                          const yaEnPlan = Boolean(dh.plan_asignado_id);
+                          return (
+                          <tr
+                            key={dh.id}
+                            onClick={() => {
+                              if (!yaEnPlan && Number(dh.saldo || 0) > 0.01) toggleDeudaHistorica(dh.id);
+                            }}
+                            className={`transition-colors ${
+                              yaEnPlan
+                                ? "bg-slate-50/70"
+                                : marcada
+                                  ? "bg-emerald-50/70 cursor-pointer"
+                                  : "hover:bg-rose-50/40 cursor-pointer"
+                            }`}
+                          >
+                            <td className="px-2.5 py-2 text-center" onClick={(e) => e.stopPropagation()}>
+                              {yaEnPlan ? (
+                                <span className="inline-block rounded-full bg-indigo-100 px-2 py-0.5 text-[9px] font-black text-indigo-800 border border-indigo-200">
+                                  En Plan Nº {dh.plan_asignado_id}
+                                </span>
+                              ) : (
+                                <label className="inline-flex items-center gap-1.5 cursor-pointer font-bold text-[10px] text-rose-800">
+                                  <input
+                                    type="checkbox"
+                                    checked={marcada}
+                                    onChange={() => toggleDeudaHistorica(dh.id)}
+                                    className="h-3.5 w-3.5 rounded border-rose-400 text-rose-600 focus:ring-rose-500"
+                                  />
+                                  <span>{marcada ? "Incluida" : "Incluir"}</span>
+                                </label>
+                              )}
+                            </td>
+                            <td className="px-2.5 py-2 font-semibold text-slate-800">{dh.carrera}</td>
+                            <td className="px-2.5 py-2 text-slate-600">{dh.turno || "—"}</td>
+                            <td className="px-2.5 py-2 text-center">
+                              <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold text-rose-800">
+                                {dh.estado_academico}
+                              </span>
+                            </td>
+                            <td className="px-2.5 py-2 text-center font-mono text-slate-700">{dh.gestion}</td>
+                            <td className="px-2.5 py-2 text-center text-slate-600">{dh.regimen || "—"}</td>
+                            <td className="px-2.5 py-2 text-center text-slate-600">{dh.plan_pago || "—"}</td>
+                            <td className="px-2.5 py-2 text-center font-mono text-slate-700">
+                              {dh.cantidad_materias ?? "—"}
+                            </td>
+                            <td className="px-2.5 py-2 text-right font-mono text-slate-700">
+                              Bs {Number(dh.deuda_pasada_2025 || 0).toFixed(2)}
+                            </td>
+                            <td className="px-2.5 py-2 text-right font-mono text-slate-700">
+                              Bs {Number(dh.saldo_1_2026 || 0).toFixed(2)}
+                            </td>
+                            <td className="px-2.5 py-2 text-right font-mono text-slate-700">
+                              Bs {Number(dh.saldo_2_2026 || 0).toFixed(2)}
+                            </td>
+                            <td className="px-2.5 py-2 text-right font-mono font-black text-rose-700">
+                              Bs {Number(dh.saldo || 0).toFixed(2)}
+                            </td>
+                          </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
               {/* Modal confirmación eliminar pagos */}
               {confirmarEliminarPagos && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
@@ -2302,9 +2513,14 @@ export function PlanPagoCajeraPage() {
                           {totalBecaPlan > 0 ? "Total con beca" : "Gran Total"}
                         </span>
                         <span className="text-xs font-extrabold text-slate-900">Bs {saldoEstudiantePlan.toFixed(2)}</span>
+                        {totalDeudaHistoricaIncluida > 0 && (
+                          <span className="block text-[8.5px] font-bold text-rose-700">
+                            Incl. Deuda Hist. Bs {totalDeudaHistoricaIncluida.toFixed(2)}
+                          </span>
+                        )}
                         {totalBecaPlan > 0 && (
                           <span className="block text-[8.5px] font-bold text-slate-500 line-through">
-                            Bs {planAplicado.granTotal.toFixed(2)}
+                            Bs {planTotalBruto.toFixed(2)}
                           </span>
                         )}
                       </div>
@@ -2485,7 +2701,8 @@ export function PlanPagoCajeraPage() {
               <span className="font-semibold">{totalBecaPlan > 0 ? "Gran Total con beca:" : "Gran Total del Plan:"}</span>
               <span className="font-black text-slate-900">Bs {saldoEstudiantePlan.toFixed(2)}</span>
               <span className="text-slate-400">
-                (Inicial Bs {totalInicialNeto.toFixed(2)} + Colegiatura Bs {totalCuotasNeto.toFixed(2)})
+                (Inicial Bs {totalInicialNeto.toFixed(2)} + Colegiatura Bs {totalCuotasNeto.toFixed(2)}
+                {totalDeudaHistoricaIncluida > 0 ? ` + Deuda Histórica Bs ${totalDeudaHistoricaIncluida.toFixed(2)}` : ""})
               </span>
               {planAplicado.totalDescuentoCuotas > 0 && (
                 <span className="font-bold text-teal-700">
@@ -2494,7 +2711,7 @@ export function PlanPagoCajeraPage() {
               )}
               {totalBecaPlan > 0 && (
                 <span className="font-bold text-violet-700">
-                  Beca aplicada −Bs {totalBecaPlan.toFixed(2)} sobre Bs {planAplicado.granTotal.toFixed(2)}
+                  Beca aplicada −Bs {totalBecaPlan.toFixed(2)} sobre Bs {planTotalBruto.toFixed(2)}
                 </span>
               )}
             </div>
@@ -2604,8 +2821,9 @@ export function PlanPagoCajeraPage() {
                 <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
                   {itemsPlan.map((item) => {
                     const key = claveItemPlan(item.tipo, item.nro_cuota);
+                    const esHist = item.tipo === "DEUDA_HISTORICA";
                     return (
-                      <div key={key} className="grid grid-cols-[1fr_90px_120px] items-center gap-2 px-3 py-2">
+                      <div key={`${key}-${item.deuda_historica_id ?? ""}`} className="grid grid-cols-[1fr_90px_120px] items-center gap-2 px-3 py-2">
                         <div className="min-w-0">
                           <p className="truncate text-[11px] font-bold text-slate-700">{item.descripcion}</p>
                           <p className="text-[9.5px] text-slate-400">
@@ -2613,6 +2831,11 @@ export function PlanPagoCajeraPage() {
                           </p>
                         </div>
                         <p className="text-right text-[11px] font-bold text-slate-700">Bs {fmt(item.monto)}</p>
+                        {esHist ? (
+                          <span className="justify-self-end rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700">
+                            No aplica beca
+                          </span>
+                        ) : (
                         <input
                           type="number"
                           min={0}
@@ -2622,6 +2845,7 @@ export function PlanPagoCajeraPage() {
                           onChange={(event) => setCoberturaPlan(key, event.target.value)}
                           className="w-24 justify-self-end rounded-lg border border-slate-200 px-2 py-1.5 text-right text-xs font-bold text-violet-800 focus:border-violet-400 focus:outline-none"
                         />
+                        )}
                       </div>
                     );
                   })}

@@ -1164,6 +1164,51 @@ export function MatriculacionesPage() {
                           <span className="font-medium">Estado financiero al día en Caja: Habilitado para matriculación sin deuda previa.</span>
                         </div>
                       ) : null}
+
+                      {/* Aviso independiente de Deuda Histórica (Importada de gestiones antiguas) */}
+                      {!verificandoDeuda && deudaInfo && deudaInfo.tiene_deuda_historica ? (
+                        <div className="mt-2.5 rounded-xl border border-rose-300 bg-rose-50/90 p-3.5 text-xs text-rose-950 shadow-sm space-y-2">
+                          <div className="flex items-center gap-2 font-bold text-rose-800">
+                            <AlertTriangle size={16} className="shrink-0 text-rose-600" />
+                            <span>Aviso de Deuda Histórica (Gestión Antigua)</span>
+                          </div>
+                          <p className="leading-relaxed">
+                            Este estudiante registra una deuda histórica pendiente de{" "}
+                            <strong className="text-rose-900 font-extrabold text-sm">
+                              Bs. {(deudaInfo.total_deuda_historica ?? 0).toFixed(2)}
+                            </strong>
+                            . Puede continuar con la matriculación normalmente; esta deuda se gestiona en{" "}
+                            <strong>Administración de Cajas → Recuperación de Deuda</strong>.
+                          </p>
+                          <div className="space-y-1 border-t border-rose-200 pt-2 text-[11px]">
+                            {(deudaInfo.deudas_historicas || []).map((dh) => (
+                              <div
+                                key={dh.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-2.5 py-1.5 text-slate-800 border border-rose-100"
+                              >
+                                <span className="font-medium">
+                                  • Gestión {dh.gestion} — {dh.carrera} ({dh.estado_academico})
+                                </span>
+                                <span className="font-mono font-bold text-rose-700">
+                                  Bs. {dh.saldo.toFixed(2)}
+                                  {dh.deuda_pasada_2025 > 0 || dh.saldo_1_2026 > 0 || dh.saldo_2_2026 > 0 ? (
+                                    <span className="ml-1.5 font-normal text-[10px] text-slate-500">
+                                      ({dh.deuda_pasada_2025 > 0 ? `2025: ${dh.deuda_pasada_2025} ` : ""}
+                                      {dh.saldo_1_2026 > 0 ? `1/2026: ${dh.saldo_1_2026} ` : ""}
+                                      {dh.saldo_2_2026 > 0 ? `2/2026: ${dh.saldo_2_2026}` : ""})
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : !verificandoDeuda && deudaInfo && !deudaInfo.tiene_deuda_historica ? (
+                        <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-[11px] text-slate-600 flex items-center gap-2">
+                          <CheckCircle2 size={14} className="text-slate-400 shrink-0" />
+                          <span>Deuda Histórica: Sin deuda antigua registrada.</span>
+                        </div>
+                      ) : null}
                     </div>
                   ) : (
                     <div className="app-empty rounded-lg border border-dashed border-slate-200">

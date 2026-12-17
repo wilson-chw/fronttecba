@@ -1369,9 +1369,18 @@ export function PagoPlanDetalleCajeraPage() {
                             Otros Ingresos
                           </span>
                         )}
+                        {item.tipo === "DEUDA_HISTORICA" && (
+                          <span className="rounded-md bg-rose-100 px-1.5 py-0.2 text-[8px] font-black text-rose-800 border border-rose-200 uppercase">
+                            Deuda Histórica
+                          </span>
+                        )}
                       </div>
                       <p className="mt-0.5 text-[9px] text-slate-400">
-                        {item.tipo === "OTRO_INGRESO" ? "Arancel / Servicio" : item.tipo}
+                        {item.tipo === "OTRO_INGRESO"
+                          ? "Arancel / Servicio"
+                          : item.tipo === "DEUDA_HISTORICA"
+                            ? "Recuperación de Deuda"
+                            : item.tipo}
                         {item.nro_cuota ? ` · Cuota ${item.nro_cuota}` : ""}
                         {item.observacion ? ` · ${item.observacion}` : ""}
                       </p>
@@ -1515,8 +1524,18 @@ export function PagoPlanDetalleCajeraPage() {
                         ].join(" ")}>
                           <div className="flex items-start justify-between gap-2 mb-2">
                             <div>
-                              <p className="text-xs font-bold text-slate-800">{item.descripcion}</p>
-                              <p className="text-[9px] text-slate-400">{item.tipo}{item.nro_cuota ? ` · Cuota ${item.nro_cuota}` : ""}</p>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <p className="text-xs font-bold text-slate-800">{item.descripcion}</p>
+                                {item.tipo === "DEUDA_HISTORICA" && (
+                                  <span className="rounded bg-rose-100 px-1.5 py-0.2 text-[8px] font-black text-rose-800 border border-rose-200 uppercase">
+                                    Deuda Histórica
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[9px] text-slate-400">
+                                {item.tipo === "DEUDA_HISTORICA" ? "Recuperación de Deuda" : item.tipo}
+                                {item.nro_cuota ? ` · Cuota ${item.nro_cuota}` : ""}
+                              </p>
                             </div>
                             <div className="text-right shrink-0">
                               <p className="text-[9px] text-slate-400">Pendiente</p>
