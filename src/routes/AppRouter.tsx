@@ -73,6 +73,7 @@ import ReportesCobroCajeraPage from "../pages/cajera/ReportesCobroCajeraPage";
 import { LicenciasPage } from "../pages/Licencias";
 import { RevisionNotasPage } from "../pages/RevisionNotas";
 import { EstadoEstudiantePage } from "../pages/EstadoEstudiante";
+import { ControlEntregasPage } from "../pages/ControlEntregas";
 
 function ProtectedRoute() {
   const { isAuthenticated } = useAuth();
@@ -166,6 +167,7 @@ export function AppRouter() {
             <Route path="/secretaria/calificaciones"  element={<CalificacionesPage />} />
             <Route path="/secretaria/licencias" element={<LicenciasPage />} />
             <Route path="/secretaria/estado-estudiante" element={<EstadoEstudiantePage />} />
+            <Route path="/secretaria/control-entregas"  element={<ControlEntregasPage />} />
           </Route>
         </Route>
 
@@ -234,6 +236,7 @@ export function AppRouter() {
             <Route path="/admin/licencias" element={<LicenciasPage />} />
             <Route path="/admin/revision-notas" element={<RevisionNotasPage />} />
             <Route path="/admin/estado-estudiante" element={<EstadoEstudiantePage />} />
+            <Route path="/admin/control-entregas"  element={<ControlEntregasPage />} />
           </Route>
 
           <Route element={<RolGuard allowed={[ROLE_ADMIN]} />}>

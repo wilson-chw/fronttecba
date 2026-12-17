@@ -1019,11 +1019,10 @@ export function AsistenciasPage() {
             setTabActiva("supervision");
             void cargarSesionesHoy();
           }}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
-            tabActiva === "supervision"
-              ? "bg-[#dc661f] text-white shadow-md"
-              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-          }`}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${tabActiva === "supervision"
+            ? "bg-[#dc661f] text-white shadow-md"
+            : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
         >
           <ClipboardCheck size={16} />
           <span>Listas Llamadas</span>
@@ -1035,11 +1034,10 @@ export function AsistenciasPage() {
             setTabActiva("licencias");
             void cargarLicencias();
           }}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
-            tabActiva === "licencias"
-              ? "bg-[#dc661f] text-white shadow-md"
-              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-          }`}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${tabActiva === "licencias"
+            ? "bg-[#dc661f] text-white shadow-md"
+            : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
         >
           <FileCheck size={16} />
           <span>Licencias y Permisos</span>
@@ -1056,11 +1054,10 @@ export function AsistenciasPage() {
             setTabActiva("historial");
             load(1);
           }}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
-            tabActiva === "historial"
-              ? "bg-[#dc661f] text-white shadow-md"
-              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-          }`}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${tabActiva === "historial"
+            ? "bg-[#dc661f] text-white shadow-md"
+            : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
         >
           <Calendar size={16} />
           <span>Historial y Libros PDF</span>
@@ -1072,11 +1069,10 @@ export function AsistenciasPage() {
             setTabActiva("reporte");
             void loadReporte(1);
           }}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
-            tabActiva === "reporte"
-              ? "bg-[#dc661f] text-white shadow-md"
-              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-          }`}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${tabActiva === "reporte"
+            ? "bg-[#dc661f] text-white shadow-md"
+            : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
         >
           <BarChart3 size={16} />
           <span>Reporte de Asistencia</span>
@@ -1160,11 +1156,10 @@ export function AsistenciasPage() {
             <button
               type="button"
               onClick={() => setFiltroEstadoHoy("TODOS")}
-              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                filtroEstadoHoy === "TODOS"
-                  ? "bg-slate-900 text-white border-slate-900 shadow-sm"
-                  : "bg-white text-slate-800 border-slate-200 hover:bg-slate-50"
-              }`}
+              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${filtroEstadoHoy === "TODOS"
+                ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                : "bg-white text-slate-800 border-slate-200 hover:bg-slate-50"
+                }`}
             >
               <span className="text-[10px] font-black uppercase tracking-wider block opacity-70">Total Clases</span>
               <span className="text-2xl font-black">{kpisHoy.total}</span>
@@ -1173,11 +1168,10 @@ export function AsistenciasPage() {
             <button
               type="button"
               onClick={() => setFiltroEstadoHoy("CONFIRMADA")}
-              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                filtroEstadoHoy === "CONFIRMADA"
-                  ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                  : "bg-white text-slate-800 border-slate-200 hover:bg-emerald-50/50"
-              }`}
+              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${filtroEstadoHoy === "CONFIRMADA"
+                ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                : "bg-white text-slate-800 border-slate-200 hover:bg-emerald-50/50"
+                }`}
             >
               <div className="flex items-center justify-between">
                 <span className={`text-[10px] font-black uppercase tracking-wider block ${filtroEstadoHoy === "CONFIRMADA" ? "text-white/80" : "text-emerald-600"}`}>Confirmadas</span>
@@ -1189,11 +1183,10 @@ export function AsistenciasPage() {
             <button
               type="button"
               onClick={() => setFiltroEstadoHoy("PENDIENTE_CONFIRMACION")}
-              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                filtroEstadoHoy === "PENDIENTE_CONFIRMACION"
-                  ? "bg-amber-500 text-white border-amber-500 shadow-sm"
-                  : "bg-white text-slate-800 border-slate-200 hover:bg-amber-50/50"
-              }`}
+              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${filtroEstadoHoy === "PENDIENTE_CONFIRMACION"
+                ? "bg-amber-500 text-white border-amber-500 shadow-sm"
+                : "bg-white text-slate-800 border-slate-200 hover:bg-amber-50/50"
+                }`}
             >
               <div className="flex items-center justify-between">
                 <span className={`text-[10px] font-black uppercase tracking-wider block ${filtroEstadoHoy === "PENDIENTE_CONFIRMACION" ? "text-white/80" : "text-amber-600"}`}>Por Revisar</span>
@@ -1205,11 +1198,10 @@ export function AsistenciasPage() {
             <button
               type="button"
               onClick={() => setFiltroEstadoHoy("CONFIRMADA_SIN_DOCENTE")}
-              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                filtroEstadoHoy === "CONFIRMADA_SIN_DOCENTE"
-                  ? "bg-rose-600 text-white border-rose-600 shadow-sm"
-                  : "bg-white text-slate-800 border-slate-200 hover:bg-rose-50/50"
-              }`}
+              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${filtroEstadoHoy === "CONFIRMADA_SIN_DOCENTE"
+                ? "bg-rose-600 text-white border-rose-600 shadow-sm"
+                : "bg-white text-slate-800 border-slate-200 hover:bg-rose-50/50"
+                }`}
             >
               <div className="flex items-center justify-between">
                 <span className={`text-[10px] font-black uppercase tracking-wider block ${filtroEstadoHoy === "CONFIRMADA_SIN_DOCENTE" ? "text-white/80" : "text-rose-600"}`}>Docente Ausente</span>
@@ -1394,21 +1386,31 @@ export function AsistenciasPage() {
                             <button
                               type="button"
                               onClick={() => void handleAbrirSupervision(ses)}
-                              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-bold text-white shadow-xs transition ${
-                                yaConfirmada ? "bg-emerald-600 hover:bg-emerald-700" : "bg-[#dc661f] hover:opacity-90"
-                              }`}
+                              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-bold text-white shadow-xs transition ${yaConfirmada ? "bg-emerald-600 hover:bg-emerald-700" : "bg-[#dc661f] hover:opacity-90"
+                                }`}
                             >
                               <ClipboardCheck size={13} />
                               {yaConfirmada ? "Confirmado" : "Confirmar"}
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                const url = `${api.defaults.baseURL || ""}/docente/asignaturas/${ses.oferta_asignatura_id}/planilla-pdf`;
-                                window.open(url, "_blank");
+                              onClick={async () => {
+                                try {
+                                  const href = await descargarPdf(
+                                    `/docente/asignaturas/${ses.oferta_asignatura_id}/planilla-pdf`
+                                  );
+                                  if (!href) return;
+                                  const a = document.createElement("a");
+                                  a.href = href;
+                                  a.download = `planilla_asistencia_${ses.oferta_asignatura_id}.pdf`;
+                                  a.click();
+                                  URL.revokeObjectURL(href);
+                                } catch {
+                                  alert("No se pudo descargar el PDF de la planilla.");
+                                }
                               }}
                               title="Exportar PDF para firmar"
-                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
                             >
                               <Download size={13} />
                               PDF
@@ -1616,8 +1618,8 @@ export function AsistenciasPage() {
                   {!carreraId
                     ? "-- Primero selecciona una carrera --"
                     : ofertasFiltradasHistorial.length === 0
-                    ? "-- Sin materias en este filtro --"
-                    : "-- Todas las materias --"}
+                      ? "-- Sin materias en este filtro --"
+                      : "-- Todas las materias --"}
                 </option>
                 {ofertasFiltradasHistorial.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -1753,7 +1755,27 @@ export function AsistenciasPage() {
                       <td className="py-2.5 px-3 font-bold text-slate-900">{r.estudiante_nombre}</td>
                       <td className="py-2.5 px-3 font-mono text-slate-500">{r.cedula_identidad || "—"}</td>
                       <td className="py-2.5 px-3">{r.asignatura_nombre}</td>
-                      <td className="py-2.5 px-3">{badgeEstado(r.estado_asistencia)}</td>
+                      <td className="py-2.5 px-3">
+                        {r.estado_estudiante &&
+                          ["CONGELADO", "ABANDONO", "LICENCIA", "RETIRADO", "INACTIVO"].some((est) =>
+                            r.estado_estudiante!.toUpperCase().includes(est)
+                          ) ? (
+                          <span
+                            className={`inline-flex items-center rounded-md px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider border ${r.estado_estudiante.toUpperCase().includes("CONGELA")
+                              ? "bg-sky-50 text-sky-700 border-sky-200"
+                              : r.estado_estudiante.toUpperCase().includes("ABANDONO")
+                                ? "bg-rose-50 text-rose-700 border-rose-200"
+                                : r.estado_estudiante.toUpperCase().includes("LICENCIA")
+                                  ? "bg-violet-50 text-violet-700 border-violet-200"
+                                  : "bg-slate-100 text-slate-700 border-slate-200"
+                              }`}
+                          >
+                            {r.estado_estudiante}
+                          </span>
+                        ) : (
+                          badgeEstado(r.estado_asistencia)
+                        )}
+                      </td>
                       <td className="py-2.5 px-3 max-w-xs truncate text-slate-500">{r.observacion || "—"}</td>
                       <td className="py-2.5 px-3 text-right">
                         <button
@@ -1997,8 +2019,8 @@ export function AsistenciasPage() {
                         pct >= 75
                           ? "text-emerald-700 bg-emerald-50 border-emerald-200"
                           : pct >= 60
-                          ? "text-amber-700 bg-amber-50 border-amber-200"
-                          : "text-rose-700 bg-rose-50 border-rose-200";
+                            ? "text-amber-700 bg-amber-50 border-amber-200"
+                            : "text-rose-700 bg-rose-50 border-rose-200";
                       return (
                         <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
                           <td className="py-2.5 px-3 font-extrabold text-slate-900 whitespace-nowrap">
@@ -2031,13 +2053,12 @@ export function AsistenciasPage() {
                             </span>
                           </td>
                           <td className="py-2.5 px-3">
-                            <span className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-black ${
-                              r.estado_estudiante === "ACTIVO"
-                                ? "bg-emerald-100 text-emerald-800"
-                                : r.estado_estudiante === "BAJA"
+                            <span className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-black ${r.estado_estudiante === "ACTIVO"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : r.estado_estudiante === "BAJA"
                                 ? "bg-rose-100 text-rose-800"
                                 : "bg-slate-100 text-slate-700"
-                            }`}>
+                              }`}>
                               {r.estado_estudiante || "—"}
                             </span>
                           </td>
@@ -2046,53 +2067,53 @@ export function AsistenciasPage() {
                     })}
                   </tbody>
                 </table>
-              {reporteDetalleEst && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-                  <div className="w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl">
-                    <div className="flex items-start justify-between border-b border-slate-100 pb-3">
-                      <div>
-                        <h4 className="text-sm font-bold text-slate-900">{reporteDetalleEst.nombre_completo}</h4>
-                        <p className="text-xs text-slate-500">
-                          C.I.: {reporteDetalleEst.cedula_identidad} • {reporteDetalleEst.carrera_nombre}
-                        </p>
+                {reporteDetalleEst && (
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+                    <div className="w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl">
+                      <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+                        <div>
+                          <h4 className="text-sm font-bold text-slate-900">{reporteDetalleEst.nombre_completo}</h4>
+                          <p className="text-xs text-slate-500">
+                            C.I.: {reporteDetalleEst.cedula_identidad} • {reporteDetalleEst.carrera_nombre}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setReporteDetalleEst(null)}
+                          className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setReporteDetalleEst(null)}
-                        className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <div className="mt-4 max-h-80 overflow-y-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
-                          <tr>
-                            <th className="px-3 py-2">Asignatura</th>
-                            <th className="px-3 py-2 text-center">Sesiones</th>
-                            <th className="px-3 py-2 text-center text-emerald-700">Presentes</th>
-                            <th className="px-3 py-2 text-center text-rose-700">Faltas</th>
-                            <th className="px-3 py-2 text-center text-blue-700">Licencias</th>
-                            <th className="px-3 py-2 text-right">% Asist.</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {reporteDetalleEst.materias.map((m: any, i: number) => (
-                            <tr key={i}>
-                              <td className="px-3 py-2 font-semibold text-slate-800">{m.asignatura_nombre}</td>
-                              <td className="px-3 py-2 text-center">{m.total_sesiones}</td>
-                              <td className="px-3 py-2 text-center font-semibold text-emerald-700">{m.total_presentes}</td>
-                              <td className="px-3 py-2 text-center font-bold text-rose-700">{m.total_faltas}</td>
-                              <td className="px-3 py-2 text-center font-semibold text-blue-700">{m.total_licencias}</td>
-                              <td className="px-3 py-2 text-right font-bold">{m.porcentaje_asistencia}%</td>
+                      <div className="mt-4 max-h-80 overflow-y-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                            <tr>
+                              <th className="px-3 py-2">Asignatura</th>
+                              <th className="px-3 py-2 text-center">Sesiones</th>
+                              <th className="px-3 py-2 text-center text-emerald-700">Presentes</th>
+                              <th className="px-3 py-2 text-center text-rose-700">Faltas</th>
+                              <th className="px-3 py-2 text-center text-blue-700">Licencias</th>
+                              <th className="px-3 py-2 text-right">% Asist.</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {reporteDetalleEst.materias.map((m: any, i: number) => (
+                              <tr key={i}>
+                                <td className="px-3 py-2 font-semibold text-slate-800">{m.asignatura_nombre}</td>
+                                <td className="px-3 py-2 text-center">{m.total_sesiones}</td>
+                                <td className="px-3 py-2 text-center font-semibold text-emerald-700">{m.total_presentes}</td>
+                                <td className="px-3 py-2 text-center font-bold text-rose-700">{m.total_faltas}</td>
+                                <td className="px-3 py-2 text-center font-semibold text-blue-700">{m.total_licencias}</td>
+                                <td className="px-3 py-2 text-right font-bold">{m.porcentaje_asistencia}%</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
               </div>
             )}
           </div>
@@ -2159,11 +2180,10 @@ export function AsistenciasPage() {
                     <button
                       type="button"
                       onClick={() => setDocenteAsistioInput(true)}
-                      className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                        docenteAsistioInput
-                          ? "bg-emerald-600 text-white shadow-xs"
-                          : "text-slate-600 hover:text-emerald-700"
-                      }`}
+                      className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${docenteAsistioInput
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : "text-slate-600 hover:text-emerald-700"
+                        }`}
                     >
                       <UserCheck size={13} />
                       <span>SÍ (Asistió)</span>
@@ -2171,11 +2191,10 @@ export function AsistenciasPage() {
                     <button
                       type="button"
                       onClick={() => setDocenteAsistioInput(false)}
-                      className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                        !docenteAsistioInput
-                          ? "bg-rose-600 text-white shadow-xs"
-                          : "text-slate-600 hover:text-rose-700"
-                      }`}
+                      className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${!docenteAsistioInput
+                        ? "bg-rose-600 text-white shadow-xs"
+                        : "text-slate-600 hover:text-rose-700"
+                        }`}
                     >
                       <UserX size={13} />
                       <span>NO (Faltó Docente)</span>
@@ -2269,8 +2288,31 @@ export function AsistenciasPage() {
                         <tr key={a.inscripcion_id} className="hover:bg-slate-50/80 transition-colors">
                           <td className="py-3 px-3 text-center text-slate-400 font-bold">{idx + 1}</td>
                           <td className="py-3 px-3">
-                            <span className="font-extrabold text-slate-900 block text-sm">{a.nombre_completo}</span>
-                            {a.estado_asistencia && !a.tiene_licencia ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-extrabold text-slate-900 text-sm">{a.nombre_completo}</span>
+                              {a.estado_estudiante_codigo &&
+                                ["CONGELADO", "ABANDONO", "LICENCIA", "RETIRADO", "INACTIVO"].includes(
+                                  a.estado_estudiante_codigo.toUpperCase()
+                                ) && (
+                                  <span
+                                    className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wider border ${a.estado_estudiante_codigo.toUpperCase() === "CONGELADO"
+                                      ? "bg-sky-50 text-sky-700 border-sky-200"
+                                      : a.estado_estudiante_codigo.toUpperCase() === "ABANDONO"
+                                        ? "bg-rose-50 text-rose-700 border-rose-200"
+                                        : a.estado_estudiante_codigo.toUpperCase() === "LICENCIA"
+                                          ? "bg-violet-50 text-violet-700 border-violet-200"
+                                          : "bg-slate-100 text-slate-700 border-slate-200"
+                                      }`}
+                                  >
+                                    {a.estado_estudiante_nombre || a.estado_estudiante_codigo}
+                                  </span>
+                                )}
+                            </div>
+                            {a.estado_asistencia &&
+                              !a.tiene_licencia &&
+                              a.estado_estudiante_codigo?.toUpperCase() !== "LICENCIA" &&
+                              a.estado_estudiante_codigo?.toUpperCase() !== "ABANDONO" &&
+                              a.estado_estudiante_codigo?.toUpperCase() !== "CONGELADO" ? (
                               <span className="text-[10px] text-slate-500 font-medium block">
                                 Docente marcó: <strong className={a.estado_asistencia_id === 1 ? "text-emerald-700" : "text-rose-700"}>{a.estado_asistencia}</strong>
                               </span>
@@ -2283,10 +2325,26 @@ export function AsistenciasPage() {
                           </td>
                           <td className="py-3 px-3 font-mono font-bold text-slate-600">{a.cedula_identidad || "—"}</td>
                           <td className="py-3 px-3 text-right">
-                            {a.tiene_licencia ? (
+                            {a.tiene_licencia ||
+                              a.estado_estudiante_codigo?.toUpperCase() === "LICENCIA" ? (
                               <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs font-black shadow-2xs">
                                 <FileCheck size={14} />
-                                <span>LICENCIA AUTORIZADA</span>
+                                <span>LICENCIA OFICIAL</span>
+                                {a.licencia_motivo && (
+                                  <span className="font-normal text-blue-600 hidden sm:inline">
+                                    ({a.licencia_motivo})
+                                  </span>
+                                )}
+                              </div>
+                            ) : a.estado_estudiante_codigo?.toUpperCase() === "CONGELADO" ? (
+                              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 text-xs font-black shadow-2xs">
+                                <Lock size={14} />
+                                <span>CONGELADO</span>
+                              </div>
+                            ) : a.estado_estudiante_codigo?.toUpperCase() === "ABANDONO" ? (
+                              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black shadow-2xs">
+                                <UserX size={14} />
+                                <span>ABANDONO INSTITUCIONAL</span>
                               </div>
                             ) : (
                               <div className="flex flex-col items-end gap-2">
@@ -2296,11 +2354,10 @@ export function AsistenciasPage() {
                                     onClick={() =>
                                       setRectificaciones((p) => ({ ...p, [a.inscripcion_id]: 1 }))
                                     }
-                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                                      marca === 1
-                                        ? "bg-emerald-600 text-white shadow-xs"
-                                        : "text-slate-600 hover:text-emerald-700"
-                                    }`}
+                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${marca === 1
+                                      ? "bg-emerald-600 text-white shadow-xs"
+                                      : "text-slate-600 hover:text-emerald-700"
+                                      }`}
                                     title="Presente en aula"
                                   >
                                     <Check size={12} />
@@ -2312,11 +2369,10 @@ export function AsistenciasPage() {
                                     onClick={() =>
                                       setRectificaciones((p) => ({ ...p, [a.inscripcion_id]: 3 }))
                                     }
-                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                                      marca === 3
-                                        ? "bg-amber-600 text-white shadow-xs"
-                                        : "text-slate-600 hover:text-amber-700"
-                                    }`}
+                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${marca === 3
+                                      ? "bg-amber-600 text-white shadow-xs"
+                                      : "text-slate-600 hover:text-amber-700"
+                                      }`}
                                     title="Llegó tarde / retraso"
                                   >
                                     <Clock size={12} />
@@ -2328,11 +2384,10 @@ export function AsistenciasPage() {
                                     onClick={() =>
                                       setRectificaciones((p) => ({ ...p, [a.inscripcion_id]: 4 }))
                                     }
-                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                                      marca === 4
-                                        ? "bg-blue-600 text-white shadow-xs"
-                                        : "text-slate-600 hover:text-blue-700"
-                                    }`}
+                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${marca === 4
+                                      ? "bg-blue-600 text-white shadow-xs"
+                                      : "text-slate-600 hover:text-blue-700"
+                                      }`}
                                     title="Licencia / Ausente justificado"
                                   >
                                     <FileCheck size={12} />
@@ -2344,11 +2399,10 @@ export function AsistenciasPage() {
                                     onClick={() =>
                                       setRectificaciones((p) => ({ ...p, [a.inscripcion_id]: 2 }))
                                     }
-                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                                      marca === 2
-                                        ? "bg-rose-600 text-white shadow-xs"
-                                        : "text-slate-600 hover:text-rose-700"
-                                    }`}
+                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${marca === 2
+                                      ? "bg-rose-600 text-white shadow-xs"
+                                      : "text-slate-600 hover:text-rose-700"
+                                      }`}
                                     title="Falta confirmada"
                                   >
                                     <X size={12} />
@@ -2372,11 +2426,10 @@ export function AsistenciasPage() {
                                           ? "Observaciones (motivo del retraso)..."
                                           : "Observaciones (motivo de la licencia)..."
                                       }
-                                      className={`w-full px-3 py-1.5 rounded-lg border text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
-                                        marca === 3
-                                          ? "border-amber-300 bg-amber-50/40 focus:ring-amber-400/40"
-                                          : "border-blue-300 bg-blue-50/40 focus:ring-blue-400/40"
-                                      }`}
+                                      className={`w-full px-3 py-1.5 rounded-lg border text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${marca === 3
+                                        ? "border-amber-300 bg-amber-50/40 focus:ring-amber-400/40"
+                                        : "border-blue-300 bg-blue-50/40 focus:ring-blue-400/40"
+                                        }`}
                                     />
                                   </div>
                                 )}
@@ -2655,11 +2708,11 @@ export function AsistenciasPage() {
                     const modNom = (pSel?.modalidad_nombre || "").toLowerCase().trim();
                     const filtradas = pSel
                       ? carreras.filter((c) => {
-                          if (modId && c.modalidad_academica_id) return c.modalidad_academica_id === modId;
-                          const cNom = (c.modalidad_nombre || "").toLowerCase().trim();
-                          if (modNom && cNom) return cNom.includes(modNom) || modNom.includes(cNom);
-                          return true;
-                        })
+                        if (modId && c.modalidad_academica_id) return c.modalidad_academica_id === modId;
+                        const cNom = (c.modalidad_nombre || "").toLowerCase().trim();
+                        if (modNom && cNom) return cNom.includes(modNom) || modNom.includes(cNom);
+                        return true;
+                      })
                       : carreras;
                     return (filtradas.length > 0 ? filtradas : carreras).map((c) => (
                       <option key={c.id} value={c.id}>
@@ -2736,8 +2789,8 @@ export function AsistenciasPage() {
                       {!carreraSelAbrir
                         ? "-- Primero selecciona una carrera --"
                         : ofertasFiltradasAbrir.length === 0
-                        ? "-- No hay materias en este filtro --"
-                        : "-- Selecciona una materia --"}
+                          ? "-- No hay materias en este filtro --"
+                          : "-- Selecciona una materia --"}
                     </option>
                     {ofertasFiltradasAbrir.map((o) => (
                       <option key={o.id} value={o.id}>
@@ -2755,11 +2808,10 @@ export function AsistenciasPage() {
                   <button
                     type="button"
                     onClick={() => setDocentePresenteAbrir(false)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      !docentePresenteAbrir
-                        ? "bg-rose-600 text-white shadow-xs"
-                        : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
-                    }`}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${!docentePresenteAbrir
+                      ? "bg-rose-600 text-white shadow-xs"
+                      : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                      }`}
                   >
                     <UserX size={13} />
                     <span>Docente No Asistió (Falta)</span>
@@ -2768,11 +2820,10 @@ export function AsistenciasPage() {
                   <button
                     type="button"
                     onClick={() => setDocentePresenteAbrir(true)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      docentePresenteAbrir
-                        ? "bg-emerald-600 text-white shadow-xs"
-                        : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
-                    }`}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${docentePresenteAbrir
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                      }`}
                   >
                     <UserCheck size={13} />
                     <span>Docente Presente</span>

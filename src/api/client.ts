@@ -121,8 +121,9 @@ export async function uploadImportFile(file: File): Promise<ImportacionResultado
   return data;
 }
 
-export async function fetchDashboardResumen(): Promise<DashboardResumen> {
-  const { data } = await api.get<DashboardResumen>("/dashboard/resumen");
+export async function fetchDashboardResumen(periodos?: number[]): Promise<DashboardResumen> {
+  const params = periodos && periodos.length > 0 ? { periodos: periodos.join(",") } : undefined;
+  const { data } = await api.get<DashboardResumen>("/dashboard/resumen", { params });
   return data;
 }
 
@@ -3605,6 +3606,7 @@ export interface ReporteRiesgoAsistenciaResponse {
 
 export async function fetchReporteRiesgoAsistencia(params: {
   periodo_academico_id?: number;
+  periodo_ids?: number[];
   carrera_ids?: number[];
   fecha_inicio?: string;
   fecha_fin?: string;
@@ -3612,6 +3614,7 @@ export async function fetchReporteRiesgoAsistencia(params: {
 }): Promise<ReporteRiesgoAsistenciaResponse> {
   const query: Record<string, string | number> = {};
   if (params.periodo_academico_id) query.periodo_academico_id = params.periodo_academico_id;
+  if (params.periodo_ids && params.periodo_ids.length > 0) query.periodo_ids = params.periodo_ids.join(",");
   if (params.carrera_ids && params.carrera_ids.length > 0) query.carrera_ids = params.carrera_ids.join(",");
   if (params.fecha_inicio) query.fecha_inicio = params.fecha_inicio;
   if (params.fecha_fin) query.fecha_fin = params.fecha_fin;

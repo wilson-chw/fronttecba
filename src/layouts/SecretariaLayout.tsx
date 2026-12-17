@@ -28,6 +28,7 @@ const navItems = [
   { label: "Calificaciones",   path: "/secretaria/calificaciones",   icon: Award           },
   { label: "Reporte Abandono", path: "/secretaria/reporte-abandono", icon: UserMinus       },
   { label: "Estado de Estudiante", path: "/secretaria/estado-estudiante", icon: UserCheck },
+  { label: "Control de Entregas",  path: "/secretaria/control-entregas",  icon: CalendarRange },
 ];
 
 export function SecretariaLayout() {

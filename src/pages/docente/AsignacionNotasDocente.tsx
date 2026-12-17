@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { PlazosDocenteBanner } from "../../components/PlazosDocenteBanner";
 import { AlertTriangle, ArrowLeft, BookOpen, Check, FileSpreadsheet, FileText, GraduationCap, Lock, Pencil, Upload, Users, X } from "lucide-react";
 import {
   fetchDesgloseNotas,
@@ -718,6 +719,7 @@ export function AsignacionNotasDocentePage() {
         title="Asignación de Notas"
         description="Selecciona tu carrera y asignatura para registrar, clasificar y consultar las calificaciones."
       />
+      <PlazosDocenteBanner tipo="NOTAS" />
 
       {!selectedCarrera && (
         <div className="space-y-3">

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { PlazosDocenteBanner } from "../../components/PlazosDocenteBanner";
 import {
   ArrowLeft,
   BookOpen,
@@ -330,8 +331,11 @@ export function MisMateriasDocentePage() {
       const inicial: Record<number, number> = {};
       const obsInicial: Record<number, string> = {};
       alumnos.forEach((a) => {
-        if (a.tiene_licencia) {
+        const estCod = a.estado_estudiante_codigo?.toUpperCase();
+        if (a.tiene_licencia || estCod === "LICENCIA") {
           inicial[a.inscripcion_id] = 4; // Licencia oficial protegida
+        } else if (estCod === "ABANDONO") {
+          inicial[a.inscripcion_id] = 5; // Abandono
         } else if (a.estado_asistencia_id) {
           inicial[a.inscripcion_id] = a.estado_asistencia_id;
         } else {
@@ -377,7 +381,13 @@ export function MisMateriasDocentePage() {
     setGuardandoAsistencia(true);
     try {
       const items = alumnosAsistencia.map((a) => {
-        const estadoId = marcasAsistencia[a.inscripcion_id] || 1;
+        const estCod = a.estado_estudiante_codigo?.toUpperCase();
+        const estadoId =
+          a.tiene_licencia || estCod === "LICENCIA"
+            ? 4
+            : estCod === "ABANDONO"
+              ? 5
+              : marcasAsistencia[a.inscripcion_id] || 1;
         return {
           inscripcion_id: a.inscripcion_id,
           estudiante_id: a.estudiante_id,
@@ -446,6 +456,7 @@ export function MisMateriasDocentePage() {
         title="Mis Materias y Estudiantes"
         description="Explora tus asignaciones por carrera y consulta la nómina de estudiantes matriculados junto con su horario oficial."
       />
+      <PlazosDocenteBanner tipo="ASISTENCIA" />
 
       {error && (
         <div
@@ -1752,12 +1763,25 @@ export function MisMateriasDocentePage() {
                                         Rectificado por supervisión
                                       </span>
                                     )}
+                                    {a.observacion && (
+                                      <span className="block text-[10px] font-normal text-slate-500">
+                                        Obs: {a.observacion}
+                                      </span>
+                                    )}
                                   </td>
                                   <td className="py-2.5 px-2 font-mono text-slate-500">{a.cedula_identidad || "—"}</td>
                                   <td className="py-2.5 px-2 text-right">
-                                    {a.tiene_licencia ? (
+                                    {a.tiene_licencia || estId === 4 || a.estado_estudiante_codigo?.toUpperCase() === "LICENCIA" ? (
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-black border border-blue-200">
                                         <FileCheck size={11} /> Licencia
+                                      </span>
+                                    ) : a.estado_estudiante_codigo?.toUpperCase() === "CONGELADO" ? (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[11px] font-black border border-sky-200">
+                                        <Lock size={11} /> Congelado
+                                      </span>
+                                    ) : estId === 5 || a.estado_estudiante_codigo?.toUpperCase() === "ABANDONO" ? (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-black border border-rose-200">
+                                        <UserX size={11} /> Abandono
                                       </span>
                                     ) : estId === 1 ? (
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-black border border-emerald-200">

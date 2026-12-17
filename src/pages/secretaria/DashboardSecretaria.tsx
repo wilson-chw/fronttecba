@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Download,
   NotebookPen,
   RefreshCw,
   Search,
@@ -101,20 +102,205 @@ export function DashboardSecretariaPage() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [asistenciaHoy, setAsistenciaHoy] = useState<RiesgoAsistenciaCarrera[]>([]);
+  const [tabActiva, setTabActiva] = useState<"dashboard" | "consulta">("dashboard");
   const [modalCard, setModalCard] = useState<
     "estudiantes" | "matriculaciones" | "asistencias" | "carreras" | null
   >(null);
   const [modalLoading, setModalLoading] = useState(false);
   const [modalSearch, setModalSearch] = useState("");
-  const [modalFiltro, setModalFiltro] = useState("TODOS");
+  const [modalFiltros, setModalFiltros] = useState<string[]>([]);
+  const [modalFiltroOpen, setModalFiltroOpen] = useState(false);
   const [modalRows, setModalRows] = useState<Record<string, unknown>[]>([]);
+
+  // Búsqueda de Asistencia por Estudiante / Carrera / Materia y Exportación PDF
+  const [busqTexto, setBusqTexto] = useState("");
+  const [busqEstados, setBusqEstados] = useState<string[]>([]);
+  const [busqEstadosOpen, setBusqEstadosOpen] = useState(false);
+  const [busqPeriodos, setBusqPeriodos] = useState<number[]>([]);
+  const [busqPeriodosOpen, setBusqPeriodosOpen] = useState(false);
+  const [busqCarreras, setBusqCarreras] = useState<string[]>([]);
+  const [busqCarrerasOpen, setBusqCarrerasOpen] = useState(false);
+  const [busqMaterias, setBusqMaterias] = useState<string[]>([]);
+  const [busqMateriasOpen, setBusqMateriasOpen] = useState(false);
+  const [carrerasCatalogo, setCarrerasCatalogo] = useState<{ id: number; nombre: string }[]>([]);
+  const [ofertasCatalogo, setOfertasCatalogo] = useState<
+    { periodo_academico_id?: number; carrera_nombre?: string; asignatura_nombre?: string }[]
+  >([]);
+  const [busqRows, setBusqRows] = useState<Record<string, unknown>[]>([]);
+  const [busqLoading, setBusqLoading] = useState(false);
+  const [busqPdfLoading, setBusqPdfLoading] = useState(false);
+
+  useEffect(() => {
+    api
+      .get<{ items?: { id: number; nombre: string }[] } | { id: number; nombre: string }[]>("/carreras", {
+        params: { page: 1, page_size: 100 },
+      })
+      .then((r) => {
+        const list = Array.isArray(r.data) ? r.data : r.data?.items || [];
+        setCarrerasCatalogo(list);
+      })
+      .catch(() => setCarrerasCatalogo([]));
+
+    api
+      .get<{ items?: { periodo_academico_id?: number; carrera_nombre?: string; asignatura_nombre?: string }[] }>(
+        "/oferta-asignaturas",
+        { params: { page: 1, page_size: 100 } }
+      )
+      .then((r) => {
+        setOfertasCatalogo(r.data?.items || []);
+      })
+      .catch(() => setOfertasCatalogo([]));
+  }, []);
+
+  useEffect(() => {
+    if (busqPeriodos.length === 0) return;
+    Promise.all(
+      busqPeriodos.map((pid) =>
+        api
+          .get<{ items?: { periodo_academico_id?: number; carrera_nombre?: string; asignatura_nombre?: string }[] }>(
+            "/oferta-asignaturas",
+            { params: { page: 1, page_size: 100, periodo_academico_id: pid } }
+          )
+          .then((r) => r.data?.items || [])
+          .catch(() => [])
+      )
+    ).then((listas) => {
+      const combinadas = listas.flat();
+      if (combinadas.length > 0) {
+        setOfertasCatalogo((prev) => {
+          const otras = prev.filter((o) => !o.periodo_academico_id || !busqPeriodos.includes(o.periodo_academico_id));
+          return [...otras, ...combinadas];
+        });
+      }
+    });
+  }, [busqPeriodos]);
+
+  const carrerasDisponiblesConsulta = useMemo(() => {
+    if (busqPeriodos.length === 0) return carrerasCatalogo;
+    const nombres = new Set(
+      ofertasCatalogo
+        .filter((o) => o.periodo_academico_id && busqPeriodos.includes(o.periodo_academico_id))
+        .map((o) => String(o.carrera_nombre || "").trim())
+        .filter(Boolean)
+    );
+    return carrerasCatalogo.filter((c) => nombres.has(c.nombre));
+  }, [carrerasCatalogo, ofertasCatalogo, busqPeriodos]);
+
+  const buscarAsistenciasDashboard = useCallback(async (qTexto?: string) => {
+    setBusqLoading(true);
+    try {
+      const params: Record<string, string | number> = {
+        page: 1,
+        page_size: 100,
+      };
+      const qVal = (qTexto ?? busqTexto).trim();
+      if (qVal) params.estudiante_q = qVal;
+      if (busqPeriodos.length === 1) params.periodo_academico_id = busqPeriodos[0];
+
+      const { data: res } = await api.get<{ items: Record<string, unknown>[] }>("/asistencias", {
+        params,
+      });
+      setBusqRows(res.items || []);
+    } catch {
+      setBusqRows([]);
+    } finally {
+      setBusqLoading(false);
+    }
+  }, [busqTexto, busqPeriodos]);
+
+  useEffect(() => {
+    if (tabActiva === "consulta") {
+      void buscarAsistenciasDashboard();
+    }
+  }, [tabActiva, busqPeriodos, busqTexto, buscarAsistenciasDashboard]);
+
+  const materiasDisponiblesConsulta = useMemo(() => {
+    const set = new Set<string>();
+    ofertasCatalogo.forEach((o) => {
+      if (busqPeriodos.length > 0 && (!o.periodo_academico_id || !busqPeriodos.includes(o.periodo_academico_id))) {
+        return;
+      }
+      if (busqCarreras.length > 0 && !busqCarreras.includes(String(o.carrera_nombre || "").trim())) {
+        return;
+      }
+      const m = String(o.asignatura_nombre || "").trim();
+      if (m) set.add(m);
+    });
+    busqRows.forEach((r) => {
+      const m = String(r.asignatura_nombre || "").trim();
+      if (m) set.add(m);
+    });
+    return Array.from(set).sort();
+  }, [ofertasCatalogo, busqPeriodos, busqCarreras, busqRows]);
+
+  const busqRowsFiltrados = useMemo(() => {
+    const filtrados = busqRows.filter((r) => {
+      if (busqMaterias.length > 0 && !busqMaterias.includes(String(r.asignatura_nombre || "").trim())) {
+        return false;
+      }
+      if (busqEstados.length === 0) return true;
+      const est = String(r.estado_asistencia || "").toUpperCase();
+      const estEst = String(r.estado_estudiante || "").toUpperCase();
+      return busqEstados.some((e) => {
+        if (e === "PRESENTE") return est.includes("PRESENTE");
+        if (e === "FALTA") return est.includes("AUSENTE") && !est.includes("JUSTIFICADO");
+        if (e === "JUSTIFICADO") return est.includes("JUSTIFICADO");
+        if (e === "RETRASO") return est.includes("TARDANZA") || est.includes("RETRASO");
+        if (e === "LICENCIA") return est.includes("JUSTIFICADO") || estEst.includes("LICENCIA");
+        if (e === "CONGELADO") return estEst.includes("CONGELADO") || estEst.includes("CONGELA");
+        if (e === "ABANDONO") return est.includes("ABANDONO") || estEst.includes("ABANDONO");
+        return false;
+      });
+    });
+    return filtrados.sort((a, b) => {
+      const fa = String(a.fecha || "");
+      const fb = String(b.fecha || "");
+      if (fa !== fb) return fb.localeCompare(fa);
+      return String(a.estudiante_nombre || "").localeCompare(String(b.estudiante_nombre || ""));
+    });
+  }, [busqRows, busqEstados, busqMaterias]);
+
+  const formatFechaConDia = (fechaStr: unknown) => {
+    const s = String(fechaStr || "").trim();
+    if (!s) return "—";
+    const parts = s.slice(0, 10).split("-");
+    if (parts.length !== 3) return s;
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    const dias = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+    const diaNombre = Number.isNaN(d.getTime()) ? "" : dias[d.getDay()];
+    return `${parts[2]}/${parts[1]}/${parts[0]}${diaNombre ? ` (${diaNombre})` : ""}`;
+  };
+
+  const exportarPdfBusqueda = async () => {
+    setBusqPdfLoading(true);
+    try {
+      const params: Record<string, string> = {};
+      if (busqTexto.trim()) params.estudiante_q = busqTexto.trim();
+      const res = await api.get("/asistencias/informe/pdf", {
+        params,
+        responseType: "blob",
+      });
+      const blob = new Blob([res.data as BlobPart], { type: "application/pdf" });
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = `reporte_asistencia_${new Date().toISOString().slice(0, 10)}.pdf`;
+      a.click();
+      URL.revokeObjectURL(href);
+    } catch {
+      alert("No se pudo generar el PDF.");
+    } finally {
+      setBusqPdfLoading(false);
+    }
+  };
 
   const abrirModalCard = async (
     tipo: "estudiantes" | "matriculaciones" | "asistencias" | "carreras"
   ) => {
     setModalCard(tipo);
     setModalSearch("");
-    setModalFiltro("TODOS");
+    setModalFiltros([]);
+    setModalFiltroOpen(false);
     setModalRows([]);
     if (tipo === "carreras") {
       setModalRows(
@@ -165,19 +351,19 @@ export function DashboardSecretariaPage() {
   const modalRowsFiltrados = useMemo(() => {
     const q = modalSearch.trim().toLowerCase();
     return modalRows.filter((r) => {
-      if (modalFiltro !== "TODOS") {
+      if (modalFiltros.length > 0) {
         if (modalCard === "estudiantes" || modalCard === "matriculaciones") {
           const c = String(r.carrera_nombre || r.carrera || "").trim();
-          if (c !== modalFiltro) return false;
+          if (!modalFiltros.includes(c)) return false;
         } else if (modalCard === "asistencias") {
           const e = String(r.estado_asistencia || r.estado || "").trim();
-          if (e !== modalFiltro) return false;
+          if (!modalFiltros.includes(e)) return false;
         }
       }
       if (!q) return true;
       return JSON.stringify(r).toLowerCase().includes(q);
     });
-  }, [modalRows, modalSearch, modalFiltro, modalCard]);
+  }, [modalRows, modalSearch, modalFiltros, modalCard]);
 
   const load = useCallback(async (ids?: number[]) => {
     setLoading(true);
@@ -190,8 +376,13 @@ export function DashboardSecretariaPage() {
       const d = new Date();
       const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+      const asistParams =
+        ids && ids.length > 0
+          ? { periodo_ids: ids }
+          : { fecha_inicio: hoy, fecha_fin: hoy };
+
       const [resumen, acadRes, asistRes] = await Promise.all([
-        fetchDashboardResumen(),
+        fetchDashboardResumen(ids),
         api
           .get<{
             periodos_disponibles?: { id: number; nombre: string }[];
@@ -199,7 +390,7 @@ export function DashboardSecretariaPage() {
           }>("/dashboard/academico-resumen", { params })
           .then((r) => r.data)
           .catch(() => null),
-        fetchReporteRiesgoAsistencia({ fecha_inicio: hoy, fecha_fin: hoy }).catch(() => null),
+        fetchReporteRiesgoAsistencia(asistParams).catch(() => null),
       ]);
 
       setData(resumen);
@@ -387,6 +578,35 @@ export function DashboardSecretariaPage() {
           ⚠ {error}
         </div>
       )}
+
+      {/* Pestañas: Dashboard Académico | Consulta */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setTabActiva("dashboard")}
+          className={`rounded-xl px-4 py-2 text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+            tabActiva === "dashboard"
+              ? "bg-slate-900 text-white shadow-xs"
+              : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          Dashboard Académico
+        </button>
+        <button
+          type="button"
+          onClick={() => setTabActiva("consulta")}
+          className={`rounded-xl px-4 py-2 text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+            tabActiva === "consulta"
+              ? "bg-orange-600 text-white shadow-xs"
+              : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          Consulta
+        </button>
+      </div>
+
+      {tabActiva === "dashboard" && (
+        <>
 
       {/* Tarjetas KPI estilo suave con borde y color (clicables) */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -695,15 +915,24 @@ export function DashboardSecretariaPage() {
           </div>
         )}
       </article>
-      {/* Asistencia de Hoy por Carrera */}
+      {/* Asistencia por Carrera */}
       <article className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs">
-        <div className="mb-4">
-          <h3 className="text-sm font-black uppercase tracking-wider text-slate-800">
-            ASISTENCIA DE HOY POR CARRERA
-          </h3>
-          <p className="text-xs text-slate-400">
-            Porcentaje de asistencia, presentes y faltas registradas en la fecha actual.
-          </p>
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="text-sm font-black uppercase tracking-wider text-slate-800">
+              {selectedIds.length > 0 ? "ASISTENCIA POR CARRERA (PERÍODOS SELECCIONADOS)" : "ASISTENCIA DE HOY POR CARRERA"}
+            </h3>
+            <p className="text-xs text-slate-400">
+              {selectedIds.length > 0
+                ? "Porcentaje de asistencia, presentes y faltas acumuladas en los períodos seleccionados."
+                : "Porcentaje de asistencia, presentes y faltas registradas en la fecha actual."}
+            </p>
+          </div>
+          {selectedIds.length > 0 && (
+            <span className="inline-flex items-center self-start rounded-full bg-teal-50 px-3 py-1 text-[11px] font-bold text-teal-700 border border-teal-200 sm:self-auto">
+              Período: {periodosLabel}
+            </span>
+          )}
         </div>
 
         {loading ? (
@@ -723,7 +952,7 @@ export function DashboardSecretariaPage() {
               >
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis
-                  dataKey="carrera"
+                  dataKey="carrera_nombre"
                   tick={{ fontSize: 11, fill: "#64748b", fontWeight: 700 }}
                   axisLine={{ stroke: "#e2e8f0" }}
                   tickLine={false}
@@ -743,16 +972,372 @@ export function DashboardSecretariaPage() {
                     fontSize: "12px",
                     fontWeight: 700,
                   }}
+                  labelFormatter={(label) =>
+                    selectedIds.length > 0
+                      ? `${String(label)} · ${periodosLabel}`
+                      : String(label)
+                  }
                 />
                 <Legend wrapperStyle={{ fontSize: "12px", fontWeight: 700 }} />
-                <Bar dataKey="porcentaje_asistencia" name="% Asistencia" fill="#0d9488" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="presentes" name="Asistieron" fill="#16a34a" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="faltas" name="Faltaron" fill="#e11d48" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="porcentaje_asistencia" name="% Asistencia" fill="#0d9488" radius={[6, 6, 0, 0]} maxBarSize={48} minPointSize={4} />
+                <Bar dataKey="presentes" name="Asistieron" fill="#16a34a" radius={[6, 6, 0, 0]} maxBarSize={48} minPointSize={4} />
+                <Bar dataKey="faltas" name="Faltaron" fill="#e11d48" radius={[6, 6, 0, 0]} maxBarSize={48} minPointSize={4} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         )}
       </article>
+        </>
+      )}
+
+      {tabActiva === "consulta" && (
+      /* Buscador de Asistencias por Estudiante / Estado y Exportación PDF */
+      <article className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="text-sm font-black uppercase tracking-wider text-slate-800">
+              CONSULTA DE ASISTENCIAS, FALTAS, LICENCIAS Y ABANDONOS
+            </h3>
+            <p className="text-xs text-slate-400">
+              Busca por estudiante (nombre o C.I.), filtra por estado y exporta el detalle en PDF.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void exportarPdfBusqueda()}
+            disabled={busqPdfLoading}
+            className="inline-flex items-center gap-2 self-start rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-slate-800 disabled:opacity-60 cursor-pointer sm:self-auto"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{busqPdfLoading ? "Generando PDF..." : "Exportar PDF"}</span>
+          </button>
+        </div>
+
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {/* Filtro Períodos Académicos (1 o más) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setBusqPeriodosOpen((o) => !o)}
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <span className="truncate">
+                {busqPeriodos.length === 0
+                  ? "Todos los períodos"
+                  : busqPeriodos.length === 1
+                    ? periodosDisponibles.find((p) => p.id === busqPeriodos[0])?.nombre || "1 período"
+                    : `${busqPeriodos.length} períodos`}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            </button>
+            {busqPeriodosOpen && (
+              <div className="absolute left-0 z-30 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                    Períodos
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBusqPeriodos([])}
+                    className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer"
+                  >
+                    Limpiar
+                  </button>
+                </div>
+                <div className="max-h-48 space-y-1 overflow-y-auto">
+                  {periodosDisponibles.map((p) => {
+                    const checked = busqPeriodos.includes(p.id);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() =>
+                          setBusqPeriodos((prev) =>
+                            prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
+                          )
+                        }
+                        className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-bold cursor-pointer ${
+                          checked ? "bg-orange-50 text-orange-800" : "text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className="truncate">{p.nombre}</span>
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                            checked ? "border-orange-600 bg-orange-600 text-white" : "border-slate-300 bg-white"
+                          }`}
+                        >
+                          {checked && <Check className="h-3 w-3" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Filtro Carrera (1 o más, según período) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setBusqCarrerasOpen((o) => !o)}
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <span className="truncate">
+                {busqCarreras.length === 0
+                  ? "Todas las carreras"
+                  : busqCarreras.length === 1
+                    ? busqCarreras[0]
+                    : `${busqCarreras.length} carreras`}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            </button>
+            {busqCarrerasOpen && (
+              <div className="absolute left-0 z-30 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                    Carreras (1 o más)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBusqCarreras([]);
+                      setBusqMaterias([]);
+                    }}
+                    className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer"
+                  >
+                    Limpiar
+                  </button>
+                </div>
+                <div className="max-h-48 space-y-1 overflow-y-auto">
+                  {carrerasDisponiblesConsulta.map((c) => {
+                    const checked = busqCarreras.includes(c.nombre);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() =>
+                          setBusqCarreras((prev) =>
+                            prev.includes(c.nombre)
+                              ? prev.filter((x) => x !== c.nombre)
+                              : [...prev, c.nombre]
+                          )
+                        }
+                        className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-bold cursor-pointer ${
+                          checked ? "bg-orange-50 text-orange-800" : "text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className="truncate">{c.nombre}</span>
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                            checked ? "border-orange-600 bg-orange-600 text-white" : "border-slate-300 bg-white"
+                          }`}
+                        >
+                          {checked && <Check className="h-3 w-3" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Filtro Materia (1 o más) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setBusqMateriasOpen((o) => !o)}
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <span className="truncate">
+                {busqMaterias.length === 0
+                  ? "Todas las materias"
+                  : busqMaterias.length === 1
+                    ? busqMaterias[0]
+                    : `${busqMaterias.length} materias`}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            </button>
+            {busqMateriasOpen && (
+              <div className="absolute left-0 z-30 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                    Materias (1 o más)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBusqMaterias([])}
+                    className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer"
+                  >
+                    Limpiar
+                  </button>
+                </div>
+                <div className="max-h-48 space-y-1 overflow-y-auto">
+                  {materiasDisponiblesConsulta.map((m) => {
+                    const checked = busqMaterias.includes(m);
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() =>
+                          setBusqMaterias((prev) =>
+                            prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]
+                          )
+                        }
+                        className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-bold cursor-pointer ${
+                          checked ? "bg-orange-50 text-orange-800" : "text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className="truncate">{m}</span>
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                            checked ? "border-orange-600 bg-orange-600 text-white" : "border-slate-300 bg-white"
+                          }`}
+                        >
+                          {checked && <Check className="h-3 w-3" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Filtro Estado (1 o más) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setBusqEstadosOpen((o) => !o)}
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <span className="truncate">
+                {busqEstados.length === 0
+                  ? "Todos los estados"
+                  : busqEstados.length === 1
+                    ? busqEstados[0]
+                    : `${busqEstados.length} estados`}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            </button>
+            {busqEstadosOpen && (
+              <div className="absolute left-0 z-30 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                    Estados (1 o más)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBusqEstados([])}
+                    className="text-[11px] font-bold text-slate-500 hover:underline cursor-pointer"
+                  >
+                    Limpiar
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {[
+                    { id: "PRESENTE", label: "Presente" },
+                    { id: "FALTA", label: "Falta / Ausente" },
+                    { id: "JUSTIFICADO", label: "Ausente Justificado" },
+                    { id: "RETRASO", label: "Retraso / Tardanza" },
+                    { id: "LICENCIA", label: "Licencia / Permiso" },
+                    { id: "CONGELADO", label: "Congelado" },
+                    { id: "ABANDONO", label: "Abandono" },
+                  ].map((st) => {
+                    const checked = busqEstados.includes(st.id);
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() =>
+                          setBusqEstados((prev) =>
+                            prev.includes(st.id) ? prev.filter((x) => x !== st.id) : [...prev, st.id]
+                          )
+                        }
+                        className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-bold cursor-pointer ${
+                          checked ? "bg-orange-50 text-orange-800" : "text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className="truncate">{st.label}</span>
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                            checked ? "border-orange-600 bg-orange-600 text-white" : "border-slate-300 bg-white"
+                          }`}
+                        >
+                          {checked && <Check className="h-3 w-3" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Buscador al instante */}
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={busqTexto}
+              onChange={(e) => setBusqTexto(e.target.value)}
+              placeholder="Buscar estudiante o C.I..."
+              className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-xs font-medium text-slate-700 focus:border-orange-400 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          {busqLoading ? (
+            <p className="py-8 text-center text-xs text-slate-400">Cargando registros...</p>
+          ) : busqRowsFiltrados.length === 0 ? (
+            <p className="py-8 text-center text-xs text-slate-400">
+              Presiona <strong>Buscar</strong> para listar las asistencias, faltas, licencias y abandonos.
+            </p>
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-400">
+                  <th className="py-2.5 px-3">Fecha</th>
+                  <th className="py-2.5 px-3">Estudiante</th>
+                  <th className="py-2.5 px-3">Asignatura</th>
+                  <th className="py-2.5 px-3">Estado</th>
+                  <th className="py-2.5 px-3">Observación</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {busqRowsFiltrados.map((r, idx) => (
+                  <tr key={String(r.id ?? idx)} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-3 font-mono text-slate-600">
+                      {formatFechaConDia(r.fecha)}
+                    </td>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">
+                      {String(r.estudiante_nombre || "—")}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-700">
+                      {String(r.asignatura_nombre || "—")}
+                    </td>
+                    <td className="py-2.5 px-3 font-bold text-slate-800">
+                      {r.estado_estudiante &&
+                      ["CONGELADO", "ABANDONO", "LICENCIA"].some((x) =>
+                        String(r.estado_estudiante).toUpperCase().includes(x)
+                      )
+                        ? String(r.estado_estudiante)
+                        : String(r.estado_asistencia || "—")}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-500">
+                      {String(r.observacion || "—")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </article>
+      )}
+
       {/* Modal de Detalle con Búsqueda y Filtros */}
       {modalCard && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
@@ -791,18 +1376,82 @@ export function DashboardSecretariaPage() {
               </div>
 
               {modalFiltrosDisponibles.length > 0 && (
-                <select
-                  value={modalFiltro}
-                  onChange={(e) => setModalFiltro(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:border-orange-400 focus:outline-none"
-                >
-                  <option value="TODOS">Todos los filtros</option>
-                  {modalFiltrosDisponibles.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setModalFiltroOpen((o) => !o)}
+                    className="inline-flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer min-w-[190px]"
+                  >
+                    <span className="truncate">
+                      {modalFiltros.length === 0
+                        ? "Todos los filtros"
+                        : modalFiltros.length === 1
+                          ? modalFiltros[0]
+                          : `${modalFiltros.length} seleccionados`}
+                    </span>
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  </button>
+
+                  {modalFiltroOpen && (
+                    <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+                      <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                          Filtrar (1 o más)
+                        </span>
+                        <div className="flex items-center gap-2 text-[11px] font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setModalFiltros(modalFiltrosDisponibles)}
+                            className="text-emerald-600 hover:underline cursor-pointer"
+                          >
+                            Todos
+                          </button>
+                          <span className="text-slate-300">|</span>
+                          <button
+                            type="button"
+                            onClick={() => setModalFiltros([])}
+                            className="text-slate-500 hover:underline cursor-pointer"
+                          >
+                            Limpiar
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="max-h-52 space-y-1 overflow-y-auto">
+                        {modalFiltrosDisponibles.map((f) => {
+                          const checked = modalFiltros.includes(f);
+                          return (
+                            <button
+                              key={f}
+                              type="button"
+                              onClick={() =>
+                                setModalFiltros((prev) =>
+                                  prev.includes(f) ? prev.filter((x) => x !== f) : [...prev, f]
+                                )
+                              }
+                              className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors cursor-pointer ${
+                                checked
+                                  ? "bg-orange-50 text-orange-800"
+                                  : "text-slate-600 hover:bg-slate-50"
+                              }`}
+                            >
+                              <span className="truncate">{f}</span>
+                              <span
+                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                  checked
+                                    ? "border-orange-600 bg-orange-600 text-white"
+                                    : "border-slate-300 bg-white"
+                                }`}
+                              >
+                                {checked && <Check className="h-3 w-3" />}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
 
