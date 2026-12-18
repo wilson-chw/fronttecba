@@ -841,8 +841,23 @@ export async function upsertBecaActiva(estudianteId: number, tipoBecaId: number,
   await api.put(`/estudiantes/${estudianteId}/beca-activa`, { tipo_beca_id: tipoBecaId, porcentaje_real: porcentaje });
 }
 
-export async function deleteBecaActiva(estudianteId: number): Promise<void> {
-  await api.delete(`/estudiantes/${estudianteId}/beca-activa`);
+export async function deleteBecaActiva(estudianteId: number, forzar = false): Promise<void> {
+  await api.delete(`/estudiantes/${estudianteId}/beca-activa`, {
+    params: forzar ? { forzar: true } : undefined,
+  });
+}
+
+export async function uploadBecaActivaDocumento(
+  estudianteId: number,
+  file: File,
+): Promise<{ ok: boolean; url: string }> {
+  const fd = new FormData();
+  fd.append("file", file);
+  const { data } = await api.post<{ ok: boolean; url: string }>(
+    `/estudiantes/${estudianteId}/beca-activa/documento`,
+    fd,
+  );
+  return data;
 }
 
 export async function reinscribirEstudiante(id: number, data: {
@@ -992,6 +1007,82 @@ export type EstudianteDropdownItem = {
   estado_estudiante?: string | null;
   carrera_nombre?: string | null;
 };
+export type FichaMatriculaBeca = {
+  id: number;
+  tipo_beca_id: number;
+  tipo_beca_nombre: string;
+  tipo_beca_codigo?: string | null;
+  condicion: string;
+  porcentaje_real: number;
+  carrera_id?: number | null;
+  carrera_nombre?: string | null;
+  periodo_academico_id?: number | null;
+  periodo_nombre?: string | null;
+  observacion?: string | null;
+  documento_url?: string | null;
+  carta_respaldo_url?: string | null;
+  documento_pendiente: boolean;
+  version?: number;
+  creado_en?: string | null;
+  aplicada_en_plan?: boolean;
+};
+export type FichaMatriculaMateria = {
+  inscripcion_id: number;
+  oferta_asignatura_id: number;
+  asignatura_id: number;
+  asignatura_codigo: string;
+  asignatura_nombre: string;
+  nivel_nombre: string;
+  turno_nombre: string;
+  grupo_codigo: string;
+  nota_final: number | null;
+  tipo_nota: string | null;
+  aprobado: boolean | null;
+  estado: string;
+};
+export type FichaMatriculaResumen = {
+  total_materias: number;
+  con_nota: number;
+  aprobadas: number;
+  reprobadas: number;
+  sin_nota: number;
+  promedio: number | null;
+  estado_gestion: string;
+};
+export type FichaMatriculaCarrera = {
+  carrera_id: number | null;
+  carrera_nombre: string;
+  materias: FichaMatriculaMateria[];
+  resumen: FichaMatriculaResumen;
+};
+export type FichaMatriculaGestion = {
+  periodo_id: number;
+  periodo_codigo: string;
+  periodo_nombre: string;
+  periodo_activo: boolean;
+  periodo_actual: boolean;
+  fecha_inicio: string | null;
+  fecha_fin: string | null;
+  carreras: FichaMatriculaCarrera[];
+  resumen: FichaMatriculaResumen;
+};
+export type FichaMatriculaEstudiante = {
+  estudiante: {
+    id: number;
+    nombre_completo: string;
+    cedula_identidad: string | null;
+    codigo_estudiante: string | null;
+    carrera_id: number | null;
+    carrera_nombre: string | null;
+    estado_codigo: string | null;
+    estado_estudiante: string | null;
+  };
+  es_becado: boolean;
+  condicion: string;
+  beca: FichaMatriculaBeca | null;
+  gestiones: FichaMatriculaGestion[];
+  total_gestiones: number;
+};
 export type CarreraActivaItem = {
   id: number;
   codigo: string;
@@ -1063,6 +1154,13 @@ export async function fetchEstadosInscripcion(): Promise<CatalogoItem[]> {
 
 export async function fetchEstudiantesDropdown(q = ""): Promise<EstudianteDropdownItem[]> {
   const { data } = await api.get<EstudianteDropdownItem[]>("/matriculaciones/catalogos/estudiantes", { params: { q } });
+  return data;
+}
+
+export async function fetchFichaMatriculaEstudiante(estudianteId: number): Promise<FichaMatriculaEstudiante> {
+  const { data } = await api.get<FichaMatriculaEstudiante>(
+    `/matriculaciones/estudiantes/${estudianteId}/ficha-matricula`,
+  );
   return data;
 }
 
@@ -1532,6 +1630,13 @@ export async function fetchResumenCierrePeriodo(id: number): Promise<ResumenCier
 
 export async function descargarReporteCierrePeriodoPdf(id: number): Promise<Blob> {
   const { data } = await api.get<Blob>(`/periodos-academicos/${id}/reporte-cierre-pdf`, {
+    responseType: "blob",
+  });
+  return data;
+}
+
+export async function descargarReporteRendimientoPeriodoPdf(id: number): Promise<Blob> {
+  const { data } = await api.get<Blob>(`/periodos-academicos/${id}/reporte-rendimiento-pdf`, {
     responseType: "blob",
   });
   return data;

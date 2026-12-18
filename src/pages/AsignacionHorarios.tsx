@@ -26,7 +26,7 @@ import {
   Download,
   Upload,
   Loader2,
-  Lock,
+  BarChart3,
 } from "lucide-react";
 import {
   createAsignacionDocente,
@@ -60,6 +60,7 @@ import {
   cerrarPeriodoAcademico,
   fetchResumenCierrePeriodo,
   descargarReporteCierrePeriodoPdf,
+  descargarReporteRendimientoPeriodoPdf,
   type ResumenCierrePeriodo,
   downloadHorarioClasesPdf,
   type CarreraActivaItem,
@@ -246,6 +247,9 @@ export function AsignacionHorariosPage() {
   const [mensajeExitoCierre, setMensajeExitoCierre] = useState("");
   const [errorCierre, setErrorCierre] = useState("");
   const [descargandoPdfCierre, setDescargandoPdfCierre] = useState(false);
+  const [descargandoPdfRendimiento, setDescargandoPdfRendimiento] = useState(false);
+  const [descargandoPdfCierrePeriodoId, setDescargandoPdfCierrePeriodoId] = useState<number | null>(null);
+  const [descargandoPdfRendimientoPeriodoId, setDescargandoPdfRendimientoPeriodoId] = useState<number | null>(null);
 
   const handleDescargarPdfCierre = async () => {
     if (!modalCerrarPeriodo) return;
@@ -267,6 +271,71 @@ export function AsignacionHorariosPage() {
       setErrorCierre("No se pudo generar o descargar el informe en PDF.");
     } finally {
       setDescargandoPdfCierre(false);
+    }
+  };
+
+  const handleDescargarPdfRendimiento = async () => {
+    if (!modalCerrarPeriodo) return;
+    setDescargandoPdfRendimiento(true);
+    setErrorCierre("");
+    try {
+      const blob = await descargarReporteRendimientoPeriodoPdf(modalCerrarPeriodo.id);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const codigoLimpio = (modalCerrarPeriodo.codigo || "Periodo").replace(/\s+/g, "_");
+      a.download = `Reporte_Rendimiento_Academico_${codigoLimpio}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Error al descargar reporte de rendimiento:", err);
+      setErrorCierre("No se pudo generar o descargar el reporte de rendimiento en PDF.");
+    } finally {
+      setDescargandoPdfRendimiento(false);
+    }
+  };
+
+  const handleDescargarPdfCierrePeriodo = async (p: PeriodoAcademico) => {
+    setDescargandoPdfCierrePeriodoId(p.id);
+    try {
+      const blob = await descargarReporteCierrePeriodoPdf(p.id);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const codigoLimpio = (p.codigo || "Periodo").replace(/\s+/g, "_");
+      a.download = `Informe_Cierre_Gestion_${codigoLimpio}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Error al descargar PDF de cierre:", err);
+      alert("No se pudo generar o descargar el informe de cierre en PDF.");
+    } finally {
+      setDescargandoPdfCierrePeriodoId(null);
+    }
+  };
+
+  const handleDescargarPdfRendimientoPeriodo = async (p: PeriodoAcademico) => {
+    setDescargandoPdfRendimientoPeriodoId(p.id);
+    try {
+      const blob = await descargarReporteRendimientoPeriodoPdf(p.id);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const codigoLimpio = (p.codigo || "Periodo").replace(/\s+/g, "_");
+      a.download = `Reporte_Rendimiento_Academico_${codigoLimpio}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Error al descargar reporte de rendimiento:", err);
+      alert("No se pudo generar o descargar el reporte de rendimiento en PDF.");
+    } finally {
+      setDescargandoPdfRendimientoPeriodoId(null);
     }
   };
 
@@ -391,6 +460,7 @@ export function AsignacionHorariosPage() {
 
   // Abrir diálogo de selección de Turno y Grupo para cargar las materias de la carrera
   const abrirModalCargarPensum = () => {
+    if (cargandoPensum) return;
     if (!periodoSeleccionado || !carreraSeleccionada) return;
     setCargaMallaTurnoId(turnoId ? Number(turnoId) : 1);
     setCargaMallaGrupoId(1);
@@ -399,6 +469,7 @@ export function AsignacionHorariosPage() {
 
   // Cargar Pensum automático de la carrera para el Turno y Grupo elegidos
   const handleEjecutarCargaPensum = async () => {
+    if (cargandoPensum) return;
     if (!periodoSeleccionado || !carreraSeleccionada) return;
     setCargandoPensum(true);
     setMensajePensum("");
@@ -1248,53 +1319,98 @@ export function AsignacionHorariosPage() {
                             })()}
                           </td>
                           <td className="py-3 px-3 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {/* Botón rápido exportar Excel */}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleDescargarPlantillaExcel(p);
-                                }}
-                                disabled={descargandoExcelPlantilla}
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 transition shadow-2xs"
-                                title="Descargar plantilla Excel para este período"
-                              >
-                                <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
-                                Excel
-                              </button>
+                            {p.activo === false ? (
+                              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleDescargarPdfRendimientoPeriodo(p);
+                                  }}
+                                  disabled={descargandoPdfRendimientoPeriodoId === p.id}
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-2.5 py-1.5 text-[11px] font-bold text-[#b84f15] hover:bg-orange-100 transition shadow-2xs disabled:opacity-50 cursor-pointer"
+                                  title="Descargar reporte de rendimiento académico (PDF)"
+                                >
+                                  {descargandoPdfRendimientoPeriodoId === p.id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <BarChart3 className="h-3.5 w-3.5" />
+                                  )}
+                                  PDF Rendimiento
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleDescargarPdfCierrePeriodo(p);
+                                  }}
+                                  disabled={descargandoPdfCierrePeriodoId === p.id}
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100 transition shadow-2xs disabled:opacity-50 cursor-pointer"
+                                  title="Descargar informe oficial de cierre de gestión (PDF)"
+                                >
+                                  {descargandoPdfCierrePeriodoId === p.id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <FileText className="h-3.5 w-3.5" />
+                                  )}
+                                  PDF Cierre
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => void handleEliminarPeriodo(p, e)}
+                                  className="rounded-lg p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                  title="Eliminar este período"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-end gap-1.5">
+                                {/* Botón rápido exportar Excel */}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleDescargarPlantillaExcel(p);
+                                  }}
+                                  disabled={descargandoExcelPlantilla}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 transition shadow-2xs"
+                                  title="Descargar plantilla Excel para este período"
+                                >
+                                  <FileSpreadsheet className="h-3 w-3 text-emerald-600" />
+                                  Excel
+                                </button>
 
-                              {/* Botón rápido importar Excel */}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleAbrirImportarExcel(p);
-                                }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-orange-300 bg-orange-50 px-2 py-1 text-[11px] font-bold text-[#dc661f] hover:bg-orange-100 transition shadow-2xs"
-                                title="Subir horarios en Excel para este período"
-                              >
-                                <Upload className="h-3 w-3 text-[#dc661f]" />
-                                Importar
-                              </button>
+                                {/* Botón rápido importar Excel */}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleAbrirImportarExcel(p);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-orange-300 bg-orange-50 px-2 py-1 text-[11px] font-bold text-[#dc661f] hover:bg-orange-100 transition shadow-2xs"
+                                  title="Subir horarios en Excel para este período"
+                                >
+                                  <Upload className="h-3 w-3 text-[#dc661f]" />
+                                  Importar
+                                </button>
 
-                              {/* Botón principal para ingresar a planificar horarios */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPeriodoSeleccionado(p);
-                                  setVista("planificacion");
-                                  setPaso(2);
-                                }}
-                                className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:scale-105 active:scale-95 cursor-pointer"
-                                style={{ background: PRIMARY }}
-                                title="Entrar a planificar materias, docentes y horarios de este período"
-                              >
-                                Planificar Horarios ➔
-                              </button>
+                                {/* Botón principal para ingresar a planificar horarios */}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPeriodoSeleccionado(p);
+                                    setVista("planificacion");
+                                    setPaso(2);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:scale-105 active:scale-95 cursor-pointer"
+                                  style={{ background: PRIMARY }}
+                                  title="Entrar a planificar materias, docentes y horarios de este período"
+                                >
+                                  Planificar Horarios ➔
+                                </button>
 
-                              {/* Botón Finalizar Ciclo / Cerrar Período */}
-                              {p.activo ? (
+                                {/* Botón Finalizar Ciclo / Cerrar Período */}
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -1307,47 +1423,39 @@ export function AsignacionHorariosPage() {
                                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                                   Finalizar Ciclo
                                 </button>
-                              ) : (
-                                <span
-                                  className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-500 border border-slate-200"
-                                  title="Este período ya se encuentra finalizado/cerrado"
+
+                                {/* Botón vaciar planificación */}
+                                <button
+                                  type="button"
+                                  onClick={(e) => void handleLimpiarPlanificacion(p, e)}
+                                  disabled={limpiandoPlanificacion}
+                                  className="rounded-lg p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors"
+                                  title="Vaciar materias y asignaciones de este período (sin eliminar el período)"
                                 >
-                                  <Lock className="h-3 w-3 text-slate-400" />
-                                  Cerrado
-                                </span>
-                              )}
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                </button>
 
-                              {/* Botón vaciar planificación */}
-                              <button
-                                type="button"
-                                onClick={(e) => void handleLimpiarPlanificacion(p, e)}
-                                disabled={limpiandoPlanificacion}
-                                className="rounded-lg p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors"
-                                title="Vaciar materias y asignaciones de este período (sin eliminar el período)"
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" />
-                              </button>
+                                {/* Botón editar */}
+                                <button
+                                  type="button"
+                                  onClick={(e) => openEditarPeriodo(p, e)}
+                                  className="rounded-lg p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                  title="Editar este período"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
 
-                              {/* Botón editar */}
-                              <button
-                                type="button"
-                                onClick={(e) => openEditarPeriodo(p, e)}
-                                className="rounded-lg p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                                title="Editar este período"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </button>
-
-                              {/* Botón eliminar */}
-                              <button
-                                type="button"
-                                onClick={(e) => void handleEliminarPeriodo(p, e)}
-                                className="rounded-lg p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                                title="Eliminar este período"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
+                                {/* Botón eliminar */}
+                                <button
+                                  type="button"
+                                  onClick={(e) => void handleEliminarPeriodo(p, e)}
+                                  className="rounded-lg p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                  title="Eliminar este período"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            )}
                           </td>
                         </tr>
                       );
@@ -2741,7 +2849,8 @@ export function AsignacionHorariosPage() {
               <button
                 type="button"
                 onClick={() => setModalCargarMalla(false)}
-                className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100"
+                disabled={cargandoPensum}
+                className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancelar
               </button>
@@ -2749,11 +2858,34 @@ export function AsignacionHorariosPage() {
                 type="button"
                 onClick={() => void handleEjecutarCargaPensum()}
                 disabled={cargandoPensum}
-                className="rounded-xl px-5 py-2.5 text-xs font-bold text-white shadow-md bg-emerald-600 hover:bg-emerald-700 transition disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold text-white shadow-md bg-emerald-600 hover:bg-emerald-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
+                {cargandoPensum && <Loader2 className="h-4 w-4 animate-spin" />}
                 {cargandoPensum ? "Cargando materias..." : "⚡ Confirmar y Cargar Materias"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Modal bloqueante: Cargando materias de la malla ─────────────── */}
+      {cargandoPensum && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-7 text-center shadow-2xl border border-slate-100">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+              <Loader2 className="h-7 w-7 animate-spin" />
+            </div>
+            <h3 className="text-base font-black text-slate-900">Cargando materias...</h3>
+            <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+              Generando las materias de la malla para{" "}
+              <strong className="text-slate-700">{carreraSeleccionada?.nombre || "la carrera seleccionada"}</strong>
+              {periodoSeleccionado ? (
+                <> en <strong className="text-slate-700">{periodoSeleccionado.nombre}</strong></>
+              ) : null}.
+            </p>
+            <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-800 leading-relaxed">
+              Este proceso puede tardar unos segundos. No cierres esta ventana ni repitas la acción.
+            </p>
           </div>
         </div>
       )}
@@ -3163,30 +3295,50 @@ export function AsignacionHorariosPage() {
                       <FileText className="h-5 w-5" />
                     </div>
                     <div>
-                      <h4 className="text-xs font-bold text-slate-900">Informe Oficial de Cierre (PDF)</h4>
+                      <h4 className="text-xs font-bold text-slate-900">Informes Académicos en PDF</h4>
                       <p className="text-[11px] text-slate-600 leading-snug">
-                        Descargue y revise el balance consolidado con gráficos, carreras, turnos y abandonos antes de cerrar.
+                        Descargue el informe oficial de cierre y el reporte de rendimiento académico (aprobados, reprobados y promedio por carrera, turno y grupo).
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleDescargarPdfCierre()}
-                    disabled={descargandoPdfCierre}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm shadow-blue-500/20 hover:bg-blue-700 transition active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"
-                  >
-                    {descargandoPdfCierre ? (
-                      <>
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Generando PDF...
-                      </>
-                    ) : (
-                      <>
-                        <Download className="h-3.5 w-3.5" />
-                        Descargar Reporte PDF
-                      </>
-                    )}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleDescargarPdfCierre()}
+                      disabled={descargandoPdfCierre}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-blue-500/20 hover:bg-blue-700 transition active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"
+                    >
+                      {descargandoPdfCierre ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Generando...
+                        </>
+                      ) : (
+                        <>
+                          <Download className="h-3.5 w-3.5" />
+                          Cierre PDF
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDescargarPdfRendimiento()}
+                      disabled={descargandoPdfRendimiento}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#dc661f] px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-orange-500/20 hover:bg-[#c25416] transition active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"
+                    >
+                      {descargandoPdfRendimiento ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Generando...
+                        </>
+                      ) : (
+                        <>
+                          <BarChart3 className="h-3.5 w-3.5" />
+                          Rendimiento PDF
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Métricas del período en 4 tarjetas */}
@@ -3332,24 +3484,44 @@ export function AsignacionHorariosPage() {
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => void handleDescargarPdfCierre()}
-                    disabled={descargandoPdfCierre}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 transition disabled:opacity-50 cursor-pointer"
-                  >
-                    {descargandoPdfCierre ? (
-                      <>
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Generando PDF...
-                      </>
-                    ) : (
-                      <>
-                        <Download className="h-3.5 w-3.5" />
-                        Descargar PDF
-                      </>
-                    )}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleDescargarPdfCierre()}
+                      disabled={descargandoPdfCierre}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 transition disabled:opacity-50 cursor-pointer"
+                    >
+                      {descargandoPdfCierre ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Generando PDF...
+                        </>
+                      ) : (
+                        <>
+                          <Download className="h-3.5 w-3.5" />
+                          PDF Cierre
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDescargarPdfRendimiento()}
+                      disabled={descargandoPdfRendimiento}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-bold text-[#b84f15] hover:bg-orange-100 transition disabled:opacity-50 cursor-pointer"
+                    >
+                      {descargandoPdfRendimiento ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Generando PDF...
+                        </>
+                      ) : (
+                        <>
+                          <BarChart3 className="h-3.5 w-3.5" />
+                          PDF Rendimiento
+                        </>
+                      )}
+                    </button>
+                  </div>
 
                   <div className="flex items-center gap-2">
                     <button

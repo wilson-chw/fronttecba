@@ -9,10 +9,12 @@ import {
   Eye,
   FileText,
   GraduationCap,
+  Loader2,
   Pencil,
   Plus,
   Search,
   Trash2,
+  Upload,
   UserRound,
   Users,
   X,
@@ -20,22 +22,29 @@ import {
 
 import {
   api,
+  deleteBecaActiva,
   deleteMatriculacion,
   downloadKardexPdf,
   fetchCarrerasActivas,
   fetchCarrerasLista,
   fetchEstadosInscripcion,
   fetchEstudiantesDropdown,
+  fetchFichaMatriculaEstudiante,
   fetchGrupos,
   fetchPensum,
   fetchPlanificacion,
   fetchPeriodosLista,
+  fetchTiposBeca,
   fetchTurnos,
   inscribirMatricula,
+  resolveUploadUrl,
   updateMatriculacion,
+  uploadBecaActivaDocumento,
+  upsertBecaActiva,
   verificarDeudaEstudiante,
   type CarreraActivaItem,
   type EstudianteDropdownItem,
+  type FichaMatriculaEstudiante,
   type InscribirMatriculaResponse,
   type PensumItem,
   type VerificarDeudaEstudianteData,
@@ -99,6 +108,54 @@ function prerequisitoVisible(item: PensumItem): string | null {
   return valor;
 }
 
+function formatearNotaHistorial(nota: number | null | undefined): string {
+  if (nota === null || nota === undefined || Number.isNaN(Number(nota))) return "—";
+  const valor = Number(nota);
+  return Number.isInteger(valor) ? String(valor) : valor.toFixed(2).replace(/\.?0+$/, "");
+}
+
+function badgeEstadoMateria(estado: string): string {
+  if (estado === "APROBADO") return "bg-emerald-50 text-emerald-700 border-emerald-200";
+  if (estado === "REPROBADO") return "bg-red-50 text-red-700 border-red-200";
+  return "bg-slate-100 text-slate-600 border-slate-200";
+}
+
+function etiquetaEstadoMateria(estado: string): string {
+  if (estado === "APROBADO") return "Aprobado";
+  if (estado === "REPROBADO") return "Reprobado";
+  return "Sin nota";
+}
+
+function badgeEstadoGestion(estado: string): { label: string; className: string } {
+  if (estado === "APROBO_TODAS") {
+    return {
+      label: "Aprobó todas las materias",
+      className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    };
+  }
+  if (estado === "CON_REPROBADAS") {
+    return {
+      label: "Tiene materias reprobadas",
+      className: "bg-red-50 text-red-700 border-red-200",
+    };
+  }
+  if (estado === "CON_PENDIENTES") {
+    return {
+      label: "Tiene materias sin nota",
+      className: "bg-amber-50 text-amber-800 border-amber-200",
+    };
+  }
+  return {
+    label: "Sin materias registradas",
+    className: "bg-slate-100 text-slate-600 border-slate-200",
+  };
+}
+
+function obtenerDetalleError(err: unknown, fallback: string): string {
+  const detalle = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  return typeof detalle === "string" && detalle.trim() ? detalle : fallback;
+}
+
 export function MatriculacionesPage() {
   const [searchParams] = useSearchParams();
 
@@ -150,6 +207,30 @@ export function MatriculacionesPage() {
   const [result, setResult] = useState<InscribirMatriculaResponse | null>(null);
   const [deudaInfo, setDeudaInfo] = useState<VerificarDeudaEstudianteData | null>(null);
   const [verificandoDeuda, setVerificandoDeuda] = useState(false);
+  const [fichaMatricula, setFichaMatricula] = useState<FichaMatriculaEstudiante | null>(null);
+  const [cargandoFichaMatricula, setCargandoFichaMatricula] = useState(false);
+  const [gestionSeleccionadaId, setGestionSeleccionadaId] = useState<number | null>(null);
+  const fichaRequestRef = useRef(0);
+
+  // Gestión de condición de beca desde el propio modal de matrícula
+  const [tiposBeca, setTiposBeca] = useState<
+    { id: number; codigo: string; nombre: string; porcentaje_descuento: number }[]
+  >([]);
+  const [procesandoBeca, setProcesandoBeca] = useState(false);
+  const [subiendoDocBeca, setSubiendoDocBeca] = useState(false);
+  const [modalAsignarBeca, setModalAsignarBeca] = useState(false);
+  const [becaFormTipoId, setBecaFormTipoId] = useState<number | "">("");
+  const [becaFormPorcentaje, setBecaFormPorcentaje] = useState<number>(50);
+  const [becaFormArchivo, setBecaFormArchivo] = useState<File | null>(null);
+
+  const gestionSeleccionada = useMemo(() => {
+    if (!fichaMatricula) return null;
+    return (
+      fichaMatricula.gestiones.find((g) => g.periodo_id === gestionSeleccionadaId) ??
+      fichaMatricula.gestiones[0] ??
+      null
+    );
+  }, [fichaMatricula, gestionSeleccionadaId]);
 
   const [editItem, setEditItem] = useState<Matriculacion | null>(null);
   const [editEstado, setEditEstado] = useState<number | "">("");
@@ -194,6 +275,12 @@ export function MatriculacionesPage() {
   useEffect(() => {
     if (page !== 1) void load(page);
   }, [page]);
+
+  useEffect(() => {
+    fetchTiposBeca()
+      .then((tipos) => setTiposBeca(tipos))
+      .catch(() => setTiposBeca([]));
+  }, []);
 
   useEffect(() => {
     const cargar = async () => {
@@ -258,6 +345,10 @@ export function MatriculacionesPage() {
   const buscarEstudiantes = (query: string) => {
     setStudentQuery(query);
     setStudent(null);
+    setFichaMatricula(null);
+    setGestionSeleccionadaId(null);
+    setCargandoFichaMatricula(false);
+    fichaRequestRef.current += 1;
     setShowSuggest(true);
     if (searchTimer.current) clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(async () => {
@@ -287,6 +378,9 @@ export function MatriculacionesPage() {
     setFormError(null);
     setDeudaInfo(null);
     setVerificandoDeuda(true);
+    setFichaMatricula(null);
+    setGestionSeleccionadaId(null);
+    setCargandoFichaMatricula(true);
     verificarDeudaEstudiante(item.id)
       .then((res) => {
         setDeudaInfo(res);
@@ -297,6 +391,105 @@ export function MatriculacionesPage() {
       .finally(() => {
         setVerificandoDeuda(false);
       });
+
+    const requestId = ++fichaRequestRef.current;
+    fetchFichaMatriculaEstudiante(item.id)
+      .then((res) => {
+        if (fichaRequestRef.current !== requestId) return;
+        setFichaMatricula(res);
+        const conNotas = res.gestiones.find((g) => g.resumen.con_nota > 0);
+        setGestionSeleccionadaId((conNotas ?? res.gestiones[0])?.periodo_id ?? null);
+      })
+      .catch((err) => {
+        console.error("Error al cargar ficha del estudiante:", err);
+        if (fichaRequestRef.current === requestId) setFichaMatricula(null);
+      })
+      .finally(() => {
+        if (fichaRequestRef.current === requestId) setCargandoFichaMatricula(false);
+      });
+  };
+
+  const refrescarFichaMatricula = async (estudianteId: number) => {
+    const res = await fetchFichaMatriculaEstudiante(estudianteId);
+    setFichaMatricula(res);
+    setGestionSeleccionadaId((prev) => {
+      if (prev && res.gestiones.some((g) => g.periodo_id === prev)) return prev;
+      const conNotas = res.gestiones.find((g) => g.resumen.con_nota > 0);
+      return (conNotas ?? res.gestiones[0])?.periodo_id ?? null;
+    });
+    return res;
+  };
+
+  const handleCambiarARegular = async () => {
+    if (!student || !fichaMatricula?.beca) return;
+    const beca = fichaMatricula.beca;
+    const porcentaje = beca.porcentaje_real ? ` (${Math.round(beca.porcentaje_real)}%)` : "";
+    const avisoPlan = beca.aplicada_en_plan
+      ? "\n\nLa beca ya tiene descuentos aplicados en planes de pago anteriores. Esos descuentos se conservarán; el estudiante quedará como Regular para las nuevas matrículas."
+      : "";
+    const confirmado = window.confirm(
+      `¿Cambiar la condición de ${student.nombre_completo} a estudiante Regular?\n\nSe desactivará la beca activa: ${beca.tipo_beca_nombre}${porcentaje}.${avisoPlan}`,
+    );
+    if (!confirmado) return;
+    setProcesandoBeca(true);
+    try {
+      await deleteBecaActiva(student.id, true);
+      await refrescarFichaMatricula(student.id);
+      showToast("Condición actualizada a estudiante Regular");
+    } catch (err) {
+      showToast(obtenerDetalleError(err, "No se pudo cambiar la condición a Regular."), "error");
+    } finally {
+      setProcesandoBeca(false);
+    }
+  };
+
+  const handleSubirDocumentoBeca = async (file: File) => {
+    if (!student) return;
+    setSubiendoDocBeca(true);
+    try {
+      await uploadBecaActivaDocumento(student.id, file);
+      await refrescarFichaMatricula(student.id);
+      showToast("Documento de beca cargado correctamente");
+    } catch (err) {
+      showToast(obtenerDetalleError(err, "No se pudo subir el documento de beca."), "error");
+    } finally {
+      setSubiendoDocBeca(false);
+    }
+  };
+
+  const abrirModalAsignarBeca = () => {
+    if (!student) return;
+    const primero = tiposBeca[0];
+    setBecaFormTipoId(primero?.id ?? "");
+    setBecaFormPorcentaje(Number(primero?.porcentaje_descuento || 50));
+    setBecaFormArchivo(null);
+    setModalAsignarBeca(true);
+  };
+
+  const handleGuardarBecaAsignada = async () => {
+    if (!student) return;
+    if (!becaFormTipoId) {
+      showToast("Seleccioná el tipo de beca.", "error");
+      return;
+    }
+    setProcesandoBeca(true);
+    try {
+      await upsertBecaActiva(student.id, Number(becaFormTipoId), becaFormPorcentaje);
+      if (becaFormArchivo) {
+        try {
+          await uploadBecaActivaDocumento(student.id, becaFormArchivo);
+        } catch (err) {
+          showToast(obtenerDetalleError(err, "Beca asignada, pero no se pudo subir el documento."), "error");
+        }
+      }
+      await refrescarFichaMatricula(student.id);
+      setModalAsignarBeca(false);
+      showToast("Condición actualizada a Becado");
+    } catch (err) {
+      showToast(obtenerDetalleError(err, "No se pudo asignar la beca."), "error");
+    } finally {
+      setProcesandoBeca(false);
+    }
   };
 
   const cargarPensum = async (item: CarreraActivaItem) => {
@@ -343,6 +536,12 @@ export function MatriculacionesPage() {
     setFormError(null);
     setDeudaInfo(null);
     setVerificandoDeuda(false);
+    setFichaMatricula(null);
+    setGestionSeleccionadaId(null);
+    setCargandoFichaMatricula(false);
+    setModalAsignarBeca(false);
+    setBecaFormArchivo(null);
+    fichaRequestRef.current += 1;
     const actual = periodos.find((periodo) => periodo.actual) ?? periodos[0];
     if (actual) setPeriodId(actual.id);
   };
@@ -354,6 +553,12 @@ export function MatriculacionesPage() {
     setFormError(null);
     setDeudaInfo(null);
     setVerificandoDeuda(false);
+    setFichaMatricula(null);
+    setGestionSeleccionadaId(null);
+    setCargandoFichaMatricula(false);
+    setModalAsignarBeca(false);
+    setBecaFormArchivo(null);
+    fichaRequestRef.current += 1;
   };
 
   const avanzarAPaso2 = () => {
@@ -1105,6 +1310,7 @@ export function MatriculacionesPage() {
                   </div>
 
                   {student ? (
+                    <>
                     <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-4">
                       <div className="flex items-start gap-3">
                         {student.foto_perfil_url ? (
@@ -1122,9 +1328,145 @@ export function MatriculacionesPage() {
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
                             <span className="app-badge app-badge-neutral">{student.estado_estudiante ?? "Sin estado"}</span>
                             {student.carrera_nombre && <span className="app-badge app-badge-brand">{student.carrera_nombre}</span>}
+                            {cargandoFichaMatricula ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10.5px] font-bold text-slate-500">
+                                <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
+                                Consultando beca...
+                              </span>
+                            ) : fichaMatricula ? (
+                              fichaMatricula.es_becado ? (
+                                <span
+                                  className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800"
+                                  title={
+                                    fichaMatricula.beca
+                                      ? `${fichaMatricula.beca.tipo_beca_nombre}${fichaMatricula.beca.observacion ? ` · ${fichaMatricula.beca.observacion}` : ""}`
+                                      : "Estudiante becado"
+                                  }
+                                >
+                                  <GraduationCap size={12} />
+                                  Becado · {fichaMatricula.beca?.tipo_beca_nombre ?? "Beca activa"}
+                                  {fichaMatricula.beca?.porcentaje_real
+                                    ? ` (${Math.round(fichaMatricula.beca.porcentaje_real)}%)`
+                                    : ""}
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10.5px] font-bold text-slate-600">
+                                  Regular · No becado
+                                </span>
+                              )
+                            ) : null}
                           </div>
                         </div>
                       </div>
+
+                      {/* Condición de beca: documento de respaldo y cambio a Regular/Becado */}
+                      {fichaMatricula && (
+                        <div
+                          className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 ${
+                            fichaMatricula.es_becado
+                              ? "border-amber-200 bg-amber-50/60"
+                              : "border-slate-200 bg-slate-50"
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${
+                                fichaMatricula.es_becado
+                                  ? "bg-amber-100 text-amber-700"
+                                  : "border border-slate-200 bg-white text-slate-500"
+                              }`}
+                            >
+                              <GraduationCap size={15} />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-[11.5px] font-bold text-slate-800">
+                                {fichaMatricula.es_becado && fichaMatricula.beca
+                                  ? `Becado · ${fichaMatricula.beca.tipo_beca_nombre}${
+                                      fichaMatricula.beca.porcentaje_real
+                                        ? ` (${Math.round(fichaMatricula.beca.porcentaje_real)}%)`
+                                        : ""
+                                    }`
+                                  : "Estudiante Regular · Sin beca activa"}
+                              </p>
+                              {fichaMatricula.es_becado && fichaMatricula.beca && (
+                                <p className="truncate text-[10.5px] text-slate-500">
+                                  {fichaMatricula.beca.periodo_nombre
+                                    ? `Gestión: ${fichaMatricula.beca.periodo_nombre} · `
+                                    : ""}
+                                  {fichaMatricula.beca.documento_url
+                                    ? "Documento de respaldo adjunto"
+                                    : "Documento de respaldo pendiente"}
+                                  {fichaMatricula.beca.aplicada_en_plan ? " · Aplicada en plan de pagos" : ""}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {fichaMatricula.es_becado && fichaMatricula.beca ? (
+                              <>
+                                {fichaMatricula.beca.documento_url && (
+                                  <a
+                                    href={resolveUploadUrl(fichaMatricula.beca.documento_url) ?? "#"}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-50 transition-colors"
+                                  >
+                                    <FileText size={12} />
+                                    Ver PDF beca
+                                  </a>
+                                )}
+                                <label
+                                  className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-50 transition-colors ${
+                                    subiendoDocBeca ? "pointer-events-none opacity-60" : ""
+                                  }`}
+                                >
+                                  {subiendoDocBeca ? (
+                                    <Loader2 size={12} className="animate-spin" />
+                                  ) : (
+                                    <Upload size={12} />
+                                  )}
+                                  {subiendoDocBeca
+                                    ? "Subiendo..."
+                                    : fichaMatricula.beca.documento_url
+                                      ? "Reemplazar PDF"
+                                      : "Subir PDF beca"}
+                                  <input
+                                    type="file"
+                                    accept=".pdf,image/*"
+                                    className="hidden"
+                                    disabled={subiendoDocBeca}
+                                    onChange={(event) => {
+                                      const file = event.target.files?.[0];
+                                      if (file) void handleSubirDocumentoBeca(file);
+                                      event.currentTarget.value = "";
+                                    }}
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCambiarARegular()}
+                                  disabled={procesandoBeca}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-red-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-50 transition-colors disabled:opacity-50"
+                                  title="Desactivar la beca activa y dejar al estudiante como Regular"
+                                >
+                                  {procesandoBeca && <Loader2 size={12} className="animate-spin" />}
+                                  {procesandoBeca ? "Cambiando..." : "Pasar a Regular"}
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={abrirModalAsignarBeca}
+                                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100 transition-colors"
+                              >
+                                <Plus size={12} />
+                                Asignar beca
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Estado Financiero en Caja */}
                       {verificandoDeuda ? (
@@ -1210,6 +1552,176 @@ export function MatriculacionesPage() {
                         </div>
                       ) : null}
                     </div>
+
+                    {/* Historial académico por gestión y carrera */}
+                    {cargandoFichaMatricula ? (
+                      <div className="mt-3 flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-4 text-[11.5px] text-slate-500">
+                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#dc661f] border-t-transparent" />
+                        <span>Cargando historial académico y condición de beca del estudiante...</span>
+                      </div>
+                    ) : fichaMatricula ? (
+                      <div className="mt-3 rounded-lg border border-slate-200 bg-white p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-100 text-slate-600">
+                              <BookOpen size={16} />
+                            </span>
+                            <div>
+                              <p className="text-[12.5px] font-semibold text-slate-900">Historial académico del estudiante</p>
+                              <p className="text-[10.5px] text-slate-500">
+                                Notas finales por gestión y carrera. Seleccioná la gestión que querés revisar.
+                              </p>
+                            </div>
+                          </div>
+                          <span className="app-badge app-badge-neutral">
+                            {fichaMatricula.total_gestiones} gestión{fichaMatricula.total_gestiones !== 1 ? "es" : ""}
+                          </span>
+                        </div>
+
+                        {fichaMatricula.gestiones.length === 0 ? (
+                          <p className="mt-3 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-500">
+                            Sin historial académico registrado en gestiones anteriores para este estudiante.
+                          </p>
+                        ) : (
+                          <>
+                            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">Gestión:</span>
+                              {fichaMatricula.gestiones.map((gestion) => {
+                                const active = gestionSeleccionada?.periodo_id === gestion.periodo_id;
+                                return (
+                                  <button
+                                    key={gestion.periodo_id}
+                                    type="button"
+                                    onClick={() => setGestionSeleccionadaId(gestion.periodo_id)}
+                                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                                      active
+                                        ? "border-[#dc661f] bg-[#fdf1e9] text-[#b84f15]"
+                                        : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                                    }`}
+                                  >
+                                    {gestion.periodo_nombre}
+                                    {gestion.periodo_actual
+                                      ? " · Actual"
+                                      : !gestion.periodo_activo
+                                        ? " · Cerrada"
+                                        : ""}
+                                    <span className="font-normal opacity-70">
+                                      ({gestion.resumen.con_nota}/{gestion.resumen.total_materias})
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {gestionSeleccionada && (() => {
+                              const res = gestionSeleccionada.resumen;
+                              const estado = badgeEstadoGestion(res.estado_gestion);
+                              return (
+                                <div className="mt-3 space-y-3">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold ${estado.className}`}>
+                                      {estado.label}
+                                    </span>
+                                    <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-bold text-slate-600">
+                                      {res.total_materias} materia{res.total_materias !== 1 ? "s" : ""}
+                                    </span>
+                                    <span className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-bold text-emerald-700">
+                                      {res.aprobadas} aprobada{res.aprobadas !== 1 ? "s" : ""}
+                                    </span>
+                                    <span className="rounded-md border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10.5px] font-bold text-red-700">
+                                      {res.reprobadas} reprobada{res.reprobadas !== 1 ? "s" : ""}
+                                    </span>
+                                    {res.sin_nota > 0 && (
+                                      <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-bold text-amber-800">
+                                        {res.sin_nota} sin nota
+                                      </span>
+                                    )}
+                                    {res.promedio !== null && (
+                                      <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-bold text-slate-700">
+                                        Promedio: {formatearNotaHistorial(res.promedio)}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {gestionSeleccionada.carreras.map((carrera) => (
+                                    <div
+                                      key={`${gestionSeleccionada.periodo_id}-${carrera.carrera_id ?? carrera.carrera_nombre}`}
+                                      className="overflow-hidden rounded-lg border border-slate-200"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
+                                        <span className="text-[11.5px] font-bold text-slate-800">{carrera.carrera_nombre}</span>
+                                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                                          <span className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
+                                            {carrera.resumen.aprobadas} aprob.
+                                          </span>
+                                          <span className="rounded-md border border-red-200 bg-red-50 px-1.5 py-0.5 text-red-700">
+                                            {carrera.resumen.reprobadas} reprob.
+                                          </span>
+                                          {carrera.resumen.sin_nota > 0 && (
+                                            <span className="rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-slate-600">
+                                              {carrera.resumen.sin_nota} sin nota
+                                            </span>
+                                          )}
+                                          {carrera.resumen.promedio !== null && (
+                                            <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-slate-700">
+                                              Prom. {formatearNotaHistorial(carrera.resumen.promedio)}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <div className="overflow-x-auto">
+                                        <table className="w-full text-left text-[11px]">
+                                          <thead className="bg-slate-50/70 text-[9.5px] uppercase tracking-wide text-slate-400">
+                                            <tr>
+                                              <th className="px-3 py-1.5 font-bold">Código</th>
+                                              <th className="px-3 py-1.5 font-bold">Asignatura</th>
+                                              <th className="px-3 py-1.5 font-bold">Nivel</th>
+                                              <th className="px-3 py-1.5 text-center font-bold">Nota final</th>
+                                              <th className="px-3 py-1.5 text-center font-bold">Estado</th>
+                                            </tr>
+                                          </thead>
+                                          <tbody className="divide-y divide-slate-100">
+                                            {carrera.materias.map((materia) => (
+                                              <tr key={materia.inscripcion_id} className="hover:bg-slate-50/60">
+                                                <td className="px-3 py-1.5 font-mono text-[10.5px] text-slate-500">
+                                                  {materia.asignatura_codigo || "—"}
+                                                </td>
+                                                <td className="px-3 py-1.5 font-medium text-slate-800">
+                                                  {materia.asignatura_nombre}
+                                                  {(materia.turno_nombre || materia.grupo_codigo) && (
+                                                    <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                                                      {[materia.turno_nombre, materia.grupo_codigo ? `Grupo ${materia.grupo_codigo}` : ""]
+                                                        .filter(Boolean)
+                                                        .join(" · ")}
+                                                    </span>
+                                                  )}
+                                                </td>
+                                                <td className="px-3 py-1.5 text-slate-500">{materia.nivel_nombre || "—"}</td>
+                                                <td className="px-3 py-1.5 text-center font-bold text-slate-800">
+                                                  {formatearNotaHistorial(materia.nota_final)}
+                                                </td>
+                                                <td className="px-3 py-1.5 text-center">
+                                                  <span
+                                                    className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeEstadoMateria(materia.estado)}`}
+                                                  >
+                                                    {etiquetaEstadoMateria(materia.estado)}
+                                                  </span>
+                                                </td>
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+                          </>
+                        )}
+                      </div>
+                    ) : null}
+                    </>
                   ) : (
                     <div className="app-empty rounded-lg border border-dashed border-slate-200">
                       <UserRound size={22} className="text-slate-300" />
@@ -1846,6 +2358,110 @@ export function MatriculacionesPage() {
               <button type="button" className="app-btn app-btn-secondary" onClick={() => setConfirmDelete(null)}>Cancelar</button>
               <button type="button" className="app-btn app-btn-primary bg-red-600 hover:bg-red-700" onClick={() => void eliminarInscripcion()} disabled={deleting}>
                 {deleting ? "Eliminando..." : "Eliminar matrícula"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Modal: Asignar condición de beca ──────────────────────────────── */}
+      {modalAsignarBeca && student && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4"
+          onClick={() => {
+            if (!procesandoBeca) setModalAsignarBeca(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-[15px] font-semibold text-slate-900">Asignar beca</h2>
+                <p className="mt-0.5 text-[11.5px] text-slate-500">{student.nombre_completo}</p>
+              </div>
+              <button
+                type="button"
+                className="app-btn app-btn-ghost h-8 w-8 p-0"
+                onClick={() => setModalAsignarBeca(false)}
+                disabled={procesandoBeca}
+                aria-label="Cerrar"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="app-label">Tipo de beca</label>
+                <select
+                  className="app-input"
+                  value={becaFormTipoId}
+                  onChange={(event) => {
+                    const id = event.target.value ? Number(event.target.value) : "";
+                    setBecaFormTipoId(id);
+                    if (id) {
+                      const tipo = tiposBeca.find((tb) => tb.id === id);
+                      const pct = Number(tipo?.porcentaje_descuento || 0);
+                      if (pct > 0) setBecaFormPorcentaje(pct);
+                    }
+                  }}
+                >
+                  <option value="">-- Seleccionar --</option>
+                  {tiposBeca.map((tipo) => (
+                    <option key={tipo.id} value={tipo.id}>
+                      {tipo.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="app-label">% de cobertura</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  className="app-input"
+                  value={becaFormPorcentaje}
+                  onChange={(event) =>
+                    setBecaFormPorcentaje(
+                      Math.min(100, Math.max(1, Number(event.target.value) || 50)),
+                    )
+                  }
+                />
+              </div>
+              <div>
+                <label className="app-label">Documento de respaldo (PDF o imagen)</label>
+                <input
+                  type="file"
+                  accept=".pdf,image/*"
+                  onChange={(event) => setBecaFormArchivo(event.target.files?.[0] || null)}
+                  className="w-full text-[11px] text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-amber-100 file:px-2.5 file:py-1.5 file:text-xs file:font-bold file:text-amber-800"
+                />
+                <p className="mt-1 text-[10.5px] text-slate-400">
+                  Se adjuntará como justificación de la beca. Podés subirlo ahora o después.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                className="app-btn app-btn-secondary"
+                onClick={() => setModalAsignarBeca(false)}
+                disabled={procesandoBeca}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="app-btn app-btn-primary"
+                onClick={() => void handleGuardarBecaAsignada()}
+                disabled={procesandoBeca}
+              >
+                {procesandoBeca && <Loader2 size={13} className="animate-spin" />}
+                {procesandoBeca ? "Guardando..." : "Guardar beca"}
               </button>
             </div>
           </div>
