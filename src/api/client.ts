@@ -42,7 +42,6 @@ import type {
   Turno,
   OfertaConHorarios,
   PlanificacionMateria,
-  PanelAlumnosResponse,
   ResumenOfertaItem,
   Rol,
   SesionResumen,
@@ -709,9 +708,22 @@ export async function descargarFormatoEstudiantes(): Promise<Blob> {
   return data;
 }
 
-export async function exportarEstudiantesExcel(): Promise<Blob> {
+export async function exportarEstudiantesExcel(filters?: {
+  search?: string;
+  estado_estudiante_id?: number | null;
+  genero_id?: number | null;
+  activo?: boolean | null;
+  ci_duplicado?: boolean | null;
+}): Promise<Blob> {
   const { data } = await api.get<Blob>("/estudiantes/exportar-excel", {
     responseType: "blob",
+    params: {
+      search: filters?.search?.trim() || undefined,
+      estado_estudiante_id: filters?.estado_estudiante_id ?? undefined,
+      genero_id: filters?.genero_id ?? undefined,
+      activo: filters?.activo ?? undefined,
+      ci_duplicado: filters?.ci_duplicado ?? undefined,
+    },
   });
   return data;
 }
@@ -2388,37 +2400,334 @@ export async function deleteAsignacionDocente(id: number): Promise<void> {
   await api.delete(`/docentes/asignaciones/${id}`);
 }
 
-export async function fetchPanelAlumnos(params: {
-  periodo_academico_id: number;
-  carrera_id?: number | null;
-}): Promise<PanelAlumnosResponse> {
-  const { data } = await api.get<PanelAlumnosResponse>("/matriculaciones/panel-alumnos", {
-    params: {
-      periodo_academico_id: params.periodo_academico_id,
-      carrera_id: params.carrera_id ?? undefined,
-    },
+// ── Panel de alumnos (expediente integral) ───────────────────────────────────
+export interface PanelAlumnoBusquedaItem {
+  id: number;
+  nombre_completo: string;
+  cedula_identidad: string | null;
+  codigo_estudiante: string | null;
+  carrera_nombre: string;
+  estado_estudiante: string;
+  estado_codigo: string;
+  activo: boolean;
+}
+
+export interface PanelCalificacionItem {
+  id: number;
+  tipo_nota: string;
+  valor: number;
+  aprobado: boolean | null;
+  fecha_registro: string | null;
+  observacion: string | null;
+  registrado_por_nombre: string;
+}
+
+export interface PanelMateriaItem {
+  key: string;
+  origen: "SISTEMA" | "HISTORICO";
+  inscripcion_id: number | null;
+  oferta_asignatura_id: number | null;
+  asignatura_id: number | null;
+  asignatura_codigo: string;
+  asignatura_nombre: string;
+  carrera_nombre: string;
+  nivel_nombre: string;
+  turno_nombre: string;
+  grupo_codigo: string;
+  estado_inscripcion: string;
+  nota_final: number | null;
+  tipo_nota: string | null;
+  aprobado: boolean | null;
+  estado: string;
+  instancia?: number | null;
+  calificaciones: PanelCalificacionItem[];
+}
+
+export interface PanelResumenMaterias {
+  total_materias: number;
+  con_nota: number;
+  aprobadas: number;
+  reprobadas: number;
+  sin_nota: number;
+  promedio: number | null;
+  estado_gestion: string;
+}
+
+export interface PanelGestionItem {
+  key: string;
+  origen: "SISTEMA" | "HISTORICO";
+  periodo_id: number | null;
+  gestion: string;
+  periodo_codigo: string;
+  periodo_nombre: string;
+  label: string;
+  periodo_actual: boolean;
+  periodo_activo: boolean;
+  fecha_inicio: string | null;
+  fecha_fin: string | null;
+  materias: PanelMateriaItem[];
+  resumen: PanelResumenMaterias;
+}
+
+export interface PanelMatriculaItem {
+  id: number;
+  numero_matricula: string | null;
+  periodo_id: number | null;
+  periodo_nombre: string;
+  periodo_codigo: string;
+  periodo_actual: boolean;
+  carrera_id: number | null;
+  carrera_nombre: string;
+  tipo_inscripcion: string;
+  fecha_matricula: string | null;
+  observacion: string | null;
+  activo: boolean;
+}
+
+export interface PanelReciboItem {
+  pago_id: number;
+  numero_recibo: string;
+  monto: number;
+  fecha_pago: string | null;
+  metodo_pago: string;
+  grupo_comprobante: string | null;
+}
+
+export interface PanelCuotaItem {
+  id: number;
+  plan_id: number;
+  tipo: string;
+  nro_cuota: number | null;
+  descripcion: string;
+  fecha_vencimiento: string | null;
+  monto: number;
+  monto_pagado: number;
+  monto_beca: number;
+  monto_descuento: number;
+  monto_final: number;
+  saldo: number;
+  estado: string;
+  vencida: boolean;
+  dias_vencida: number;
+  deuda_historica_id: number | null;
+  observacion: string | null;
+  recibos: PanelReciboItem[];
+}
+
+export interface PanelPlanPagoItem {
+  id: number;
+  matriculacion_id: number | null;
+  periodo_id: number | null;
+  periodo_nombre: string;
+  periodo_codigo: string;
+  periodo_actual: boolean;
+  gestion: string;
+  carrera_nombre: string;
+  fecha_generacion: string | null;
+  total_plan: number;
+  total_inicial: number;
+  total_colegiatura: number;
+  anticipo_aplicado: number;
+  total_pagado: number;
+  total_beca: number;
+  total_descuento: number;
+  monto_final: number;
+  saldo: number;
+  porcentaje_pagado: number;
+  estado: string;
+  estado_display: string;
+  observacion: string | null;
+  cuotas_pendientes: number;
+  cuotas_vencidas: number;
+  monto_vencido: number;
+  total_cuotas: number;
+  items: PanelCuotaItem[];
+}
+
+export interface PanelPagoItem {
+  id: number;
+  numero_recibo: string;
+  fecha_pago: string | null;
+  concepto: string;
+  descripcion: string;
+  monto: number;
+  metodo_pago: string;
+  estado: string;
+  observacion: string | null;
+  grupo_comprobante: string | null;
+  plan_item_id: number | null;
+  plan_id: number | null;
+  nro_cuota: number | null;
+  item_tipo: string | null;
+  periodo_id: number | null;
+  periodo_nombre: string | null;
+}
+
+export interface PanelDeudaItem {
+  tipo: string;
+  origen: "PLAN" | "HISTORICA";
+  plan_id: number | null;
+  item_id: number | null;
+  deuda_historica_id?: number;
+  periodo_nombre: string;
+  carrera_nombre: string;
+  concepto: string;
+  fecha_vencimiento: string | null;
+  monto: number;
+  monto_final: number;
+  monto_pagado: number;
+  monto_beca: number;
+  monto_descuento: number;
+  saldo: number;
+  estado: string;
+  vencida: boolean;
+  dias_vencida: number;
+  observacion?: string;
+}
+
+export interface PanelDeudaHistoricaItem {
+  id: number;
+  origen: string;
+  ci: string | null;
+  nombre_completo: string | null;
+  carrera_nombre: string;
+  turno: string;
+  gestion: string;
+  regimen: string;
+  plan_pago: string;
+  cantidad_materias: number | null;
+  estado_academico: string;
+  deuda_pasada_2025: number;
+  saldo_1_2026: number;
+  saldo_2_2026: number;
+  monto_total: number;
+  monto_pagado: number;
+  saldo: number;
+  observacion: string;
+  plan_asignado_id: number | null;
+}
+
+export interface PanelBecaItem {
+  id: number;
+  tipo_beca_id: number;
+  tipo_beca_nombre: string;
+  tipo_beca_codigo: string;
+  porcentaje_real: number;
+  condicion: string;
+  observacion: string | null;
+  documento_pendiente: boolean;
+  periodo_nombre: string | null;
+}
+
+export interface PanelEstudianteData {
+  id: number;
+  codigo_estudiante: string | null;
+  cedula_identidad: string | null;
+  emision_ci: string | null;
+  extension_ci: string | null;
+  nombres: string;
+  apellido_paterno: string | null;
+  apellido_materno: string | null;
+  nombre_completo: string;
+  fecha_nacimiento: string | null;
+  genero_nombre: string | null;
+  telefono: string | null;
+  correo: string | null;
+  correo_institucional: string | null;
+  direccion: string | null;
+  activo: boolean;
+  observacion: string | null;
+  carrera_id: number | null;
+  carrera_nombre: string;
+  facultad_nombre: string | null;
+  turno_id: number | null;
+  turno_nombre: string | null;
+  fecha_inscripcion: string | null;
+  gestion_ingreso: string | null;
+  tipo_inscripcion: string | null;
+  anio_pensum: number | null;
+  trabaja: boolean | null;
+  lugar_trabajo: string | null;
+  horario_trabajo: string | null;
+  estado_estudiante_id: number | null;
+  estado_estudiante: string;
+  estado_codigo: string;
+  carrera_preinscripcion_id: number | null;
+  carrera_preinscripcion_nombre: string | null;
+  registrado_por_id: number | null;
+  registrado_por_nombre: string | null;
+  foto_perfil_url: string | null;
+}
+
+export interface PanelExpedienteResumen {
+  promedio_general: number | null;
+  total_materias: number;
+  aprobadas: number;
+  reprobadas: number;
+  sin_nota: number;
+  total_gestiones: number;
+  tiene_deuda: boolean;
+  total_deuda: number;
+  total_deuda_historica: number;
+  cuotas_vencidas: number;
+  monto_vencido: number;
+  planes_count: number;
+  pagos_count: number;
+  becado: boolean;
+  beca_nombre: string | null;
+}
+
+export interface PanelExpedienteData {
+  estudiante: PanelEstudianteData;
+  resumen: PanelExpedienteResumen;
+  gestiones: PanelGestionItem[];
+  matriculaciones: PanelMatriculaItem[];
+  planes_pago: PanelPlanPagoItem[];
+  pagos: PanelPagoItem[];
+  deudas: PanelDeudaItem[];
+  deudas_historicas: PanelDeudaHistoricaItem[];
+  beca: PanelBecaItem | null;
+}
+
+export async function buscarEstudiantesPanel(q: string): Promise<PanelAlumnoBusquedaItem[]> {
+  const term = q.trim();
+  if (term.length < 2) return [];
+  const { data } = await api.get<PanelAlumnoBusquedaItem[]>("/panel-alumnos/buscar", {
+    params: { q: term },
   });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchExpedientePanel(estudianteId: number): Promise<PanelExpedienteData> {
+  const { data } = await api.get<PanelExpedienteData>(
+    `/panel-alumnos/estudiantes/${estudianteId}/expediente`
+  );
   return data;
 }
 
-export type HorarioAlumnoItem = {
-  asignatura_nombre: string;
-  carrera_nombre: string;
-  turno_nombre: string;
-  grupo_nombre: string;
-  docente_nombre: string;
-  horarios: { dia_semana: number; hora_inicio: string; hora_fin: string }[];
-};
-
-export async function fetchHorarioEstudiante(
-  estudiante_id: number,
-  periodo_academico_id: number
-): Promise<HorarioAlumnoItem[]> {
-  const { data } = await api.get<HorarioAlumnoItem[]>(
-    `/estudiantes/${estudiante_id}/horario`,
-    { params: { periodo_academico_id } }
+export async function exportarNotasPanel(
+  estudianteId: number,
+  filtros?: { periodo_id?: number | null; gestion?: string | null }
+): Promise<Blob> {
+  const { data } = await api.get<Blob>(
+    `/panel-alumnos/estudiantes/${estudianteId}/exportar-notas`,
+    {
+      responseType: "blob",
+      params: {
+        periodo_id: filtros?.periodo_id ?? undefined,
+        gestion: filtros?.gestion ?? undefined,
+      },
+    }
   );
-  return Array.isArray(data) ? data : [];
+  return data;
+}
+
+export async function exportarDeudasPanel(estudianteId: number): Promise<Blob> {
+  const { data } = await api.get<Blob>(
+    `/panel-alumnos/estudiantes/${estudianteId}/exportar-deudas`,
+    { responseType: "blob" }
+  );
+  return data;
 }
 
 // ── Admin calificaciones ──────────────────────────────────────────────────────

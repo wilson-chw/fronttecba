@@ -391,6 +391,7 @@ export function EstudiantesPage() {
       if (estadoFiltro !== "")  params.set("estado_estudiante_id", String(estadoFiltro));
       if (generoFiltro !== "")  params.set("genero_id", String(generoFiltro));
       if (activoFiltro !== "")  params.set("activo", activoFiltro);
+      if (filtroDuplicados)     params.set("ci_duplicado", "true");
       const res = await api.get(`/reportes/estudiantes/padron?${params.toString()}`, { responseType: "blob" });
       const href = URL.createObjectURL(new Blob([res.data as BlobPart], { type: "application/pdf" }));
       const a = document.createElement("a");
@@ -419,7 +420,13 @@ export function EstudiantesPage() {
   const exportarListaExcel = async () => {
     setExportandoExcel(true);
     try {
-      const blob = await exportarEstudiantesExcel();
+      const blob = await exportarEstudiantesExcel({
+        search: searchDebounced || undefined,
+        estado_estudiante_id: estadoFiltro !== "" ? estadoFiltro : null,
+        genero_id: generoFiltro !== "" ? generoFiltro : null,
+        activo: activoFiltro !== "" ? activoFiltro === "true" : null,
+        ci_duplicado: filtroDuplicados ? true : null,
+      });
       const fecha = new Date().toISOString().slice(0, 10);
       descargarBlob(blob, `Estudiantes_TECBA_${fecha}.xlsx`);
       showToast("Listado de estudiantes exportado");

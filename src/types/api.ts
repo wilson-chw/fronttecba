@@ -804,21 +804,6 @@ export interface PlanificacionMateria {
   grupos: PlanificacionGrupo[];
 }
 
-export interface PanelAlumnoItem {
-  estudiante_id: number;
-  nombre_completo: string;
-  cedula_identidad: string | null;
-  materias_count: number;
-  materias: string[];
-  anio_pensum: number | null;
-  es_nuevo: boolean;
-}
-
-export interface PanelAlumnosResponse {
-  con_materias: PanelAlumnoItem[];
-  sin_materias: PanelAlumnoItem[];
-}
-
 export interface BuscarEstudianteItem {
   id: number;
   nombre_completo: string;
