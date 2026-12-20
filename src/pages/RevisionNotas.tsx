@@ -37,7 +37,7 @@ export function RevisionNotasPage() {
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [estado, setEstado] = useState("");
-  const [soloSinEmparejar, setSoloSinEmparejar] = useState(false);
+  const [emparejamiento, setEmparejamiento] = useState<"" | "EMPAREJADOS" | "SIN_EMPAREJAR" | "SIN_ESTUDIANTE" | "SIN_ASIGNATURA">("");
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -51,7 +51,7 @@ export function RevisionNotasPage() {
         params: {
           q: q.trim() || undefined,
           estado: estado || undefined,
-          solo_sin_emparejar: soloSinEmparejar || undefined,
+          emparejamiento: emparejamiento || undefined,
           page,
           page_size: 50,
         },
@@ -64,7 +64,7 @@ export function RevisionNotasPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, estado, soloSinEmparejar, page]);
+  }, [q, estado, emparejamiento, page]);
 
   useEffect(() => {
     void loadData();
@@ -166,18 +166,20 @@ export function RevisionNotasPage() {
             <option value="APROBADO">Aprobado</option>
             <option value="REPROBADO">Reprobado</option>
           </select>
-          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={soloSinEmparejar}
-              onChange={(e) => {
-                setSoloSinEmparejar(e.target.checked);
-                setPage(1);
-              }}
-              className="rounded border-slate-300 text-teal-600"
-            />
-            Solo sin emparejar
-          </label>
+          <select
+            value={emparejamiento}
+            onChange={(e) => {
+              setEmparejamiento(e.target.value as "" | "EMPAREJADOS" | "SIN_EMPAREJAR" | "SIN_ESTUDIANTE" | "SIN_ASIGNATURA");
+              setPage(1);
+            }}
+            className="rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-teal-500"
+          >
+            <option value="">Todos (Emparejamiento)</option>
+            <option value="EMPAREJADOS">Emparejados</option>
+            <option value="SIN_EMPAREJAR">Sin emparejar</option>
+            <option value="SIN_ESTUDIANTE">Sin estudiante</option>
+            <option value="SIN_ASIGNATURA">Sin asignatura</option>
+          </select>
         </div>
 
         <div className="overflow-x-auto">

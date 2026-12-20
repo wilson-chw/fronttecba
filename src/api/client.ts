@@ -1272,6 +1272,8 @@ export async function limpiarTodasMatriculaciones(): Promise<{
     inscripciones: number;
     matriculaciones: number;
     detalle_asistencia: number;
+    sesiones_asistencia?: number;
+    notas_finales?: number;
     estudiante_carreras: number;
   };
   estudiantes_actualizados: number;

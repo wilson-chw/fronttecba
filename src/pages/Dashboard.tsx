@@ -641,7 +641,7 @@ export function DashboardPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-black text-slate-800">Limpiar matrículas y planes</h3>
+              <h3 className="text-lg font-black text-slate-800">Limpiar base operativa</h3>
               <button
                 type="button"
                 onClick={() => setModalLimpiar(false)}
@@ -650,9 +650,12 @@ export function DashboardPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <p className="text-xs text-slate-600">
-              Se eliminarán matrículas, inscripciones, asistencias, planes de pago y pagos.{" "}
-              <strong>Se conservarán</strong> estudiantes, notas finales importadas, malla curricular, usuarios y docentes.
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Se eliminarán matrículas, inscripciones, asistencias y sesiones, calificaciones y desglose de notas,
+              notas finales importadas, planes de pago, pagos, turnos y cierres de caja, deudas históricas, becas,
+              licencias, abandonos, plazos docentes y auditoría.{" "}
+              <strong>Se conservarán</strong> fichas de estudiantes, horarios y ofertas, períodos, malla curricular,
+              usuarios, roles, docentes, catálogos y tarifarios.
             </p>
             {limpiezaMsg && (
               <div className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800">

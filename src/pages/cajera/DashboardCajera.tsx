@@ -552,9 +552,11 @@ export function DashboardCajeraPage() {
       )}
 
       {/* 1. Indicadores de Población Estudiantil */}
-      <div className="mb-2 flex items-center gap-2">
-        <Users className="h-4 w-4 text-[#0b1a30]" />
-        <h3 className="text-xs font-black uppercase tracking-[0.14em] text-slate-600">
+      <div className="mb-3 flex items-center gap-2">
+        <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#0b1a30]/10 text-[#0b1a30]">
+          <Users className="h-3.5 w-3.5" />
+        </span>
+        <h3 className="text-xs font-black uppercase tracking-[0.14em] text-slate-700">
           Segmentación de Población Estudiantil
         </h3>
       </div>
@@ -570,13 +572,24 @@ export function DashboardCajeraPage() {
               subtitulo: "Todos los estudiantes vinculados al período.",
             })
           }
-          className="text-left"
+          className="group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
         >
-          <StatCard
-            label="Total Estudiantes"
-            value={loading ? "..." : totalEstudiantes}
-            icon={<Users className="h-5 w-5 text-slate-700" />}
-          />
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Total Estudiantes
+            </span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition-transform duration-200 group-hover:scale-105">
+              <Users className="h-5 w-5" />
+            </span>
+          </div>
+          <p className="mt-2.5 text-2xl font-black tracking-tight text-slate-900">
+            {loading ? "..." : totalEstudiantes}
+          </p>
+          <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+            <span>100% del período</span>
+          </div>
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-slate-300/80 transition-colors group-hover:bg-slate-500" />
         </button>
 
         {/* Inscriptos Activos */}
@@ -590,13 +603,26 @@ export function DashboardCajeraPage() {
               subtitulo: "Estudiantes activos cursando regularmente o con beca.",
             })
           }
-          className="text-left"
+          className="group relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
         >
-          <StatCard
-            label="Inscriptos Activos"
-            value={loading ? "..." : totalInscritos}
-            icon={<UserCheck className="h-5 w-5 text-emerald-600" />}
-          />
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+              Inscriptos Activos
+            </span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 transition-transform duration-200 group-hover:scale-105">
+              <UserCheck className="h-5 w-5" />
+            </span>
+          </div>
+          <p className="mt-2.5 text-2xl font-black tracking-tight text-slate-900">
+            {loading ? "..." : totalInscritos}
+          </p>
+          <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-emerald-600">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span>
+              {totalEstudiantes > 0 ? `${Math.round((totalInscritos / totalEstudiantes) * 100)}%` : "0%"} cursando
+            </span>
+          </div>
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-emerald-400/80 transition-colors group-hover:bg-emerald-600" />
         </button>
 
         {/* Becados */}
@@ -610,13 +636,26 @@ export function DashboardCajeraPage() {
               subtitulo: "Beneficiarios de Beca Institucional TECBA o Beca Social Gobierno.",
             })
           }
-          className="text-left"
+          className="group relative overflow-hidden rounded-2xl border border-violet-200/80 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md"
         >
-          <StatCard
-            label="Becados Activos"
-            value={loading ? "..." : totalBecados}
-            icon={<Gift className="h-5 w-5 text-violet-600" />}
-          />
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-violet-700">
+              Becados Activos
+            </span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600 transition-transform duration-200 group-hover:scale-105">
+              <Gift className="h-5 w-5" />
+            </span>
+          </div>
+          <p className="mt-2.5 text-2xl font-black tracking-tight text-slate-900">
+            {loading ? "..." : totalBecados}
+          </p>
+          <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-violet-600">
+            <span className="h-1.5 w-1.5 rounded-full bg-violet-500" />
+            <span>
+              {totalEstudiantes > 0 ? `${Math.round((totalBecados / totalEstudiantes) * 100)}%` : "0%"} con beca
+            </span>
+          </div>
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-violet-400/80 transition-colors group-hover:bg-violet-600" />
         </button>
 
         {/* Deserción / Abandonos */}
@@ -630,13 +669,24 @@ export function DashboardCajeraPage() {
               subtitulo: "Planes cerrados por retiro o abandono económico. Pagos pasados resguardados.",
             })
           }
-          className="text-left"
+          className="group relative overflow-hidden rounded-2xl border border-rose-200/80 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md"
         >
-          <StatCard
-            label="Abandonos / Deserción"
-            value={loading ? "..." : totalAbandonos}
-            icon={<UserX className="h-5 w-5 text-red-600" />}
-          />
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700">
+              Abandonos
+            </span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 transition-transform duration-200 group-hover:scale-105">
+              <UserX className="h-5 w-5" />
+            </span>
+          </div>
+          <p className="mt-2.5 text-2xl font-black tracking-tight text-slate-900">
+            {loading ? "..." : totalAbandonos}
+          </p>
+          <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-rose-600">
+            <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+            <span>Deserción / retiro</span>
+          </div>
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-rose-400/80 transition-colors group-hover:bg-rose-600" />
         </button>
 
         {/* Congelados */}
@@ -650,13 +700,24 @@ export function DashboardCajeraPage() {
               subtitulo: "Licencias temporales y reservas académicas. Planes en pausa.",
             })
           }
-          className="text-left"
+          className="group relative overflow-hidden rounded-2xl border border-amber-200/80 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md"
         >
-          <StatCard
-            label="Congelamientos"
-            value={loading ? "..." : totalCongelados}
-            icon={<Snowflake className="h-5 w-5 text-amber-600" />}
-          />
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+              Congelamientos
+            </span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 transition-transform duration-200 group-hover:scale-105">
+              <Snowflake className="h-5 w-5" />
+            </span>
+          </div>
+          <p className="mt-2.5 text-2xl font-black tracking-tight text-slate-900">
+            {loading ? "..." : totalCongelados}
+          </p>
+          <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-amber-600">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+            <span>Planes en pausa</span>
+          </div>
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-amber-400/80 transition-colors group-hover:bg-amber-600" />
         </button>
 
         {/* Licencias temporales */}
@@ -670,13 +731,24 @@ export function DashboardCajeraPage() {
               subtitulo: "Permisos temporales con fecha de inicio, fin y retorno.",
             })
           }
-          className="text-left"
+          className="group relative overflow-hidden rounded-2xl border border-indigo-200/80 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
         >
-          <StatCard
-            label="Licencias Temporales"
-            value={loading ? "..." : totalLicencias}
-            icon={<Calendar className="h-5 w-5 text-violet-600" />}
-          />
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+              Licencias
+            </span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 transition-transform duration-200 group-hover:scale-105">
+              <Calendar className="h-5 w-5" />
+            </span>
+          </div>
+          <p className="mt-2.5 text-2xl font-black tracking-tight text-slate-900">
+            {loading ? "..." : totalLicencias}
+          </p>
+          <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-indigo-600">
+            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+            <span>Permisos temporales</span>
+          </div>
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-indigo-400/80 transition-colors group-hover:bg-indigo-600" />
         </button>
       </div>
 
