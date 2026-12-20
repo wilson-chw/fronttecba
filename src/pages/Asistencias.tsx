@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReporteRiesgoAsistenciaPanel } from "../components/ReporteRiesgoAsistenciaPanel";
+import { ConsultaAsistenciasPanel } from "../components/ConsultaAsistenciasPanel";
+import { PlanillaControlAsistencia } from "../components/PlanillaControlAsistencia";
 import {
   Download,
   Edit3,
@@ -70,6 +72,16 @@ import { colorEstadoAsistencia } from "../utils/colors";
 const defaultMeta: PageMeta = { page: 1, page_size: 20, total: 0, total_pages: 0 };
 const PRIMARY = "#dc661f";
 const AZUL = "#1e3a5f";
+const ESTADOS_REPORTE_ASISTENCIA = [
+  { id: "PRESENTE", label: "Presente" },
+  { id: "FALTA", label: "Falta / Ausente" },
+  { id: "JUSTIFICADO", label: "Ausente Justificado" },
+  { id: "RETRASO", label: "Retraso / Tardanza" },
+  { id: "LICENCIA", label: "Licencia / Permiso" },
+  { id: "CONGELADO", label: "Congelado" },
+  { id: "ABANDONO", label: "Abandono" },
+] as const;
+type EstadoReporteAsistencia = (typeof ESTADOS_REPORTE_ASISTENCIA)[number]["id"];
 
 function getTodayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -253,7 +265,9 @@ function EditModal({ row, estados, onClose, onSaved }: EditModalProps) {
 // ── PÁGINA PRINCIPAL ──────────────────────────────────────────────────────────
 export function AsistenciasPage() {
   // Pestaña activa
-  const [tabActiva, setTabActiva] = useState<"supervision" | "licencias" | "historial" | "reporte">("reporte");
+  const [tabActiva, setTabActiva] = useState<
+    "supervision" | "licencias" | "historial" | "reporte" | "consulta"
+  >("reporte");
 
   // Rol del usuario
   const { user } = useAuth();
@@ -763,6 +777,12 @@ export function AsistenciasPage() {
   }, [estudianteQDebounced, tabActiva]);
 
   const [editRow, setEditRow] = useState<Asistencia | null>(null);
+  const [historialPlanilla, setHistorialPlanilla] = useState<{
+    ofertaId: number;
+    estudianteId: number;
+    estudianteNombre: string;
+    asignaturaNombre: string;
+  } | null>(null);
   const [expInforme, setExpInforme] = useState(false);
   const [expPlanilla, setExpPlanilla] = useState(false);
 
@@ -805,6 +825,10 @@ export function AsistenciasPage() {
   // ═══════════════════════════════════════════════════════════════════════════
   const [reporteRows, setReporteRows] = useState<ReporteAsistenciaAlumno[]>([]);
   const [reporteDetalleEst, setReporteDetalleEst] = useState<any | null>(null);
+  const [reportePlanilla, setReportePlanilla] = useState<{
+    ofertaId: number;
+    asignaturaNombre: string;
+  } | null>(null);
 
   const reporteAgrupado = useMemo(() => {
     const map = new Map<string, any>();
@@ -842,24 +866,85 @@ export function AsistenciasPage() {
   const [errorReporte, setErrorReporte] = useState("");
   const [reportePeriodoId, setReportePeriodoId] = useState<number | "">("");
   const [reporteCarreraId, setReporteCarreraId] = useState<number | "">("");
+  const [reporteNivelId, setReporteNivelId] = useState<number | "">("");
+  const [reporteTurnoId, setReporteTurnoId] = useState<number | "">("");
   const [reporteOfertaId, setReporteOfertaId] = useState<number | "">("");
+  const [reporteEstado, setReporteEstado] = useState<EstadoReporteAsistencia | "">("");
   const [reporteOfertas, setReporteOfertas] = useState<OfertaAsignaturaResumen[]>([]);
   const [reporteSoloRiesgo, setReporteSoloRiesgo] = useState(false);
   const [reporteUmbral, setReporteUmbral] = useState(75);
   const [loadingOfertasReporte, setLoadingOfertasReporte] = useState(false);
+  const reporteRequestRef = useRef(0);
+
+  const reporteNiveles = useMemo(() => {
+    const niveles = new Map<number, string>();
+    for (const oferta of reporteOfertas) {
+      if (oferta.nivel_academico_id != null && oferta.nivel_nombre) {
+        niveles.set(oferta.nivel_academico_id, oferta.nivel_texto || oferta.nivel_nombre);
+      }
+    }
+    return Array.from(niveles, ([id, nombre]) => ({ id, nombre })).sort((a, b) =>
+      a.nombre.localeCompare(b.nombre, "es")
+    );
+  }, [reporteOfertas]);
+
+  const reporteTurnos = useMemo(() => {
+    const turnos = new Map<number, string>();
+    for (const oferta of reporteOfertas) {
+      if (
+        oferta.turno_id != null &&
+        oferta.turno_nombre &&
+        (!reporteNivelId || oferta.nivel_academico_id === Number(reporteNivelId))
+      ) {
+        turnos.set(oferta.turno_id, oferta.turno_nombre);
+      }
+    }
+    return Array.from(turnos, ([id, nombre]) => ({ id, nombre })).sort((a, b) =>
+      a.nombre.localeCompare(b.nombre, "es")
+    );
+  }, [reporteOfertas, reporteNivelId]);
+
+  const reporteOfertasFiltradas = useMemo(
+    () =>
+      reporteOfertas.filter(
+        (oferta) =>
+          (!reporteNivelId || oferta.nivel_academico_id === Number(reporteNivelId)) &&
+          (!reporteTurnoId || oferta.turno_id === Number(reporteTurnoId))
+      ),
+    [reporteOfertas, reporteNivelId, reporteTurnoId]
+  );
 
   const handleCambiarCarreraReporte = async (cId: number | "") => {
     setReporteCarreraId(cId);
+    setReporteNivelId("");
+    setReporteTurnoId("");
     setReporteOfertaId("");
-    if (!cId) { setReporteOfertas([]); return; }
+    setReporteOfertas([]);
+    if (!cId) return;
     setLoadingOfertasReporte(true);
+    setErrorReporte("");
     try {
-      const ofs = await fetchOfertasPorCarrera(Number(cId), reportePeriodoId ? Number(reportePeriodoId) : undefined);
-      setReporteOfertas(ofs);
-    } catch { /* ignore */ } finally { setLoadingOfertasReporte(false); }
+      const { data } = await api.get<
+        OfertaAsignaturaResumen[] | { items?: OfertaAsignaturaResumen[] }
+      >("/oferta-asignaturas", {
+        params: {
+          page: 1,
+          page_size: 300,
+          carrera_id: Number(cId),
+          ...(reportePeriodoId ? { periodo_academico_id: Number(reportePeriodoId) } : {}),
+        },
+      });
+      setReporteOfertas(Array.isArray(data) ? data : data.items || []);
+    } catch (err) {
+      console.error("Error al cargar ofertas para el reporte de asistencia:", err);
+      setErrorReporte("No se pudieron cargar las materias de la carrera seleccionada.");
+    } finally {
+      setLoadingOfertasReporte(false);
+    }
   };
 
-  const loadReporte = async (p: number) => {
+  const loadReporte = useCallback(async (p: number) => {
+    const requestId = ++reporteRequestRef.current;
     setLoadingReporte(true);
     setErrorReporte("");
     try {
@@ -869,18 +954,37 @@ export function AsistenciasPage() {
         carrera_id: reporteCarreraId ? Number(reporteCarreraId) : null,
         oferta_asignatura_id: reporteOfertaId ? Number(reporteOfertaId) : null,
         periodo_academico_id: reportePeriodoId ? Number(reportePeriodoId) : null,
+        nivel_academico_id: reporteNivelId ? Number(reporteNivelId) : null,
+        turno_id: reporteTurnoId ? Number(reporteTurnoId) : null,
+        estado: reporteEstado || null,
         solo_en_riesgo: reporteSoloRiesgo,
         umbral_riesgo: reporteUmbral,
       });
+      if (requestId !== reporteRequestRef.current) return;
       setReporteRows(result.items ?? []);
       setReporteMeta(result.meta);
       setReportePage(p);
-    } catch {
+    } catch (err) {
+      if (requestId !== reporteRequestRef.current) return;
+      console.error("Error al cargar el reporte de asistencia:", err);
       setErrorReporte("No se pudo cargar el reporte.");
     } finally {
-      setLoadingReporte(false);
+      if (requestId === reporteRequestRef.current) setLoadingReporte(false);
     }
-  };
+  }, [
+    reporteCarreraId,
+    reporteEstado,
+    reporteNivelId,
+    reporteOfertaId,
+    reportePeriodoId,
+    reporteSoloRiesgo,
+    reporteTurnoId,
+    reporteUmbral,
+  ]);
+
+  useEffect(() => {
+    void loadReporte(1);
+  }, [loadReporte]);
 
   const [expReportePdf, setExpReportePdf] = useState(false);
   const handleExportarReporteCsv = () => {
@@ -1077,7 +1181,21 @@ export function AsistenciasPage() {
           <BarChart3 size={16} />
           <span>Reporte de Asistencia</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setTabActiva("consulta")}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${tabActiva === "consulta"
+            ? "bg-[#dc661f] text-white shadow-md"
+            : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
+        >
+          <Search size={16} />
+          <span>Consulta</span>
+        </button>
       </div>
+
+      {tabActiva === "consulta" && <ConsultaAsistenciasPanel periodos={periodos} />}
 
       {/* ═══════════════════════════════════════════════════════════════════════ */}
       {/* VISTA 1: SUPERVISIÓN Y CONTROL DE AULAS DEL DÍA                         */}
@@ -1749,12 +1867,54 @@ export function AsistenciasPage() {
                     </td>
                   </tr>
                 ) : (
-                  rows.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-50/60">
+                  (() => {
+                    const estudiantesConMaterias = new Set<number>();
+                    return rows.map((r) => {
+                      const mostrarMateriasDelEstudiante = !estudiantesConMaterias.has(r.estudiante_id);
+                      estudiantesConMaterias.add(r.estudiante_id);
+                      const materias = r.materias_con_asistencia?.length
+                        ? r.materias_con_asistencia
+                        : r.oferta_asignatura_id != null
+                          ? [{
+                              oferta_asignatura_id: r.oferta_asignatura_id,
+                              asignatura_nombre: r.asignatura_nombre,
+                            }]
+                          : [];
+                      const materiasParaMostrar = mostrarMateriasDelEstudiante
+                        ? materias
+                        : materias.filter((materia) => materia.oferta_asignatura_id === r.oferta_asignatura_id);
+
+                      return (
+                        <tr key={r.id} className="hover:bg-slate-50/60">
                       <td className="py-2.5 px-3 font-semibold whitespace-nowrap">{formatFecha(r.fecha)}</td>
                       <td className="py-2.5 px-3 font-bold text-slate-900">{r.estudiante_nombre}</td>
                       <td className="py-2.5 px-3 font-mono text-slate-500">{r.cedula_identidad || "—"}</td>
-                      <td className="py-2.5 px-3">{r.asignatura_nombre}</td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex min-w-48 flex-wrap gap-1">
+                          {materiasParaMostrar.map((materia) => (
+                            <button
+                              key={materia.oferta_asignatura_id}
+                              type="button"
+                              onClick={() =>
+                                setHistorialPlanilla({
+                                  ofertaId: materia.oferta_asignatura_id,
+                                  estudianteId: r.estudiante_id,
+                                  estudianteNombre: r.estudiante_nombre,
+                                  asignaturaNombre: materia.asignatura_nombre,
+                                })
+                              }
+                              className={`rounded-lg border px-2 py-1 text-left font-bold transition-colors ${
+                                materia.oferta_asignatura_id === r.oferta_asignatura_id
+                                  ? "border-orange-200 bg-orange-50 text-orange-800 hover:border-orange-400 hover:bg-orange-100"
+                                  : "border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:bg-orange-50 hover:text-orange-800"
+                              }`}
+                              title={`Ver la planilla de ${r.estudiante_nombre} en ${materia.asignatura_nombre}`}
+                            >
+                              {materia.asignatura_nombre}
+                            </button>
+                          ))}
+                        </div>
+                      </td>
                       <td className="py-2.5 px-3">
                         {r.estado_estudiante &&
                           ["CONGELADO", "ABANDONO", "LICENCIA", "RETIRADO", "INACTIVO"].some((est) =>
@@ -1789,7 +1949,9 @@ export function AsistenciasPage() {
                         </button>
                       </td>
                     </tr>
-                  ))
+                      );
+                    });
+                  })()
                 )}
               </tbody>
             </table>
@@ -1847,10 +2009,10 @@ export function AsistenciasPage() {
 
           {/* Filtros en Cascada */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
               {/* Período */}
-              <div>
-                <label className="mb-1 block text-xs font-black uppercase tracking-[0.15em] text-slate-500">
+              <div className="min-w-0">
+                <label className="mb-1 block whitespace-nowrap text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
                   1. Período Académico
                 </label>
                 <select
@@ -1858,6 +2020,8 @@ export function AsistenciasPage() {
                   onChange={(e) => {
                     setReportePeriodoId(e.target.value ? Number(e.target.value) : "");
                     setReporteCarreraId("");
+                    setReporteNivelId("");
+                    setReporteTurnoId("");
                     setReporteOfertaId("");
                     setReporteOfertas([]);
                   }}
@@ -1873,8 +2037,8 @@ export function AsistenciasPage() {
               </div>
 
               {/* Carrera */}
-              <div>
-                <label className="mb-1 block text-xs font-black uppercase tracking-[0.15em] text-slate-500">
+              <div className="min-w-0">
+                <label className="mb-1 block whitespace-nowrap text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
                   2. Carrera
                 </label>
                 <select
@@ -1889,10 +2053,57 @@ export function AsistenciasPage() {
                 </select>
               </div>
 
+              {/* Semestre / curso */}
+              <div className="min-w-0">
+                <label className="mb-1 block whitespace-nowrap text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
+                  3. Semestre / Curso
+                </label>
+                <select
+                  value={reporteNivelId}
+                  onChange={(e) => {
+                    setReporteNivelId(e.target.value ? Number(e.target.value) : "");
+                    setReporteTurnoId("");
+                    setReporteOfertaId("");
+                  }}
+                  disabled={!reporteCarreraId}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 disabled:opacity-50"
+                >
+                  <option value="">
+                    {!reporteCarreraId ? "-- Selecciona carrera --" : "-- Todos los niveles --"}
+                  </option>
+                  {reporteNiveles.map((nivel) => (
+                    <option key={nivel.id} value={nivel.id}>{nivel.nombre}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Turno */}
+              <div className="min-w-0">
+                <label className="mb-1 block whitespace-nowrap text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
+                  4. Turno
+                </label>
+                <select
+                  value={reporteTurnoId}
+                  onChange={(e) => {
+                    setReporteTurnoId(e.target.value ? Number(e.target.value) : "");
+                    setReporteOfertaId("");
+                  }}
+                  disabled={!reporteCarreraId}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 disabled:opacity-50"
+                >
+                  <option value="">
+                    {!reporteCarreraId ? "-- Selecciona carrera --" : "-- Todos los turnos --"}
+                  </option>
+                  {reporteTurnos.map((turno) => (
+                    <option key={turno.id} value={turno.id}>{turno.nombre}</option>
+                  ))}
+                </select>
+              </div>
+
               {/* Materia / Oferta */}
-              <div>
-                <label className="mb-1 block text-xs font-black uppercase tracking-[0.15em] text-slate-500">
-                  3. Materia / Paralelo
+              <div className="min-w-0">
+                <label className="mb-1 block whitespace-nowrap text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
+                  5. Materia / Paralelo
                 </label>
                 {loadingOfertasReporte ? (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-400">Cargando materias...</div>
@@ -1903,8 +2114,8 @@ export function AsistenciasPage() {
                     disabled={!reporteCarreraId}
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white disabled:opacity-50"
                   >
-                    <option value="">{!reporteCarreraId ? "-- Primero selecciona carrera --" : "-- Todas las materias --"}</option>
-                    {reporteOfertas.map((o) => (
+                    <option value="">{!reporteCarreraId ? "-- Selecciona carrera --" : "-- Todas las materias --"}</option>
+                    {reporteOfertasFiltradas.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.asignatura_nombre} (Gr.{o.grupo_codigo || "U"} · {o.turno_nombre || "—"})
                       </option>
@@ -1913,64 +2124,78 @@ export function AsistenciasPage() {
                 )}
               </div>
 
-              {/* Botones + Solo en riesgo */}
-              <div className="flex flex-col gap-2">
-                <label className="flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={reporteSoloRiesgo}
-                    onChange={(e) => setReporteSoloRiesgo(e.target.checked)}
-                    className="rounded accent-orange-500"
-                  />
-                  Solo alumnos en riesgo
+              {/* Estado */}
+              <div className="min-w-0">
+                <label className="mb-1 block whitespace-nowrap text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
+                  6. Estado de asistencia
                 </label>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void loadReporte(1)}
-                    disabled={loadingReporte}
-                    className="flex flex-1 items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider text-white shadow-sm hover:brightness-110 cursor-pointer disabled:opacity-50"
-                    style={{ background: PRIMARY }}
-                  >
-                    {loadingReporte ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
-                    <span>Buscar</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportarReporteCsv}
-                    disabled={reporteRows.length === 0}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
-                    title="Exportar reporte a Excel/CSV"
-                  >
-                    <Download size={13} />
-                    <span className="hidden sm:inline">Excel/CSV</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportarReportePdf}
-                    disabled={reporteRows.length === 0 || expReportePdf}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
-                    title="Descargar informe oficial en PDF"
-                  >
-                    {expReportePdf ? <Loader2 size={13} className="animate-spin text-rose-600" /> : <FileText size={13} />}
-                    <span className="hidden sm:inline">Informe PDF</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setReportePeriodoId("");
-                      setReporteCarreraId("");
-                      setReporteOfertaId("");
-                      setReporteOfertas([]);
-                      setReporteSoloRiesgo(false);
-                      setReporteRows([]);
-                    }}
-                    className="px-3 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 cursor-pointer"
-                    title="Limpiar filtros"
-                  >
-                    <RotateCcw size={13} />
-                  </button>
-                </div>
+                <select
+                  value={reporteEstado}
+                  onChange={(e) => {
+                    const selected = ESTADOS_REPORTE_ASISTENCIA.find(
+                      (estado) => estado.id === e.target.value
+                    );
+                    setReporteEstado(selected?.id || "");
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
+                >
+                  <option value="">-- Todos los estados --</option>
+                  {ESTADOS_REPORTE_ASISTENCIA.map((estado) => (
+                    <option key={estado.id} value={estado.id}>{estado.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={reporteSoloRiesgo}
+                  onChange={(e) => setReporteSoloRiesgo(e.target.checked)}
+                  className="rounded accent-orange-500"
+                />
+                Solo alumnos en riesgo
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportarReporteCsv}
+                  disabled={reporteRows.length === 0}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                  title="Exportar reporte a Excel/CSV"
+                >
+                  <Download size={13} />
+                  <span className="hidden sm:inline">Excel/CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportarReportePdf}
+                  disabled={reporteRows.length === 0 || expReportePdf}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                  title="Descargar informe oficial en PDF"
+                >
+                  {expReportePdf ? <Loader2 size={13} className="animate-spin text-rose-600" /> : <FileText size={13} />}
+                  <span className="hidden sm:inline">Informe PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportePeriodoId("");
+                    setReporteCarreraId("");
+                    setReporteNivelId("");
+                    setReporteTurnoId("");
+                    setReporteOfertaId("");
+                    setReporteEstado("");
+                    setReporteOfertas([]);
+                    setReporteSoloRiesgo(false);
+                    setReporteRows([]);
+                  }}
+                  className="px-3 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                  title="Limpiar filtros"
+                >
+                  <RotateCcw size={13} />
+                </button>
               </div>
             </div>
           </div>
@@ -1999,15 +2224,16 @@ export function AsistenciasPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50 text-[11px] font-black uppercase tracking-wider text-slate-400">
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-black uppercase tracking-wider text-slate-500">
+                      <th className="py-3 px-3 text-center w-10">#</th>
                       <th className="py-3 px-3">Estudiante</th>
                       <th className="py-3 px-3">C.I.</th>
                       <th className="py-3 px-3">Carrera</th>
                       <th className="py-3 px-3 text-center">Materias</th>
-                      <th className="py-3 px-3 text-center">Sesiones</th>
-                      <th className="py-3 px-3 text-center text-emerald-700">Presentes</th>
-                      <th className="py-3 px-3 text-center text-rose-700">Faltas</th>
-                      <th className="py-3 px-3 text-center text-blue-700">Licencias</th>
+                      <th className="py-3 px-3 text-center">Total Clases</th>
+                      <th className="py-3 px-3 text-center text-emerald-700">P (Pres.)</th>
+                      <th className="py-3 px-3 text-center text-rose-700">A (Aus.)</th>
+                      <th className="py-3 px-3 text-center text-blue-700">J (Just.)</th>
                       <th className="py-3 px-3 text-center">% Asist.</th>
                       <th className="py-3 px-3">Estado</th>
                     </tr>
@@ -2017,12 +2243,13 @@ export function AsistenciasPage() {
                       const pct = r.porcentaje_asistencia ?? 0;
                       const pctColor =
                         pct >= 75
-                          ? "text-emerald-700 bg-emerald-50 border-emerald-200"
+                          ? "text-white bg-emerald-600 border-emerald-600"
                           : pct >= 60
-                            ? "text-amber-700 bg-amber-50 border-amber-200"
-                            : "text-rose-700 bg-rose-50 border-rose-200";
+                            ? "text-white bg-amber-500 border-amber-500"
+                            : "text-white bg-rose-600 border-rose-600";
                       return (
                         <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-2.5 px-3 text-center font-bold text-slate-400">{idx + 1}</td>
                           <td className="py-2.5 px-3 font-extrabold text-slate-900 whitespace-nowrap">
                             <div>{r.nombre_completo}</div>
                             {(r.en_riesgo_abandono || (r.total_faltas >= 3 && pct < 75)) && (
@@ -2038,18 +2265,30 @@ export function AsistenciasPage() {
                             <button
                               type="button"
                               onClick={() => setReporteDetalleEst(r)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
                             >
                               {r.materias.length} materia(s) — Ver
                             </button>
                           </td>
-                          <td className="py-2.5 px-3 text-center font-bold text-slate-600">{r.total_sesiones}</td>
-                          <td className="py-2.5 px-3 text-center font-black text-emerald-700">{r.total_presentes}</td>
-                          <td className="py-2.5 px-3 text-center font-black text-rose-700">{r.total_faltas}</td>
-                          <td className="py-2.5 px-3 text-center font-black text-blue-700">{r.total_licencias}</td>
+                          <td className="py-2.5 px-3 text-center font-bold text-slate-700">{r.total_sesiones}</td>
                           <td className="py-2.5 px-3 text-center">
-                            <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-black ${pctColor}`}>
-                              {pct.toFixed(1)}%
+                            <span className="inline-flex min-w-[28px] items-center justify-center rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-black text-white shadow-2xs">
+                              {r.total_presentes}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <span className="inline-flex min-w-[28px] items-center justify-center rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-black text-white shadow-2xs">
+                              {r.total_faltas}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <span className="inline-flex min-w-[28px] items-center justify-center rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-black text-white shadow-2xs">
+                              {r.total_licencias}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-black shadow-2xs ${pctColor}`}>
+                              {pct.toFixed(0)}%
                             </span>
                           </td>
                           <td className="py-2.5 px-3">
@@ -2067,6 +2306,20 @@ export function AsistenciasPage() {
                     })}
                   </tbody>
                 </table>
+                <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 px-2 text-[11px] font-bold text-slate-600">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-emerald-600 text-[10px] font-black text-white">P</span>
+                    P: Presente (Verde)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-rose-600 text-[10px] font-black text-white">A</span>
+                    A: Ausente / Falta (Rojo)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-blue-600 text-[10px] font-black text-white">J</span>
+                    J: Justificado / Licencia (Azul)
+                  </span>
+                </div>
                 {reporteDetalleEst && (
                   <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
                     <div className="w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl">
@@ -2100,7 +2353,20 @@ export function AsistenciasPage() {
                           <tbody className="divide-y divide-slate-100">
                             {reporteDetalleEst.materias.map((m: any, i: number) => (
                               <tr key={i}>
-                                <td className="px-3 py-2 font-semibold text-slate-800">{m.asignatura_nombre}</td>
+                                <td className="px-3 py-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setReportePlanilla({
+                                        ofertaId: m.oferta_asignatura_id,
+                                        asignaturaNombre: m.asignatura_nombre,
+                                      })
+                                    }
+                                    className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-left font-bold text-orange-800 transition-colors hover:border-orange-400 hover:bg-orange-100"
+                                  >
+                                    {m.asignatura_nombre}
+                                  </button>
+                                </td>
                                 <td className="px-3 py-2 text-center">{m.total_sesiones}</td>
                                 <td className="px-3 py-2 text-center font-semibold text-emerald-700">{m.total_presentes}</td>
                                 <td className="px-3 py-2 text-center font-bold text-rose-700">{m.total_faltas}</td>
@@ -2113,6 +2379,13 @@ export function AsistenciasPage() {
                       </div>
                     </div>
                   </div>
+                )}
+                {reportePlanilla && (
+                  <PlanillaControlAsistencia
+                    ofertaId={reportePlanilla.ofertaId}
+                    asignaturaNombre={reportePlanilla.asignaturaNombre}
+                    onClose={() => setReportePlanilla(null)}
+                  />
                 )}
               </div>
             )}
@@ -2877,6 +3150,15 @@ export function AsistenciasPage() {
           estados={estados}
           onClose={() => setEditRow(null)}
           onSaved={() => load(page)}
+        />
+      )}
+      {historialPlanilla && (
+        <PlanillaControlAsistencia
+          ofertaId={historialPlanilla.ofertaId}
+          estudianteId={historialPlanilla.estudianteId}
+          estudianteNombre={historialPlanilla.estudianteNombre}
+          asignaturaNombre={historialPlanilla.asignaturaNombre}
+          onClose={() => setHistorialPlanilla(null)}
         />
       )}
     </section>

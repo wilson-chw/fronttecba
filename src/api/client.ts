@@ -268,6 +268,31 @@ export async function fetchAsistencias(params: { page: number; pageSize: number 
   return data;
 }
 
+export async function fetchAsistenciasOfertaEstudiante(
+  ofertaId: number,
+  estudianteId: number,
+): Promise<Asistencia[]> {
+  const items: Asistencia[] = [];
+  let page = 1;
+  let totalPages = 1;
+
+  while (page <= totalPages) {
+    const { data } = await api.get<PaginatedResponse<Asistencia>>("/asistencias", {
+      params: {
+        page,
+        page_size: 100,
+        oferta_asignatura_id: ofertaId,
+        estudiante_id: estudianteId,
+      },
+    });
+    items.push(...data.items);
+    totalPages = data.meta.total_pages;
+    page += 1;
+  }
+
+  return items;
+}
+
 export async function createCarrera(data: { codigo: string; nombre: string; nombre_oficial?: string | null; duracion?: string | null; modalidad_academica_id?: number | null; facultad_id?: number | null }) {
   const { data: res } = await api.post<Carrera>("/carreras", data);
   return res;
@@ -4403,6 +4428,9 @@ export async function fetchReporteAsistencias(params: {
   carrera_id?: number | null;
   oferta_asignatura_id?: number | null;
   periodo_academico_id?: number | null;
+  nivel_academico_id?: number | null;
+  turno_id?: number | null;
+  estado?: "PRESENTE" | "FALTA" | "JUSTIFICADO" | "RETRASO" | "LICENCIA" | "CONGELADO" | "ABANDONO" | null;
   solo_en_riesgo?: boolean;
   umbral_riesgo?: number;
 }): Promise<{ items: ReporteAsistenciaAlumno[]; meta: { page: number; page_size: number; total: number; total_pages: number } }> {
@@ -4413,6 +4441,9 @@ export async function fetchReporteAsistencias(params: {
   if (params.carrera_id) q.carrera_id = params.carrera_id;
   if (params.oferta_asignatura_id) q.oferta_asignatura_id = params.oferta_asignatura_id;
   if (params.periodo_academico_id) q.periodo_academico_id = params.periodo_academico_id;
+  if (params.nivel_academico_id) q.nivel_academico_id = params.nivel_academico_id;
+  if (params.turno_id) q.turno_id = params.turno_id;
+  if (params.estado) q.estado = params.estado;
   if (params.solo_en_riesgo) q.solo_en_riesgo = true;
   if (params.umbral_riesgo != null) q.umbral_riesgo = params.umbral_riesgo;
   const { data } = await api.get("/asistencias/reporte", { params: q });

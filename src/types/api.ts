@@ -436,6 +436,12 @@ export interface Matriculacion {
 
 export interface Asistencia {
   id: number;
+  sesion_asistencia_id?: number | null;
+  oferta_asignatura_id?: number | null;
+  materias_con_asistencia?: Array<{
+    oferta_asignatura_id: number;
+    asignatura_nombre: string;
+  }>;
   fecha: string;
   estudiante_id: number;
   estudiante_nombre: string;
@@ -514,6 +520,7 @@ export interface SesionResumen {
 
 export interface ReporteAsistenciaAlumno {
   estudiante_id: number;
+  oferta_asignatura_id: number;
   nombre_completo: string;
   cedula_identidad?: string | null;
   codigo_estudiante?: string | null;
