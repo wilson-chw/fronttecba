@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MultiSelectDropdown } from "../components/MultiSelectDropdown";
 import { ReporteRiesgoAsistenciaPanel } from "../components/ReporteRiesgoAsistenciaPanel";
-import { ConsultaAsistenciasPanel } from "../components/ConsultaAsistenciasPanel";
 import { PlanillaControlAsistencia } from "../components/PlanillaControlAsistencia";
 import {
   Download,
@@ -266,7 +266,7 @@ function EditModal({ row, estados, onClose, onSaved }: EditModalProps) {
 export function AsistenciasPage() {
   // Pestaña activa
   const [tabActiva, setTabActiva] = useState<
-    "supervision" | "licencias" | "historial" | "reporte" | "consulta"
+    "supervision" | "licencias" | "historial" | "reporte"
   >("reporte");
 
   // Rol del usuario
@@ -864,21 +864,81 @@ export function AsistenciasPage() {
   const [reportePage, setReportePage] = useState(1);
   const [loadingReporte, setLoadingReporte] = useState(false);
   const [errorReporte, setErrorReporte] = useState("");
-  const [reportePeriodoId, setReportePeriodoId] = useState<number | "">("");
-  const [reporteCarreraId, setReporteCarreraId] = useState<number | "">("");
-  const [reporteNivelId, setReporteNivelId] = useState<number | "">("");
-  const [reporteTurnoId, setReporteTurnoId] = useState<number | "">("");
-  const [reporteOfertaId, setReporteOfertaId] = useState<number | "">("");
-  const [reporteEstado, setReporteEstado] = useState<EstadoReporteAsistencia | "">("");
+  const [reportePeriodoIds, setReportePeriodoIds] = useState<number[]>([]);
+  const [reporteCarreraIds, setReporteCarreraIds] = useState<number[]>([]);
+  const [reporteNivelIds, setReporteNivelIds] = useState<number[]>([]);
+  const [reporteTurnoIds, setReporteTurnoIds] = useState<number[]>([]);
+  const [reporteOfertaIds, setReporteOfertaIds] = useState<number[]>([]);
+  const [reporteEstados, setReporteEstados] = useState<string[]>([]);
   const [reporteOfertas, setReporteOfertas] = useState<OfertaAsignaturaResumen[]>([]);
   const [reporteSoloRiesgo, setReporteSoloRiesgo] = useState(false);
   const [reporteUmbral, setReporteUmbral] = useState(75);
   const [loadingOfertasReporte, setLoadingOfertasReporte] = useState(false);
   const reporteRequestRef = useRef(0);
 
+  // Cargar ofertas según los períodos seleccionados para cascada real de Carrera -> Nivel -> Turno -> Materia
+  useEffect(() => {
+    if (tabActiva !== "reporte") return;
+    setLoadingOfertasReporte(true);
+    const reqs =
+      reportePeriodoIds.length > 0
+        ? reportePeriodoIds.map((pid) =>
+            api
+              .get<OfertaAsignaturaResumen[] | { items?: OfertaAsignaturaResumen[] }>("/oferta-asignaturas", {
+                params: { page: 1, page_size: 300, periodo_academico_id: pid },
+              })
+              .then((r) => (Array.isArray(r.data) ? r.data : r.data.items || []))
+              .catch(() => [] as OfertaAsignaturaResumen[])
+          )
+        : [
+            api
+              .get<OfertaAsignaturaResumen[] | { items?: OfertaAsignaturaResumen[] }>("/oferta-asignaturas", {
+                params: { page: 1, page_size: 300 },
+              })
+              .then((r) => (Array.isArray(r.data) ? r.data : r.data.items || []))
+              .catch(() => [] as OfertaAsignaturaResumen[]),
+          ];
+
+    Promise.all(reqs)
+      .then((listas) => {
+        const map = new Map<number, OfertaAsignaturaResumen>();
+        for (const o of listas.flat()) {
+          map.set(o.id, o);
+        }
+        setReporteOfertas(Array.from(map.values()));
+      })
+      .finally(() => setLoadingOfertasReporte(false));
+  }, [tabActiva, reportePeriodoIds]);
+
+  const reporteCarrerasDisponibles = useMemo(() => {
+    if (reportePeriodoIds.length === 0) return carreras;
+    const cIds = new Set(
+      reporteOfertas
+        .map((o) => (o as OfertaAsignaturaResumen & { carrera_id?: number }).carrera_id)
+        .filter((id): id is number => id != null)
+    );
+    const cNames = new Set(
+      reporteOfertas
+        .map((o) => (o as OfertaAsignaturaResumen & { carrera_nombre?: string }).carrera_nombre)
+        .filter((n): n is string => Boolean(n))
+    );
+    if (cIds.size === 0 && cNames.size === 0) return carreras;
+    return carreras.filter((c) => cIds.has(c.id) || cNames.has(c.nombre));
+  }, [carreras, reporteOfertas, reportePeriodoIds]);
+
+  const reporteOfertasPorCarrera = useMemo(() => {
+    if (reporteCarreraIds.length === 0) return reporteOfertas;
+    const cNames = new Set(carreras.filter((c) => reporteCarreraIds.includes(c.id)).map((c) => c.nombre));
+    return reporteOfertas.filter((o) => {
+      const ext = o as OfertaAsignaturaResumen & { carrera_id?: number; carrera_nombre?: string };
+      return (ext.carrera_id != null && reporteCarreraIds.includes(ext.carrera_id)) ||
+        (ext.carrera_nombre != null && cNames.has(ext.carrera_nombre));
+    });
+  }, [carreras, reporteOfertas, reporteCarreraIds]);
+
   const reporteNiveles = useMemo(() => {
     const niveles = new Map<number, string>();
-    for (const oferta of reporteOfertas) {
+    for (const oferta of reporteOfertasPorCarrera) {
       if (oferta.nivel_academico_id != null && oferta.nivel_nombre) {
         niveles.set(oferta.nivel_academico_id, oferta.nivel_texto || oferta.nivel_nombre);
       }
@@ -886,15 +946,15 @@ export function AsistenciasPage() {
     return Array.from(niveles, ([id, nombre]) => ({ id, nombre })).sort((a, b) =>
       a.nombre.localeCompare(b.nombre, "es")
     );
-  }, [reporteOfertas]);
+  }, [reporteOfertasPorCarrera]);
 
   const reporteTurnos = useMemo(() => {
     const turnos = new Map<number, string>();
-    for (const oferta of reporteOfertas) {
+    for (const oferta of reporteOfertasPorCarrera) {
       if (
         oferta.turno_id != null &&
         oferta.turno_nombre &&
-        (!reporteNivelId || oferta.nivel_academico_id === Number(reporteNivelId))
+        (reporteNivelIds.length === 0 || (oferta.nivel_academico_id != null && reporteNivelIds.includes(oferta.nivel_academico_id)))
       ) {
         turnos.set(oferta.turno_id, oferta.turno_nombre);
       }
@@ -902,46 +962,17 @@ export function AsistenciasPage() {
     return Array.from(turnos, ([id, nombre]) => ({ id, nombre })).sort((a, b) =>
       a.nombre.localeCompare(b.nombre, "es")
     );
-  }, [reporteOfertas, reporteNivelId]);
+  }, [reporteOfertasPorCarrera, reporteNivelIds]);
 
   const reporteOfertasFiltradas = useMemo(
     () =>
-      reporteOfertas.filter(
+      reporteOfertasPorCarrera.filter(
         (oferta) =>
-          (!reporteNivelId || oferta.nivel_academico_id === Number(reporteNivelId)) &&
-          (!reporteTurnoId || oferta.turno_id === Number(reporteTurnoId))
+          (reporteNivelIds.length === 0 || (oferta.nivel_academico_id != null && reporteNivelIds.includes(oferta.nivel_academico_id))) &&
+          (reporteTurnoIds.length === 0 || (oferta.turno_id != null && reporteTurnoIds.includes(oferta.turno_id)))
       ),
-    [reporteOfertas, reporteNivelId, reporteTurnoId]
+    [reporteOfertasPorCarrera, reporteNivelIds, reporteTurnoIds]
   );
-
-  const handleCambiarCarreraReporte = async (cId: number | "") => {
-    setReporteCarreraId(cId);
-    setReporteNivelId("");
-    setReporteTurnoId("");
-    setReporteOfertaId("");
-    setReporteOfertas([]);
-    if (!cId) return;
-    setLoadingOfertasReporte(true);
-    setErrorReporte("");
-    try {
-      const { data } = await api.get<
-        OfertaAsignaturaResumen[] | { items?: OfertaAsignaturaResumen[] }
-      >("/oferta-asignaturas", {
-        params: {
-          page: 1,
-          page_size: 300,
-          carrera_id: Number(cId),
-          ...(reportePeriodoId ? { periodo_academico_id: Number(reportePeriodoId) } : {}),
-        },
-      });
-      setReporteOfertas(Array.isArray(data) ? data : data.items || []);
-    } catch (err) {
-      console.error("Error al cargar ofertas para el reporte de asistencia:", err);
-      setErrorReporte("No se pudieron cargar las materias de la carrera seleccionada.");
-    } finally {
-      setLoadingOfertasReporte(false);
-    }
-  };
 
   const loadReporte = useCallback(async (p: number) => {
     const requestId = ++reporteRequestRef.current;
@@ -950,18 +981,32 @@ export function AsistenciasPage() {
     try {
       const result = await fetchReporteAsistencias({
         page: p,
-        page_size: 25,
-        carrera_id: reporteCarreraId ? Number(reporteCarreraId) : null,
-        oferta_asignatura_id: reporteOfertaId ? Number(reporteOfertaId) : null,
-        periodo_academico_id: reportePeriodoId ? Number(reportePeriodoId) : null,
-        nivel_academico_id: reporteNivelId ? Number(reporteNivelId) : null,
-        turno_id: reporteTurnoId ? Number(reporteTurnoId) : null,
-        estado: reporteEstado || null,
+        page_size: 100,
+        carrera_id: reporteCarreraIds.length === 1 ? reporteCarreraIds[0] : null,
+        oferta_asignatura_id: reporteOfertaIds.length === 1 ? reporteOfertaIds[0] : null,
+        periodo_academico_id: reportePeriodoIds.length === 1 ? reportePeriodoIds[0] : null,
+        nivel_academico_id: reporteNivelIds.length === 1 ? reporteNivelIds[0] : null,
+        turno_id: reporteTurnoIds.length === 1 ? reporteTurnoIds[0] : null,
+        estado: reporteEstados.length === 1 ? (reporteEstados[0] as EstadoReporteAsistencia) : null,
         solo_en_riesgo: reporteSoloRiesgo,
         umbral_riesgo: reporteUmbral,
       });
       if (requestId !== reporteRequestRef.current) return;
-      setReporteRows(result.items ?? []);
+      let items = result.items ?? [];
+      if (reporteCarreraIds.length > 1) {
+        const cNames = new Set(carreras.filter((c) => reporteCarreraIds.includes(c.id)).map((c) => c.nombre));
+        items = items.filter((it) => Boolean(it.carrera_nombre && cNames.has(it.carrera_nombre)));
+      }
+      if (reporteOfertaIds.length > 1) {
+        const oNames = new Set(
+          reporteOfertas
+            .filter((o) => reporteOfertaIds.includes(o.id))
+            .map((o) => o.asignatura_nombre || "")
+            .filter(Boolean)
+        );
+        items = items.filter((it) => Boolean(it.asignatura_nombre && oNames.has(it.asignatura_nombre)));
+      }
+      setReporteRows(items);
       setReporteMeta(result.meta);
       setReportePage(p);
     } catch (err) {
@@ -972,13 +1017,15 @@ export function AsistenciasPage() {
       if (requestId === reporteRequestRef.current) setLoadingReporte(false);
     }
   }, [
-    reporteCarreraId,
-    reporteEstado,
-    reporteNivelId,
-    reporteOfertaId,
-    reportePeriodoId,
+    carreras,
+    reporteCarreraIds,
+    reporteEstados,
+    reporteNivelIds,
+    reporteOfertaIds,
+    reporteOfertas,
+    reportePeriodoIds,
     reporteSoloRiesgo,
-    reporteTurnoId,
+    reporteTurnoIds,
     reporteUmbral,
   ]);
 
@@ -1034,12 +1081,13 @@ export function AsistenciasPage() {
     try {
       let url = "";
       let nombre = "informe_asistencia.pdf";
-      if (reporteOfertaId) {
-        url = buildLibroUrl("historial-libro", Number(reporteOfertaId));
-        nombre = `historial_asistencia_oferta_${reporteOfertaId}.pdf`;
+      const singleOfertaId = reporteOfertaIds.length === 1 ? reporteOfertaIds[0] : null;
+      if (singleOfertaId) {
+        url = buildLibroUrl("historial-libro", singleOfertaId);
+        nombre = `historial_asistencia_oferta_${singleOfertaId}.pdf`;
       } else {
         url = buildPdfUrl({
-          oferta_asignatura_id: reporteOfertaId ? Number(reporteOfertaId) : undefined,
+          oferta_asignatura_id: singleOfertaId ?? undefined,
         });
         nombre = `informe_general_asistencias_${new Date().toISOString().slice(0, 10)}.pdf`;
       }
@@ -1182,20 +1230,7 @@ export function AsistenciasPage() {
           <span>Reporte de Asistencia</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setTabActiva("consulta")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${tabActiva === "consulta"
-            ? "bg-[#dc661f] text-white shadow-md"
-            : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-            }`}
-        >
-          <Search size={16} />
-          <span>Consulta</span>
-        </button>
       </div>
-
-      {tabActiva === "consulta" && <ConsultaAsistenciasPanel periodos={periodos} />}
 
       {/* ═══════════════════════════════════════════════════════════════════════ */}
       {/* VISTA 1: SUPERVISIÓN Y CONTROL DE AULAS DEL DÍA                         */}
@@ -2015,25 +2050,21 @@ export function AsistenciasPage() {
                 <label className="mb-1 block whitespace-nowrap text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
                   1. Período Académico
                 </label>
-                <select
-                  value={reportePeriodoId}
-                  onChange={(e) => {
-                    setReportePeriodoId(e.target.value ? Number(e.target.value) : "");
-                    setReporteCarreraId("");
-                    setReporteNivelId("");
-                    setReporteTurnoId("");
-                    setReporteOfertaId("");
-                    setReporteOfertas([]);
+                <MultiSelectDropdown
+                  options={periodos.map((p) => ({
+                    id: p.id,
+                    label: `${p.modalidad_nombre ? `[${p.modalidad_nombre}] ` : ""}${p.nombre}${p.activo ? " (Vigente)" : ""}`,
+                  }))}
+                  selected={reportePeriodoIds}
+                  onChange={(next) => {
+                    setReportePeriodoIds(next.map(Number));
+                    setReporteCarreraIds([]);
+                    setReporteNivelIds([]);
+                    setReporteTurnoIds([]);
+                    setReporteOfertaIds([]);
                   }}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white"
-                >
-                  <option value="">-- Todos los períodos --</option>
-                  {periodos.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.modalidad_nombre ? `[${p.modalidad_nombre}] ` : ""}{p.nombre} {p.activo ? "(Vigente)" : ""}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="-- Todos los períodos --"
+                />
               </div>
 
               {/* Carrera */}
@@ -2041,16 +2072,17 @@ export function AsistenciasPage() {
                 <label className="mb-1 block whitespace-nowrap text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
                   2. Carrera
                 </label>
-                <select
-                  value={reporteCarreraId}
-                  onChange={(e) => void handleCambiarCarreraReporte(e.target.value ? Number(e.target.value) : "")}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white"
-                >
-                  <option value="">-- Todas las carreras --</option>
-                  {carreras.map((c) => (
-                    <option key={c.id} value={c.id}>{c.nombre}</option>
-                  ))}
-                </select>
+                <MultiSelectDropdown
+                  options={reporteCarrerasDisponibles.map((c) => ({ id: c.id, label: c.nombre }))}
+                  selected={reporteCarreraIds}
+                  onChange={(next) => {
+                    setReporteCarreraIds(next.map(Number));
+                    setReporteNivelIds([]);
+                    setReporteTurnoIds([]);
+                    setReporteOfertaIds([]);
+                  }}
+                  placeholder="-- Todas las carreras --"
+                />
               </div>
 
               {/* Semestre / curso */}
@@ -2058,23 +2090,16 @@ export function AsistenciasPage() {
                 <label className="mb-1 block whitespace-nowrap text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
                   3. Semestre / Curso
                 </label>
-                <select
-                  value={reporteNivelId}
-                  onChange={(e) => {
-                    setReporteNivelId(e.target.value ? Number(e.target.value) : "");
-                    setReporteTurnoId("");
-                    setReporteOfertaId("");
+                <MultiSelectDropdown
+                  options={reporteNiveles.map((n) => ({ id: n.id, label: n.nombre }))}
+                  selected={reporteNivelIds}
+                  onChange={(next) => {
+                    setReporteNivelIds(next.map(Number));
+                    setReporteTurnoIds([]);
+                    setReporteOfertaIds([]);
                   }}
-                  disabled={!reporteCarreraId}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 disabled:opacity-50"
-                >
-                  <option value="">
-                    {!reporteCarreraId ? "-- Selecciona carrera --" : "-- Todos los niveles --"}
-                  </option>
-                  {reporteNiveles.map((nivel) => (
-                    <option key={nivel.id} value={nivel.id}>{nivel.nombre}</option>
-                  ))}
-                </select>
+                  placeholder="-- Todos los niveles --"
+                />
               </div>
 
               {/* Turno */}
@@ -2082,22 +2107,15 @@ export function AsistenciasPage() {
                 <label className="mb-1 block whitespace-nowrap text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
                   4. Turno
                 </label>
-                <select
-                  value={reporteTurnoId}
-                  onChange={(e) => {
-                    setReporteTurnoId(e.target.value ? Number(e.target.value) : "");
-                    setReporteOfertaId("");
+                <MultiSelectDropdown
+                  options={reporteTurnos.map((t) => ({ id: t.id, label: t.nombre }))}
+                  selected={reporteTurnoIds}
+                  onChange={(next) => {
+                    setReporteTurnoIds(next.map(Number));
+                    setReporteOfertaIds([]);
                   }}
-                  disabled={!reporteCarreraId}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 disabled:opacity-50"
-                >
-                  <option value="">
-                    {!reporteCarreraId ? "-- Selecciona carrera --" : "-- Todos los turnos --"}
-                  </option>
-                  {reporteTurnos.map((turno) => (
-                    <option key={turno.id} value={turno.id}>{turno.nombre}</option>
-                  ))}
-                </select>
+                  placeholder="-- Todos los turnos --"
+                />
               </div>
 
               {/* Materia / Oferta */}
@@ -2108,19 +2126,15 @@ export function AsistenciasPage() {
                 {loadingOfertasReporte ? (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-400">Cargando materias...</div>
                 ) : (
-                  <select
-                    value={reporteOfertaId}
-                    onChange={(e) => setReporteOfertaId(e.target.value ? Number(e.target.value) : "")}
-                    disabled={!reporteCarreraId}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white disabled:opacity-50"
-                  >
-                    <option value="">{!reporteCarreraId ? "-- Selecciona carrera --" : "-- Todas las materias --"}</option>
-                    {reporteOfertasFiltradas.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.asignatura_nombre} (Gr.{o.grupo_codigo || "U"} · {o.turno_nombre || "—"})
-                      </option>
-                    ))}
-                  </select>
+                  <MultiSelectDropdown
+                    options={reporteOfertasFiltradas.map((o) => ({
+                      id: o.id,
+                      label: `${o.asignatura_nombre} (Gr.${o.grupo_codigo || "U"} · ${o.turno_nombre || "—"})`,
+                    }))}
+                    selected={reporteOfertaIds}
+                    onChange={(next) => setReporteOfertaIds(next.map(Number))}
+                    placeholder="-- Todas las materias --"
+                  />
                 )}
               </div>
 
@@ -2129,21 +2143,12 @@ export function AsistenciasPage() {
                 <label className="mb-1 block whitespace-nowrap text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
                   6. Estado de asistencia
                 </label>
-                <select
-                  value={reporteEstado}
-                  onChange={(e) => {
-                    const selected = ESTADOS_REPORTE_ASISTENCIA.find(
-                      (estado) => estado.id === e.target.value
-                    );
-                    setReporteEstado(selected?.id || "");
-                  }}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
-                >
-                  <option value="">-- Todos los estados --</option>
-                  {ESTADOS_REPORTE_ASISTENCIA.map((estado) => (
-                    <option key={estado.id} value={estado.id}>{estado.label}</option>
-                  ))}
-                </select>
+                <MultiSelectDropdown
+                  options={ESTADOS_REPORTE_ASISTENCIA.map((e) => ({ id: e.id, label: e.label }))}
+                  selected={reporteEstados}
+                  onChange={(next) => setReporteEstados(next.map(String))}
+                  placeholder="-- Todos los estados --"
+                />
               </div>
             </div>
 
@@ -2181,12 +2186,12 @@ export function AsistenciasPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setReportePeriodoId("");
-                    setReporteCarreraId("");
-                    setReporteNivelId("");
-                    setReporteTurnoId("");
-                    setReporteOfertaId("");
-                    setReporteEstado("");
+                    setReportePeriodoIds([]);
+                    setReporteCarreraIds([]);
+                    setReporteNivelIds([]);
+                    setReporteTurnoIds([]);
+                    setReporteOfertaIds([]);
+                    setReporteEstados([]);
                     setReporteOfertas([]);
                     setReporteSoloRiesgo(false);
                     setReporteRows([]);

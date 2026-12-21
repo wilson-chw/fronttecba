@@ -185,6 +185,21 @@ export function PlanillaControlAsistencia({
     return { ...resumen, porcentaje };
   };
 
+  const resumenTotal = useMemo(() => {
+    const resumen: Record<CodigoAsistencia, number> = { P: 0, A: 0, T: 0, J: 0 };
+    for (const alumno of alumnos) {
+      for (const sesion of sesiones) {
+        const codigo = codigoAsistencia(alumno.asistencias[sesion.id]);
+        if (codigo) resumen[codigo] += 1;
+      }
+    }
+    const totalClases = alumnos.length * sesiones.length;
+    const porcentaje = totalClases
+      ? Math.round(((resumen.P + resumen.T + resumen.J) * 1000) / totalClases) / 10
+      : 0;
+    return { ...resumen, totalClases, porcentaje };
+  }, [alumnos, sesiones]);
+
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5">
       <section className="flex max-h-[92vh] w-full max-w-[1500px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
@@ -309,6 +324,22 @@ export function PlanillaControlAsistencia({
                   );
                 })}
               </tbody>
+              <tfoot className="sticky bottom-0 bg-slate-100 font-black text-slate-800">
+                <tr>
+                  <td
+                    colSpan={sesiones.length + 1}
+                    className="sticky left-0 z-10 border border-slate-200 bg-slate-100 px-3 py-2 text-left uppercase"
+                  >
+                    Total general
+                  </td>
+                  <td className="border border-slate-200 px-2 text-emerald-700">{resumenTotal.P}</td>
+                  <td className="border border-slate-200 px-2 text-rose-700">{resumenTotal.A}</td>
+                  <td className="border border-slate-200 px-2 text-amber-700">{resumenTotal.T}</td>
+                  <td className="border border-slate-200 px-2 text-blue-700">{resumenTotal.J}</td>
+                  <td className="border border-slate-200 px-2">{resumenTotal.totalClases}</td>
+                  <td className="border border-slate-200 px-2">{resumenTotal.porcentaje}%</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}

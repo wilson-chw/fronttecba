@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { AlertTriangle, BarChart3, Calendar, Eye, Phone, RefreshCw, X } from "lucide-react";
 import {
   Bar,
@@ -29,7 +30,7 @@ function toIsoDate(d: Date): string {
 }
 
 export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicialId }: Props) {
-  const [periodoId, setPeriodoId] = useState<number | "">(periodoInicialId || "");
+  const [periodoIds, setPeriodoIds] = useState<number[]>(periodoInicialId ? [periodoInicialId] : []);
   const [selectedCarreras, setSelectedCarreras] = useState<number[]>([]);
   const [fechaInicio, setFechaInicio] = useState<string>("");
   const [fechaFin, setFechaFin] = useState<string>("");
@@ -38,20 +39,72 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
   const [data, setData] = useState<ReporteRiesgoAsistenciaResponse | null>(null);
   const [detalleEstudianteId, setDetalleEstudianteId] = useState<number | null>(null);
 
-  const carrerasDelPeriodo = useMemo(() => {
-    if (!periodoId) return [];
-    const pSel = periodos.find((p) => p.id === Number(periodoId));
-    if (!pSel) return carreras;
-    const modId = pSel.modalidad_academica_id;
-    const modNom = (pSel.modalidad_nombre || "").toLowerCase().trim();
-    const filtradas = carreras.filter((c) => {
-      if (modId && c.modalidad_academica_id) return c.modalidad_academica_id === modId;
-      const cNom = (c.modalidad_nombre || "").toLowerCase().trim();
-      if (modNom && cNom) return cNom.includes(modNom) || modNom.includes(cNom);
-      return true;
+  // Gráfica Comparativa 2 (filtros independientes)
+  const [comp2PeriodoIds, setComp2PeriodoIds] = useState<number[]>([]);
+  const [comp2Carreras, setComp2Carreras] = useState<number[]>([]);
+  const [comp2FechaInicio, setComp2FechaInicio] = useState<string>("");
+  const [comp2FechaFin, setComp2FechaFin] = useState<string>("");
+  const [comp2MinFaltas, setComp2MinFaltas] = useState<number>(3);
+  const [comp2Loading, setComp2Loading] = useState(false);
+  const [comp2Data, setComp2Data] = useState<ReporteRiesgoAsistenciaResponse | null>(null);
+
+  const etiquetaPeriodo = (periodoSeleccionadoIds: number[]) => {
+    if (periodoSeleccionadoIds.length === 0) return "Todos los períodos";
+    const nombres = periodos
+      .filter((periodo) => periodoSeleccionadoIds.includes(periodo.id))
+      .map((periodo) => periodo.nombre);
+    return nombres.length > 0 ? nombres.join(", ") : "Período seleccionado";
+  };
+
+  const carrerasConAsistenciaIds = useMemo(
+    () => new Set((data?.por_carrera || []).map((item) => item.carrera_id).filter((id): id is number => id !== null)),
+    [data],
+  );
+  const carrerasDelPeriodo = useMemo(
+    () => carreras.filter((carrera) => carrerasConAsistenciaIds.has(carrera.id)),
+    [carreras, carrerasConAsistenciaIds],
+  );
+  const comp2CarrerasConAsistenciaIds = useMemo(
+    () =>
+      new Set(
+        (comp2Data?.por_carrera || [])
+          .map((item) => item.carrera_id)
+          .filter((id): id is number => id !== null),
+      ),
+    [comp2Data],
+  );
+  const comp2CarrerasDelPeriodo = useMemo(
+    () => carreras.filter((carrera) => comp2CarrerasConAsistenciaIds.has(carrera.id)),
+    [carreras, comp2CarrerasConAsistenciaIds],
+  );
+  const porCarreraGrafica1 = useMemo(
+    () =>
+      (data?.por_carrera || []).filter(
+        (item) => selectedCarreras.length === 0 || (item.carrera_id !== null && selectedCarreras.includes(item.carrera_id)),
+      ),
+    [data, selectedCarreras],
+  );
+  const porCarreraGrafica2 = useMemo(
+    () =>
+      (comp2Data?.por_carrera || []).filter(
+        (item) => comp2Carreras.length === 0 || (item.carrera_id !== null && comp2Carreras.includes(item.carrera_id)),
+      ),
+    [comp2Data, comp2Carreras],
+  );
+
+  useEffect(() => {
+    setSelectedCarreras((current) => {
+      const valid = current.filter((id) => carrerasConAsistenciaIds.has(id));
+      return valid.length === current.length ? current : valid;
     });
-    return filtradas.length > 0 ? filtradas : carreras;
-  }, [periodoId, periodos, carreras]);
+  }, [carrerasConAsistenciaIds]);
+
+  useEffect(() => {
+    setComp2Carreras((current) => {
+      const valid = current.filter((id) => comp2CarrerasConAsistenciaIds.has(id));
+      return valid.length === current.length ? current : valid;
+    });
+  }, [comp2CarrerasConAsistenciaIds]);
 
   const estudiantesAgrupados = useMemo(() => {
     const list = data?.estudiantes_riesgo || [];
@@ -99,7 +152,7 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
   );
 
   const cargar = async (
-    pId = periodoId,
+    pIds = periodoIds,
     cIds = selectedCarreras,
     fIni = fechaInicio,
     fFin = fechaFin,
@@ -108,7 +161,7 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
     setLoading(true);
     try {
       const resp = await fetchReporteRiesgoAsistencia({
-        periodo_academico_id: pId ? Number(pId) : undefined,
+        periodo_ids: pIds.length > 0 ? pIds : undefined,
         carrera_ids: cIds.length > 0 ? cIds : undefined,
         fecha_inicio: fIni || undefined,
         fecha_fin: fFin || undefined,
@@ -121,11 +174,34 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
   };
 
   useEffect(() => {
-    void cargar();
+    void cargar(periodoIds, selectedCarreras, fechaInicio, fechaFin, minFaltas);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [periodoIds, selectedCarreras, fechaInicio, fechaFin, minFaltas]);
 
-  const aplicarPreset = (preset: "hoy" | "semana" | "mes" | "todo") => {
+  const cargarComparativa2 = async () => {
+    setComp2Loading(true);
+    try {
+      const resp = await fetchReporteRiesgoAsistencia({
+        periodo_ids: comp2PeriodoIds.length > 0 ? comp2PeriodoIds : undefined,
+        carrera_ids: comp2Carreras.length > 0 ? comp2Carreras : undefined,
+        fecha_inicio: comp2FechaInicio || undefined,
+        fecha_fin: comp2FechaFin || undefined,
+        min_faltas: comp2MinFaltas,
+      });
+      setComp2Data(resp);
+    } catch {
+      setComp2Data(null);
+    } finally {
+      setComp2Loading(false);
+    }
+  };
+
+  useEffect(() => {
+    void cargarComparativa2();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comp2PeriodoIds, comp2Carreras, comp2FechaInicio, comp2FechaFin, comp2MinFaltas]);
+
+  const obtenerRangoPreset = (preset: "hoy" | "semana" | "mes" | "todo") => {
     const hoy = new Date();
     let fIni = "";
     let fFin = "";
@@ -142,9 +218,20 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
       fIni = toIsoDate(inicioMes);
       fFin = toIsoDate(hoy);
     }
+    return { fIni, fFin };
+  };
+
+  const aplicarPreset = (preset: "hoy" | "semana" | "mes" | "todo") => {
+    const { fIni, fFin } = obtenerRangoPreset(preset);
     setFechaInicio(fIni);
     setFechaFin(fFin);
-    void cargar(periodoId, selectedCarreras, fIni, fFin, minFaltas);
+    void cargar(periodoIds, selectedCarreras, fIni, fFin, minFaltas);
+  };
+
+  const aplicarComp2Preset = (preset: "hoy" | "semana" | "mes" | "todo") => {
+    const { fIni, fFin } = obtenerRangoPreset(preset);
+    setComp2FechaInicio(fIni);
+    setComp2FechaFin(fFin);
   };
 
   const toggleCarrera = (id: number) => {
@@ -168,154 +255,298 @@ export function ReporteRiesgoAsistenciaPanel({ periodos, carreras, periodoInicia
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void cargar()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Consultar
-        </button>
       </div>
 
-      {/* Filtros */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-        <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">Período</label>
-          <select
-            value={periodoId}
-            onChange={(e) => {
-              setPeriodoId(e.target.value ? Number(e.target.value) : "");
-              setSelectedCarreras([]);
-            }}
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500"
-          >
-            <option value="">Todos los períodos</option>
-            {periodos.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">Desde</label>
-          <input
-            type="date"
-            value={fechaInicio}
-            onChange={(e) => setFechaInicio(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">Hasta</label>
-          <input
-            type="date"
-            value={fechaFin}
-            onChange={(e) => setFechaFin(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">Mín. faltas</label>
-          <input
-            type="number"
-            min={1}
-            max={30}
-            value={minFaltas}
-            onChange={(e) => setMinFaltas(Math.max(1, Number(e.target.value) || 1))}
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500"
-          />
-        </div>
-      </div>
-
-      {/* Presets rápidos y selector de carreras */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold text-slate-500">
-            <Calendar className="h-3.5 w-3.5" /> Rango rápido:
-          </span>
-          {(
-            [
-              ["hoy", "Hoy"],
-              ["semana", "Últimos 7 días"],
-              ["mes", "Este mes"],
-              ["todo", "Todo el período"],
-            ] as const
-          ).map(([key, label]) => (
+      {/* 2 Gráficas Comparativas por Carrera */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        {/* Gráfica Comparativa 1 */}
+        <div className="space-y-3 rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-xs font-bold uppercase text-slate-600">
+              Gráfica Comparativa 1 · Asistencia (%) y Faltas
+            </h4>
             <button
-              key={key}
               type="button"
-              onClick={() => aplicarPreset(key)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-orange-50 hover:border-orange-200 hover:text-orange-700"
+              onClick={() => void cargar()}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
             >
-              {label}
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              Consultar
             </button>
-          ))}
-        </div>
-      </div>
-
-      {periodoId && carrerasDelPeriodo.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedCarreras([])}
-            className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
-              selectedCarreras.length === 0
-                ? "bg-slate-900 text-white"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
-          >
-            Todas las carreras ({carrerasDelPeriodo.length})
-          </button>
-          {carrerasDelPeriodo.map((c) => {
-            const active = selectedCarreras.includes(c.id);
-            return (
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">Período (1 o más)</label>
+              <MultiSelectDropdown
+                options={periodos.map((p) => ({ id: p.id, label: p.nombre }))}
+                selected={periodoIds}
+                onChange={(next) => {
+                  setPeriodoIds(next.map(Number));
+                  setSelectedCarreras([]);
+                }}
+                placeholder="Todos los períodos"
+              />
+            </div>
+            <label className="block text-[11px] font-bold uppercase text-slate-500">
+              Desde
+              <input
+                type="date"
+                value={fechaInicio}
+                onChange={(e) => setFechaInicio(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500"
+              />
+            </label>
+            <label className="block text-[11px] font-bold uppercase text-slate-500">
+              Hasta
+              <input
+                type="date"
+                value={fechaFin}
+                onChange={(e) => setFechaFin(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500"
+              />
+            </label>
+            <label className="block text-[11px] font-bold uppercase text-slate-500">
+              Mín. faltas
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={minFaltas}
+                onChange={(e) => setMinFaltas(Math.max(1, Number(e.target.value) || 1))}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500"
+              />
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold text-slate-500">
+              <Calendar className="h-3.5 w-3.5" /> Rango rápido:
+            </span>
+            {(
+              [
+                ["hoy", "Hoy"],
+                ["semana", "Últimos 7 días"],
+                ["mes", "Este mes"],
+                ["todo", "Todo el período"],
+              ] as const
+            ).map(([key, label]) => (
               <button
-                key={c.id}
+                key={key}
                 type="button"
-                onClick={() => toggleCarrera(c.id)}
-                className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-                  active
-                    ? "bg-orange-600 text-white"
+                onClick={() => aplicarPreset(key)}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {carrerasDelPeriodo.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedCarreras([])}
+                className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                  selectedCarreras.length === 0
+                    ? "bg-slate-900 text-white"
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                 }`}
               >
-                {c.nombre}
+                Todas las carreras ({carrerasDelPeriodo.length})
               </button>
-            );
-          })}
+              {carrerasDelPeriodo.map((c) => {
+                const active = selectedCarreras.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => toggleCarrera(c.id)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                      active
+                        ? "bg-orange-600 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {c.nombre}
+                  </button>
+                );
+              })}
+            </div>
+          ) : data ? (
+            <p className="text-[11px] text-slate-400">
+              No hay carreras con registros de asistencia para estos filtros.
+            </p>
+          ) : null}
+          {porCarreraGrafica1.length > 0 ? (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={porCarreraGrafica1} margin={{ top: 10, right: 20, left: 0, bottom: 10 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="carrera_nombre" tick={{ fontSize: 10 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
+                  <Tooltip
+                    labelFormatter={(label) =>
+                      `${String(label)} · Período: ${etiquetaPeriodo(periodoIds)}`
+                    }
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Bar dataKey="porcentaje_asistencia" name="% Asistencia" fill="#0d9488" radius={[6, 6, 0, 0]} maxBarSize={44} minPointSize={4} />
+                  <Bar dataKey="faltas" name="Faltas" fill="#e11d48" radius={[6, 6, 0, 0]} maxBarSize={44} minPointSize={4} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-400">
+              No hay registros de asistencia para los filtros seleccionados.
+            </div>
+          )}
         </div>
-      )}
 
-      {/* Gráfica por carrera */}
-      {data && data.por_carrera.length > 0 ? (
-        <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4">
-          <h4 className="mb-3 text-xs font-bold uppercase text-slate-600">
-            Comparativa de Asistencia (%) y Faltas por Carrera
-          </h4>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.por_carrera} margin={{ top: 10, right: 20, left: 0, bottom: 10 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="carrera_nombre" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="porcentaje_asistencia" name="% Asistencia" fill="#0d9488" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="faltas" name="Faltas" fill="#e11d48" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+        {/* Gráfica Comparativa 2 */}
+        <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4 space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <h4 className="text-xs font-bold uppercase text-slate-600">
+              Gráfica Comparativa 2 · Asistencia (%) y Faltas
+            </h4>
+            <button
+              type="button"
+              onClick={() => void cargarComparativa2()}
+              className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 sm:self-auto"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${comp2Loading ? "animate-spin" : ""}`} />
+              Consultar
+            </button>
           </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">Período (1 o más)</label>
+              <MultiSelectDropdown
+                options={periodos.map((p) => ({ id: p.id, label: p.nombre }))}
+                selected={comp2PeriodoIds}
+                onChange={(next) => {
+                  setComp2PeriodoIds(next.map(Number));
+                  setComp2Carreras([]);
+                }}
+                placeholder="Todos los períodos"
+              />
+            </div>
+            <label className="block text-[11px] font-bold uppercase text-slate-500">
+              Desde
+              <input
+                type="date"
+                value={comp2FechaInicio}
+                onChange={(e) => setComp2FechaInicio(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500"
+              />
+            </label>
+            <label className="block text-[11px] font-bold uppercase text-slate-500">
+              Hasta
+              <input
+                type="date"
+                value={comp2FechaFin}
+                onChange={(e) => setComp2FechaFin(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500"
+              />
+            </label>
+            <label className="block text-[11px] font-bold uppercase text-slate-500">
+              Mín. faltas
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={comp2MinFaltas}
+                onChange={(e) => setComp2MinFaltas(Math.max(1, Number(e.target.value) || 1))}
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500"
+              />
+            </label>
+          </div>
+          {comp2CarrerasDelPeriodo.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setComp2Carreras([])}
+                className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                  comp2Carreras.length === 0
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                Todas las carreras ({comp2CarrerasDelPeriodo.length})
+              </button>
+              {comp2CarrerasDelPeriodo.map((c) => {
+                const active = comp2Carreras.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() =>
+                      setComp2Carreras((current) =>
+                        current.includes(c.id)
+                          ? current.filter((id) => id !== c.id)
+                          : [...current, c.id]
+                      )
+                    }
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                      active
+                        ? "bg-orange-600 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {c.nombre}
+                  </button>
+                );
+              })}
+            </div>
+          ) : comp2Data ? (
+            <p className="text-[11px] text-slate-400">
+              No hay carreras con registros de asistencia para estos filtros.
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold text-slate-500">
+              <Calendar className="h-3.5 w-3.5" /> Rango rápido:
+            </span>
+            {(
+              [
+                ["hoy", "Hoy"],
+                ["semana", "Últimos 7 días"],
+                ["mes", "Este mes"],
+                ["todo", "Todo el período"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => aplicarComp2Preset(key)}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-orange-200 hover:bg-orange-50 hover:text-orange-700"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {porCarreraGrafica2.length > 0 ? (
+            <div className="h-52 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={porCarreraGrafica2} margin={{ top: 10, right: 20, left: 0, bottom: 10 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="carrera_nombre" tick={{ fontSize: 10 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
+                  <Tooltip
+                    labelFormatter={(label) =>
+                      `${String(label)} · Período: ${etiquetaPeriodo(comp2PeriodoIds)}`
+                    }
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Bar dataKey="porcentaje_asistencia" name="% Asistencia" fill="#0284c7" radius={[6, 6, 0, 0]} maxBarSize={44} minPointSize={4} />
+                  <Bar dataKey="faltas" name="Faltas" fill="#f59e0b" radius={[6, 6, 0, 0]} maxBarSize={44} minPointSize={4} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="flex h-52 items-center justify-center rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-400">
+              No hay registros de asistencia para los filtros de la Gráfica 2.
+            </div>
+          )}
         </div>
-      ) : (
-        <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
-          No hay registros de asistencia para los filtros seleccionados.
-        </div>
-      )}
+      </div>
 
       {/* Tabla de estudiantes con faltas críticas */}
       <div className="space-y-2">
