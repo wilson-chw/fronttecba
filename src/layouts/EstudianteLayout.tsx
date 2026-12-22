@@ -10,12 +10,11 @@ import {
   FileText,
   Home,
   LogOut,
-  TrendingUp,
   User,
   ArrowRight,
 } from "lucide-react";
 import { useAuth } from "../hooks/AuthProvider";
-import { fetchMiPerfilDetallado } from "../api/client";
+import { fetchEstudianteDashboard, fetchMiPerfilDetallado } from "../api/client";
 import logo from "../img/Logo.png";
 import edificioImg from "../img/tecba_edificio.jpg";
 import "../assets/css/layouts.css";
@@ -25,7 +24,6 @@ const navItems = [
   { label: "Mi perfil", path: "/estudiantes/perfil", icon: User },
   { label: "Mi Kardex", path: "/estudiantes/kardex", icon: FileText },
   { label: "Calificaciones", path: "/estudiantes/calificaciones", icon: CheckSquare },
-  { label: "Mi rendimiento", path: "/estudiantes/rendimiento", icon: TrendingUp },
   { label: "Mi horario", path: "/estudiantes/horario", icon: CalendarDays },
   { label: "Mis asistencias", path: "/estudiantes/asistencias", icon: ClipboardCheck },
   { label: "Estado de cuenta", path: "/estudiantes/cuenta", icon: CreditCard },
@@ -38,6 +36,7 @@ export function EstudianteLayout() {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [fotoPerfilUrl, setFotoPerfilUrl] = useState<string | null>(null);
+  const [notificacionesCount, setNotificacionesCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -56,6 +55,24 @@ export function EstudianteLayout() {
     return () => {
       active = false;
       window.removeEventListener("estudiante-foto-actualizada", handleFotoActualizada);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const cargarAvisos = async () => {
+      try {
+        const dashboard = await fetchEstudianteDashboard();
+        if (active) setNotificacionesCount(dashboard.notificaciones?.length ?? 0);
+      } catch (error) {
+        console.error("Error al cargar las notificaciones del estudiante:", error);
+      }
+    };
+    void cargarAvisos();
+    const timer = window.setInterval(() => void cargarAvisos(), 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -353,7 +370,12 @@ export function EstudianteLayout() {
             </div>
 
             {/* Notification Bell with Badge */}
-            <div style={{ position: "relative", cursor: "pointer" }}>
+            <button
+              type="button"
+              onClick={() => navigate("/estudiantes/notificaciones")}
+              aria-label={`Abrir notificaciones${notificacionesCount ? ` (${notificacionesCount})` : ""}`}
+              style={{ position: "relative", cursor: "pointer", border: 0, padding: 0, background: "transparent" }}
+            >
               <div
                 style={{
                   width: 36,
@@ -368,7 +390,7 @@ export function EstudianteLayout() {
               >
                 <Bell size={17} strokeWidth={2} />
               </div>
-              <span
+              {notificacionesCount > 0 && <span
                 style={{
                   position: "absolute",
                   top: -2,
@@ -386,9 +408,9 @@ export function EstudianteLayout() {
                   border: "2px solid #ffffff",
                 }}
               >
-                3
-              </span>
-            </div>
+                {notificacionesCount > 99 ? "99+" : notificacionesCount}
+              </span>}
+            </button>
 
             {/* User Avatar Circle */}
             <div

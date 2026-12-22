@@ -3802,11 +3802,14 @@ export interface EstudianteDashboardData {
     estado: string;
   }[];
   notificaciones: {
-    id: number;
+    id: number | string;
+    tipo?: "CALIFICACION" | "CUOTA" | string;
     titulo: string;
     descripcion: string;
     fecha: string;
     color: string;
+    monto?: number;
+    destino?: string;
   }[];
 }
 

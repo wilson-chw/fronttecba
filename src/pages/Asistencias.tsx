@@ -113,12 +113,20 @@ function buildPdfUrl(params: {
   fecha_desde?: string;
   fecha_hasta?: string;
   oferta_asignatura_id?: number | null;
+  periodo_ids?: number[];
+  carrera_ids?: number[];
+  asignatura_nombres?: string[];
+  estados?: string[];
   estudiante_q?: string;
 }) {
   const q = new URLSearchParams();
   if (params.fecha_desde) q.set("fecha_desde", params.fecha_desde);
   if (params.fecha_hasta) q.set("fecha_hasta", params.fecha_hasta);
   if (params.oferta_asignatura_id) q.set("oferta_asignatura_id", String(params.oferta_asignatura_id));
+  params.periodo_ids?.forEach((id) => q.append("periodo_ids", String(id)));
+  params.carrera_ids?.forEach((id) => q.append("carrera_ids", String(id)));
+  params.asignatura_nombres?.forEach((n) => q.append("asignatura_nombres", n));
+  params.estados?.forEach((e) => q.append("estados", e));
   if (params.estudiante_q?.trim()) q.set("estudiante_q", params.estudiante_q.trim());
   return `/asistencias/informe/pdf?${q.toString()}`;
 }
@@ -482,7 +490,7 @@ export function AsistenciasPage() {
         if (activo) {
           setPeriodoActivoId(activo.id);
           setPeriodoSelAbrir(activo.id);
-          setPeriodoHistorialId(activo.id);
+          setPeriodoHistorialIds([activo.id]);
         }
       }),
       fetchCarrerasLista().then(setCarreras),
@@ -668,92 +676,119 @@ export function AsistenciasPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // ── Filtros en cascada: Periodo -> Carrera -> Turno -> Semestre -> Asignatura ──
-  const [periodoHistorialId, setPeriodoHistorialId] = useState<number | "">("");
-  const [carreraId, setCarreraId] = useState<number | null>(null);
-  const [turnoHistorial, setTurnoHistorial] = useState<string>("TODOS");
-  const [semestreHistorial, setSemestreHistorial] = useState<string>("TODOS");
+  // ── Filtros en cascada: Periodo -> Carrera -> Semestre -> Turno -> Asignatura ──
+  const [periodoHistorialIds, setPeriodoHistorialIds] = useState<number[]>([]);
+  const [carreraHistorialIds, setCarreraHistorialIds] = useState<number[]>([]);
+  const [semestreHistorialList, setSemestreHistorialList] = useState<string[]>([]);
+  const [turnoHistorialList, setTurnoHistorialList] = useState<string[]>([]);
   const [ofertas, setOfertas] = useState<OfertaAsignaturaResumen[]>([]);
-  const [ofertaId, setOfertaId] = useState<number | null>(null);
+  const [ofertaHistorialIds, setOfertaHistorialIds] = useState<number[]>([]);
   const [fechaDesde, setFechaDesde] = useState("");
   const [fechaHasta, setFechaHasta] = useState("");
   const [loadingOfertasHistorial, setLoadingOfertasHistorial] = useState(false);
 
-  // Turnos únicos de las materias de historial
-  const turnosDisponiblesHistorial = useMemo(() => {
-    const t = new Set<string>();
-    ofertas.forEach((o) => {
-      if (o.turno_nombre) t.add(o.turno_nombre);
-    });
-    return Array.from(t);
-  }, [ofertas]);
+  // Cargar ofertas según los períodos seleccionados para cascada real
+  useEffect(() => {
+    if (tabActiva !== "historial") return;
+    setLoadingOfertasHistorial(true);
+    const reqs =
+      periodoHistorialIds.length > 0
+        ? periodoHistorialIds.map((pid) =>
+            api
+              .get<OfertaAsignaturaResumen[] | { items?: OfertaAsignaturaResumen[] }>("/oferta-asignaturas", {
+                params: { page: 1, page_size: 300, periodo_academico_id: pid },
+              })
+              .then((r) => (Array.isArray(r.data) ? r.data : r.data.items || []))
+              .catch(() => [] as OfertaAsignaturaResumen[])
+          )
+        : [
+            api
+              .get<OfertaAsignaturaResumen[] | { items?: OfertaAsignaturaResumen[] }>("/oferta-asignaturas", {
+                params: { page: 1, page_size: 300 },
+              })
+              .then((r) => (Array.isArray(r.data) ? r.data : r.data.items || []))
+              .catch(() => [] as OfertaAsignaturaResumen[]),
+          ];
 
-  // Semestres únicos de la carrera y periodo seleccionados
+    Promise.all(reqs)
+      .then((listas) => {
+        const map = new Map<number, OfertaAsignaturaResumen>();
+        for (const o of listas.flat()) {
+          map.set(o.id, o);
+        }
+        setOfertas(Array.from(map.values()));
+      })
+      .finally(() => setLoadingOfertasHistorial(false));
+  }, [tabActiva, periodoHistorialIds]);
+
+  const carrerasDisponiblesHistorial = useMemo(() => {
+    if (periodoHistorialIds.length === 0) return carreras;
+    const cIds = new Set(
+      ofertas
+        .map((o) => (o as OfertaAsignaturaResumen & { carrera_id?: number }).carrera_id)
+        .filter((id): id is number => id != null)
+    );
+    const cNames = new Set(
+      ofertas
+        .map((o) => (o as OfertaAsignaturaResumen & { carrera_nombre?: string }).carrera_nombre)
+        .filter((n): n is string => Boolean(n))
+    );
+    if (cIds.size === 0 && cNames.size === 0) return carreras;
+    return carreras.filter((c) => cIds.has(c.id) || cNames.has(c.nombre));
+  }, [carreras, ofertas, periodoHistorialIds]);
+
+  const ofertasPorCarreraHistorial = useMemo(() => {
+    if (carreraHistorialIds.length === 0) return ofertas;
+    const cNames = new Set(carreras.filter((c) => carreraHistorialIds.includes(c.id)).map((c) => c.nombre));
+    return ofertas.filter((o) => {
+      const ext = o as OfertaAsignaturaResumen & { carrera_id?: number; carrera_nombre?: string };
+      return (ext.carrera_id != null && carreraHistorialIds.includes(ext.carrera_id)) ||
+        (ext.carrera_nombre != null && cNames.has(ext.carrera_nombre));
+    });
+  }, [carreras, ofertas, carreraHistorialIds]);
+
+  // Semestres únicos de las carreras seleccionadas
   const semestresDisponiblesHistorial = useMemo(() => {
     const s = new Set<string>();
-    ofertas.forEach((o) => {
+    ofertasPorCarreraHistorial.forEach((o) => {
       if (o.nivel_nombre) s.add(o.nivel_nombre);
     });
-    return Array.from(s);
-  }, [ofertas]);
+    return Array.from(s).sort((a, b) => a.localeCompare(b, "es"));
+  }, [ofertasPorCarreraHistorial]);
 
-  // Ofertas filtradas por modalidad del período, turno y semestre
-  const ofertasFiltradasHistorial = useMemo(() => {
-    const periodoActual = periodos.find((p) => p.id === periodoHistorialId);
-    return ofertas.filter((o) => {
+  // Turnos únicos de las carreras y semestres seleccionados
+  const turnosDisponiblesHistorial = useMemo(() => {
+    const t = new Set<string>();
+    ofertasPorCarreraHistorial.forEach((o) => {
       if (
-        periodoActual?.modalidad_nombre &&
-        o.modalidad_nombre &&
-        o.modalidad_nombre.toLowerCase() !== periodoActual.modalidad_nombre.toLowerCase()
+        o.turno_nombre &&
+        (semestreHistorialList.length === 0 || (o.nivel_nombre && semestreHistorialList.includes(o.nivel_nombre)))
       ) {
+        t.add(o.turno_nombre);
+      }
+    });
+    return Array.from(t).sort((a, b) => a.localeCompare(b, "es"));
+  }, [ofertasPorCarreraHistorial, semestreHistorialList]);
+
+  // Ofertas filtradas por carrera, semestre y turno
+  const ofertasFiltradasHistorial = useMemo(() => {
+    return ofertasPorCarreraHistorial.filter((o) => {
+      if (semestreHistorialList.length > 0 && (!o.nivel_nombre || !semestreHistorialList.includes(o.nivel_nombre))) {
         return false;
       }
-      if (turnoHistorial !== "TODOS" && turnoHistorial && o.turno_nombre !== turnoHistorial) {
-        return false;
-      }
-      if (semestreHistorial !== "TODOS" && semestreHistorial && o.nivel_nombre !== semestreHistorial) {
+      if (turnoHistorialList.length > 0 && (!o.turno_nombre || !turnoHistorialList.includes(o.turno_nombre))) {
         return false;
       }
       return true;
     });
-  }, [ofertas, semestreHistorial, turnoHistorial, periodoHistorialId, periodos]);
-
-  const handleCambiarPeriodoHistorial = (pId: number | "") => {
-    setPeriodoHistorialId(pId);
-    setCarreraId(null);
-    setTurnoHistorial("TODOS");
-    setSemestreHistorial("TODOS");
-    setOfertas([]);
-    setOfertaId(null);
-  };
-
-  const handleCambiarCarreraHistorial = async (cId: number | null) => {
-    setCarreraId(cId);
-    setTurnoHistorial("TODOS");
-    setSemestreHistorial("TODOS");
-    setOfertaId(null);
-    if (!cId) {
-      setOfertas([]);
-      return;
-    }
-    setLoadingOfertasHistorial(true);
-    try {
-      const ofs = await fetchOfertasPorCarrera(cId, periodoHistorialId ? Number(periodoHistorialId) : undefined);
-      setOfertas(ofs);
-    } catch (err) {
-      console.error("Error cargando materias de historial:", err);
-    } finally {
-      setLoadingOfertasHistorial(false);
-    }
-  };
+  }, [ofertasPorCarreraHistorial, semestreHistorialList, turnoHistorialList]);
 
   const handleLimpiarFiltrosHistorial = () => {
-    setPeriodoHistorialId(periodoActivoId || "");
-    setCarreraId(null);
-    setTurnoHistorial("TODOS");
-    setSemestreHistorial("TODOS");
-    setOfertas([]);
-    setOfertaId(null);
+    setPeriodoHistorialIds(periodoActivoId ? [periodoActivoId] : []);
+    setCarreraHistorialIds([]);
+    setSemestreHistorialList([]);
+    setTurnoHistorialList([]);
+    setOfertaHistorialIds([]);
     setFechaDesde("");
     setFechaHasta("");
     setEstudianteQ("");
@@ -774,7 +809,18 @@ export function AsistenciasPage() {
 
   useEffect(() => {
     if (tabActiva === "historial") load(1);
-  }, [estudianteQDebounced, tabActiva]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    estudianteQDebounced,
+    tabActiva,
+    periodoHistorialIds,
+    carreraHistorialIds,
+    semestreHistorialList,
+    turnoHistorialList,
+    ofertaHistorialIds,
+    fechaDesde,
+    fechaHasta,
+  ]);
 
   const [editRow, setEditRow] = useState<Asistencia | null>(null);
   const [historialPlanilla, setHistorialPlanilla] = useState<{
@@ -792,9 +838,9 @@ export function AsistenciasPage() {
     const params = new URLSearchParams();
     params.set("page", String(p));
     params.set("page_size", "20");
-    if (periodoHistorialId) params.set("periodo_academico_id", String(periodoHistorialId));
-    if (carreraId) params.set("carrera_id", String(carreraId));
-    if (ofertaId) params.set("oferta_asignatura_id", String(ofertaId));
+    if (periodoHistorialIds.length === 1) params.set("periodo_academico_id", String(periodoHistorialIds[0]));
+    if (carreraHistorialIds.length === 1) params.set("carrera_id", String(carreraHistorialIds[0]));
+    if (ofertaHistorialIds.length === 1) params.set("oferta_asignatura_id", String(ofertaHistorialIds[0]));
     if (fechaDesde) params.set("fecha_desde", fechaDesde);
     if (fechaHasta) params.set("fecha_hasta", fechaHasta);
     if (estudianteQDebounced.trim()) params.set("estudiante_q", estudianteQDebounced.trim());
@@ -802,7 +848,31 @@ export function AsistenciasPage() {
       .get(`/asistencias?${params.toString()}`)
       .then((res) => {
         const data = res.data as { items: Asistencia[]; meta: PageMeta };
-        setRows(data.items ?? []);
+        let items = data.items ?? [];
+        if (
+          semestreHistorialList.length > 0 ||
+          turnoHistorialList.length > 0 ||
+          ofertaHistorialIds.length > 1 ||
+          carreraHistorialIds.length > 1
+        ) {
+          const allowedOfertas =
+            ofertaHistorialIds.length > 0
+              ? ofertasFiltradasHistorial.filter((o) => ofertaHistorialIds.includes(o.id))
+              : ofertasFiltradasHistorial;
+          const allowedNames = new Set(
+            allowedOfertas.map((o) => (o.asignatura_nombre || "").trim().toLowerCase()).filter(Boolean)
+          );
+          if (allowedNames.size > 0) {
+            items = items.filter((r) => allowedNames.has((r.asignatura_nombre || "").trim().toLowerCase()));
+          } else if (
+            semestreHistorialList.length > 0 ||
+            turnoHistorialList.length > 0 ||
+            ofertaHistorialIds.length > 0
+          ) {
+            items = [];
+          }
+        }
+        setRows(items);
         setMeta(data.meta ?? defaultMeta);
         setPage(p);
       })
@@ -1034,46 +1104,130 @@ export function AsistenciasPage() {
   }, [loadReporte]);
 
   const [expReportePdf, setExpReportePdf] = useState(false);
-  const handleExportarReporteCsv = () => {
+  const [expReporteExcel, setExpReporteExcel] = useState(false);
+  const handleExportarReporteExcel = async () => {
     if (!reporteRows.length) return;
-    const headers = [
-      "Estudiante",
-      "C.I.",
-      "Código",
-      "Carrera",
-      "Asignatura",
-      "Total Sesiones",
-      "Presentes",
-      "Faltas",
-      "Licencias",
-      "% Asistencia",
-      "Alerta Abandono",
-      "Estado",
-    ];
-    const rows = reporteRows.map((r) => [
-      `"${(r.nombre_completo || "").replace(/"/g, '""')}"`,
-      `"${(r.cedula_identidad || "").replace(/"/g, '""')}"`,
-      `"${(r.codigo_estudiante || "").replace(/"/g, '""')}"`,
-      `"${(r.carrera_nombre || "").replace(/"/g, '""')}"`,
-      `"${(r.asignatura_nombre || "").replace(/"/g, '""')}"`,
-      r.total_sesiones,
-      r.total_presentes,
-      r.total_faltas,
-      r.total_licencias,
-      `${(r.porcentaje_asistencia ?? 0).toFixed(1)}%`,
-      (r.en_riesgo_abandono || (r.total_faltas >= 3 && (r.porcentaje_asistencia ?? 0) < 75)) ? "RIESGO DE ABANDONO" : "REGULAR",
-      `"${(r.estado_estudiante || "Activo").replace(/"/g, '""')}"`,
-    ]);
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\r\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `reporte_asistencia_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setExpReporteExcel(true);
+    setErrorReporte("");
+    try {
+      const ofertaIds = Array.from(new Set(reporteRows.map((row) => row.oferta_asignatura_id).filter((id) => Number.isFinite(id))));
+      if (ofertaIds.length) {
+        const query = new URLSearchParams();
+        ofertaIds.forEach((id) => query.append("oferta_asignatura_ids", String(id)));
+        const response = await api.get(`/asistencias/historial-libro/excel?${query.toString()}`, {
+          responseType: "blob",
+        });
+        const url = URL.createObjectURL(response.data as Blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = ofertaIds.length === 1
+          ? `historial_asistencia_oferta_${ofertaIds[0]}.xlsx`
+          : "historial_asistencias.xlsx";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        return;
+      }
+      const { default: ExcelJS } = await import("exceljs");
+      const libro = new ExcelJS.Workbook();
+      libro.creator = "SGETECBA";
+      libro.subject = "Reporte de asistencia";
+      libro.created = new Date();
+      const hoja = libro.addWorksheet("Reporte de asistencia", {
+        views: [{ state: "frozen", ySplit: 5 }],
+        pageSetup: {
+          paperSize: 9,
+          orientation: "landscape",
+          fitToPage: true,
+          fitToWidth: 1,
+          fitToHeight: 0,
+          margins: { left: 0.25, right: 0.25, top: 0.45, bottom: 0.45, header: 0.2, footer: 0.2 },
+        },
+      });
+      const ultimaColumna = 12;
+      const ultimaLetra = hoja.getColumn(ultimaColumna).letter;
+      hoja.columns = [
+        { width: 7 }, { width: 18 }, { width: 36 }, { width: 16 },
+        { width: 28 }, { width: 32 }, { width: 13 }, { width: 13 },
+        { width: 13 }, { width: 16 }, { width: 18 }, { width: 20 },
+      ];
+
+      hoja.mergeCells(`A1:${ultimaLetra}1`);
+      hoja.getCell("A1").value = "SGETECBA - Sistema de Gestión Estudiantil TECBA";
+      hoja.getCell("A1").font = { name: "Arial", size: 16, bold: true, color: { argb: "FFFFFFFF" } };
+      hoja.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
+      hoja.getCell("A1").alignment = { vertical: "middle", horizontal: "left" };
+      hoja.getRow(1).height = 30;
+      hoja.mergeCells(`A2:${ultimaLetra}2`);
+      hoja.getCell("A2").value = "REPORTE DE ASISTENCIA";
+      hoja.getCell("A2").font = { name: "Arial", size: 13, bold: true, color: { argb: "FFFFFFFF" } };
+      hoja.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDC661F" } };
+      hoja.getCell("A2").alignment = { vertical: "middle", horizontal: "center" };
+      hoja.getRow(2).height = 25;
+      hoja.mergeCells(`A3:${ultimaLetra}3`);
+      hoja.getCell("A3").value = `Generado: ${new Date().toLocaleDateString("es-BO")}`;
+      hoja.getCell("A3").font = { name: "Arial", size: 10, color: { argb: "FF475569" } };
+      hoja.getCell("A3").alignment = { horizontal: "right", vertical: "middle" };
+      hoja.getRow(3).height = 22;
+      hoja.mergeCells(`A4:${ultimaLetra}4`);
+      hoja.getCell("A4").value = `Registros exportados: ${reporteRows.length}${reporteMeta.total > reporteRows.length ? ` (página ${reportePage} de ${reporteMeta.total_pages})` : ""}`;
+      hoja.getCell("A4").font = { name: "Arial", size: 10, bold: true, color: { argb: "FF1E3A5F" } };
+      hoja.getCell("A4").alignment = { vertical: "middle" };
+      hoja.getRow(4).height = 22;
+
+      const encabezados = [
+        "#", "Código", "Estudiante", "C.I.", "Carrera", "Asignatura",
+        "P (Pres.)", "A (Aus.)", "J (Just.)", "Total clases", "% Asistencia", "Estado",
+      ];
+      const filaEncabezados = hoja.addRow(encabezados);
+      filaEncabezados.height = 30;
+      filaEncabezados.eachCell((celda) => {
+        celda.font = { name: "Arial", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+        celda.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
+        celda.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        celda.border = { bottom: { style: "medium", color: { argb: "FFDC661F" } } };
+      });
+      reporteRows.forEach((r, idx) => {
+        const fila = hoja.addRow([
+          idx + 1, r.codigo_estudiante || "—", r.nombre_completo || "—",
+          r.cedula_identidad || "—", r.carrera_nombre || "—", r.asignatura_nombre || "—",
+          r.total_presentes ?? 0, r.total_faltas ?? 0, r.total_licencias ?? 0,
+          r.total_sesiones ?? 0, (r.porcentaje_asistencia ?? 0) / 100,
+          r.estado_estudiante || "Inscripto",
+        ]);
+        fila.height = 22;
+        fila.eachCell((celda, numeroColumna) => {
+          celda.font = { name: "Arial", size: 10, color: { argb: "FF1E293B" } };
+          celda.fill = { type: "pattern", pattern: "solid", fgColor: { argb: idx % 2 === 0 ? "FFFFFFFF" : "FFF1F5F9" } };
+          celda.alignment = { vertical: "middle", horizontal: [3, 5, 6].includes(numeroColumna) ? "left" : "center", wrapText: true };
+          celda.border = {
+            bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
+            left: { style: "thin", color: { argb: "FFE2E8F0" } },
+            right: { style: "thin", color: { argb: "FFE2E8F0" } },
+          };
+        });
+        fila.getCell(11).numFmt = "0%";
+      });
+      hoja.autoFilter = { from: "A5", to: `${ultimaLetra}${hoja.rowCount}` };
+      hoja.pageSetup.printArea = `A1:${ultimaLetra}${hoja.rowCount}`;
+
+      const buffer = await libro.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `reporte_asistencia_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("Error al exportar el reporte de asistencia a Excel:", error);
+      setErrorReporte("No se pudo generar el archivo Excel.");
+    } finally {
+      setExpReporteExcel(false);
+    }
   };
 
   const handleExportarReportePdf = async () => {
@@ -1086,8 +1240,28 @@ export function AsistenciasPage() {
         url = buildLibroUrl("historial-libro", singleOfertaId);
         nombre = `historial_asistencia_oferta_${singleOfertaId}.pdf`;
       } else {
+        const sourceOfertas =
+          reporteOfertaIds.length > 0
+            ? reporteOfertasFiltradas.filter((o) => reporteOfertaIds.includes(o.id))
+            : reporteNivelIds.length > 0 || reporteTurnoIds.length > 0
+              ? reporteOfertasFiltradas
+              : [];
+        const selectedAsigNames =
+          sourceOfertas.length > 0
+            ? Array.from(
+                new Set(
+                  sourceOfertas
+                    .map((o) => o.asignatura_nombre || "")
+                    .filter(Boolean)
+                )
+              )
+            : undefined;
         url = buildPdfUrl({
           oferta_asignatura_id: singleOfertaId ?? undefined,
+          periodo_ids: reportePeriodoIds.length > 0 ? reportePeriodoIds : undefined,
+          carrera_ids: reporteCarreraIds.length > 0 ? reporteCarreraIds : undefined,
+          asignatura_nombres: selectedAsigNames,
+          estados: reporteEstados.length > 0 ? reporteEstados : undefined,
         });
         nombre = `informe_general_asistencias_${new Date().toISOString().slice(0, 10)}.pdf`;
       }
@@ -1111,16 +1285,17 @@ export function AsistenciasPage() {
       const tieneFechas = fechaDesde || fechaHasta;
       let url = "";
       let nombre = "";
-      if (tieneFechas || !ofertaId) {
+      const singleOfertaId = ofertaHistorialIds.length === 1 ? ofertaHistorialIds[0] : null;
+      if (tieneFechas || !singleOfertaId) {
         url = buildPdfUrl({
           fecha_desde: fechaDesde,
           fecha_hasta: fechaHasta,
-          oferta_asignatura_id: ofertaId,
+          oferta_asignatura_id: singleOfertaId,
           estudiante_q: estudianteQDebounced,
         });
         nombre = tieneFechas ? "informe_asistencias.pdf" : "historial_asistencias.pdf";
       } else {
-        url = buildLibroUrl("historial-libro", ofertaId);
+        url = buildLibroUrl("historial-libro", singleOfertaId);
         nombre = "historial_asistencia.pdf";
       }
       const href = await descargarPdf(url);
@@ -1138,10 +1313,11 @@ export function AsistenciasPage() {
   };
 
   const exportarPlanilla = async () => {
-    if (!ofertaId) return;
+    const singleOfertaId = ofertaHistorialIds.length === 1 ? ofertaHistorialIds[0] : null;
+    if (!singleOfertaId) return;
     setExpPlanilla(true);
     try {
-      const href = await descargarPdf(buildLibroUrl("planilla-libro", ofertaId));
+      const href = await descargarPdf(buildLibroUrl("planilla-libro", singleOfertaId));
       if (!href) return;
       const a = document.createElement("a");
       a.href = href;
@@ -1670,116 +1846,101 @@ export function AsistenciasPage() {
       {/* ═══════════════════════════════════════════════════════════════════════ */}
       {tabActiva === "historial" && (
         <div className="panel overflow-hidden p-6 rounded-3xl bg-white border border-slate-200 shadow-sm">
-          {/* ── Filtros en cascada: Periodo -> Carrera -> Turno -> Semestre -> Asignatura ── */}
+          {/* ── Filtros en cascada: Periodo -> Carrera -> Semestre -> Turno -> Asignatura ── */}
           <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {/* Periodo */}
+            {/* 1. Período Académico */}
             <div>
               <label className="mb-1 block text-xs font-black uppercase tracking-[0.15em] text-slate-500">
                 1. Período Académico
               </label>
-              <select
-                value={periodoHistorialId}
-                onChange={(e) => handleCambiarPeriodoHistorial(e.target.value ? Number(e.target.value) : "")}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white"
-              >
-                <option value="">-- Todos los períodos --</option>
-                {periodos.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.modalidad_nombre ? `[${p.modalidad_nombre}] ` : ""}{p.nombre} {p.activo ? "(Vigente)" : ""}
-                  </option>
-                ))}
-              </select>
+              <MultiSelectDropdown
+                options={periodos.map((p) => ({
+                  id: p.id,
+                  label: `${p.modalidad_nombre ? `[${p.modalidad_nombre}] ` : ""}${p.nombre}${p.activo ? " (Vigente)" : ""}`,
+                }))}
+                selected={periodoHistorialIds}
+                onChange={(next) => {
+                  setPeriodoHistorialIds(next.map(Number));
+                  setCarreraHistorialIds([]);
+                  setSemestreHistorialList([]);
+                  setTurnoHistorialList([]);
+                  setOfertaHistorialIds([]);
+                }}
+                placeholder="-- Todos los períodos --"
+              />
             </div>
 
-            {/* Carrera */}
+            {/* 2. Carrera */}
             <div>
               <label className="mb-1 block text-xs font-black uppercase tracking-[0.15em] text-slate-500">
                 2. Carrera
               </label>
-              <select
-                value={carreraId ?? ""}
-                onChange={(e) => void handleCambiarCarreraHistorial(e.target.value ? Number(e.target.value) : null)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white"
-              >
-                <option value="">-- Todas las carreras --</option>
-                {carreras.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre}
-                  </option>
-                ))}
-              </select>
+              <MultiSelectDropdown
+                options={carrerasDisponiblesHistorial.map((c) => ({ id: c.id, label: c.nombre }))}
+                selected={carreraHistorialIds}
+                onChange={(next) => {
+                  setCarreraHistorialIds(next.map(Number));
+                  setSemestreHistorialList([]);
+                  setTurnoHistorialList([]);
+                  setOfertaHistorialIds([]);
+                }}
+                placeholder="-- Todas las carreras --"
+              />
             </div>
 
-            {/* Turno */}
+            {/* 3. Semestre / Nivel */}
             <div>
               <label className="mb-1 block text-xs font-black uppercase tracking-[0.15em] text-slate-500">
-                3. Turno
+                3. Semestre / Nivel
               </label>
-              <select
-                value={turnoHistorial}
-                onChange={(e) => {
-                  setTurnoHistorial(e.target.value);
-                  setOfertaId(null);
+              <MultiSelectDropdown
+                options={semestresDisponiblesHistorial.map((s) => ({ id: s, label: s }))}
+                selected={semestreHistorialList}
+                onChange={(next) => {
+                  setSemestreHistorialList(next.map(String));
+                  setTurnoHistorialList([]);
+                  setOfertaHistorialIds([]);
                 }}
-                disabled={!carreraId || turnosDisponiblesHistorial.length === 0}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white disabled:opacity-50"
-              >
-                <option value="TODOS">-- Todos los turnos --</option>
-                {turnosDisponiblesHistorial.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+                placeholder="-- Todos los semestres --"
+              />
             </div>
 
-            {/* Semestre / Nivel */}
+            {/* 4. Turno */}
             <div>
               <label className="mb-1 block text-xs font-black uppercase tracking-[0.15em] text-slate-500">
-                4. Semestre / Nivel
+                4. Turno
               </label>
-              <select
-                value={semestreHistorial}
-                onChange={(e) => {
-                  setSemestreHistorial(e.target.value);
-                  setOfertaId(null);
+              <MultiSelectDropdown
+                options={turnosDisponiblesHistorial.map((t) => ({ id: t, label: t }))}
+                selected={turnoHistorialList}
+                onChange={(next) => {
+                  setTurnoHistorialList(next.map(String));
+                  setOfertaHistorialIds([]);
                 }}
-                disabled={!carreraId || semestresDisponiblesHistorial.length === 0}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white disabled:opacity-50"
-              >
-                <option value="TODOS">-- Todos los semestres --</option>
-                {semestresDisponiblesHistorial.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
+                placeholder="-- Todos los turnos --"
+              />
             </div>
 
-            {/* Materia / Paralelo */}
+            {/* 5. Asignatura / Paralelo */}
             <div>
               <label className="mb-1 block text-xs font-black uppercase tracking-[0.15em] text-slate-500">
                 5. Asignatura / Paralelo
               </label>
-              <select
-                value={ofertaId ?? ""}
-                onChange={(e) => setOfertaId(e.target.value ? Number(e.target.value) : null)}
-                disabled={!carreraId || ofertasFiltradasHistorial.length === 0}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white disabled:opacity-50"
-              >
-                <option value="">
-                  {!carreraId
-                    ? "-- Primero selecciona una carrera --"
-                    : ofertasFiltradasHistorial.length === 0
-                      ? "-- Sin materias en este filtro --"
-                      : "-- Todas las materias --"}
-                </option>
-                {ofertasFiltradasHistorial.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.asignatura_nombre} (Grupo {o.grupo_codigo || o.grupo_nombre || "U"} · {o.turno_nombre || "—"})
-                  </option>
-                ))}
-              </select>
+              {loadingOfertasHistorial ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-400">
+                  Cargando materias...
+                </div>
+              ) : (
+                <MultiSelectDropdown
+                  options={ofertasFiltradasHistorial.map((o) => ({
+                    id: o.id,
+                    label: `${o.asignatura_nombre} (Grupo ${o.grupo_codigo || o.grupo_nombre || "U"} · ${o.turno_nombre || "—"})`,
+                  }))}
+                  selected={ofertaHistorialIds}
+                  onChange={(next) => setOfertaHistorialIds(next.map(Number))}
+                  placeholder="-- Todas las materias --"
+                />
+              )}
             </div>
           </div>
 
@@ -1825,16 +1986,6 @@ export function AsistenciasPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => load(1)}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider text-white shadow-sm hover:brightness-110 cursor-pointer"
-                style={{ background: PRIMARY }}
-              >
-                <Search size={14} />
-                <span>Buscar</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={handleLimpiarFiltrosHistorial}
                 className="flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 cursor-pointer"
                 title="Limpiar filtros"
@@ -1853,7 +2004,7 @@ export function AsistenciasPage() {
                 <span>Informe PDF</span>
               </button>
 
-              {ofertaId && (
+              {ofertaHistorialIds.length === 1 && (
                 <button
                   type="button"
                   onClick={exportarPlanilla}
@@ -2165,13 +2316,13 @@ export function AsistenciasPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleExportarReporteCsv}
-                  disabled={reporteRows.length === 0}
+                  onClick={handleExportarReporteExcel}
+                  disabled={reporteRows.length === 0 || expReporteExcel}
                   className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
-                  title="Exportar reporte a Excel/CSV"
+                  title="Exportar reporte con formato Excel (.xlsx)"
                 >
-                  <Download size={13} />
-                  <span className="hidden sm:inline">Excel/CSV</span>
+                  {expReporteExcel ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+                  <span className="hidden sm:inline">{expReporteExcel ? "Generando..." : "Excel"}</span>
                 </button>
                 <button
                   type="button"
