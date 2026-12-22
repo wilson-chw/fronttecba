@@ -3887,8 +3887,13 @@ export interface EstudianteKardexMateria {
   periodo: string;
   codigo: string;
   materia: string;
+  nombre?: string;
   nivel: string;
   nota_final?: number | null;
+  instancia?: number | null;
+  periodo_nombre?: string;
+  carrera_nombre?: string;
+  es_extra?: boolean;
   estado: "Aprobado" | "Reprobado" | "En curso" | "Convalidado" | "Baja";
   docente?: string;
   estado_inscripcion?: string;
