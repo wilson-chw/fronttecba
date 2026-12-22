@@ -39,6 +39,7 @@ import {
   fetchBecaActiva,
   fetchCarrerasLista,
   fetchEstadosEstudiante,
+  updateEstadoEstudiante,
   fetchEstudiantes,
   fetchGeneros,
   fetchInscripcionesEstudiante,
@@ -249,6 +250,35 @@ export function EstudiantesPage() {
   const [globalDestinoId, setGlobalDestinoId] = useState<number | "">("");
   const [aplicandoGlobal, setAplicandoGlobal] = useState(false);
   const [globalMensaje, setGlobalMensaje] = useState("");
+
+  // Modal de edición de nombres de estados de estudiante
+  const [modalEstadosOpen, setModalEstadosOpen] = useState(false);
+  const [editandoEstadoId, setEditandoEstadoId] = useState<number | null>(null);
+  const [editandoEstadoNombre, setEditandoEstadoNombre] = useState("");
+  const [guardandoEstado, setGuardandoEstado] = useState(false);
+  const [estadoModalError, setEstadoModalError] = useState("");
+
+  const handleGuardarNombreEstado = async (id: number) => {
+    const limpio = editandoEstadoNombre.trim();
+    if (!limpio) {
+      setEstadoModalError("El nombre del estado no puede estar vacío.");
+      return;
+    }
+    setGuardandoEstado(true);
+    setEstadoModalError("");
+    try {
+      const actualizado = await updateEstadoEstudiante(id, limpio);
+      setEstados((prev) => prev.map((e) => (e.id === actualizado.id ? actualizado : e)));
+      setEditandoEstadoId(null);
+      setEditandoEstadoNombre("");
+      showToast("Estado actualizado correctamente.", "ok");
+      void load(page);
+    } catch (err) {
+      setEstadoModalError(mensajeErrorApi(err, "No se pudo actualizar el estado."));
+    } finally {
+      setGuardandoEstado(false);
+    }
+  };
 
   const { toast, showToast } = useToast();
 
@@ -713,6 +743,20 @@ export function EstudiantesPage() {
                 Limpiar datos
               </button>
             )}
+            <button
+              type="button"
+              id="btn-gestionar-estados-estudiantes"
+              className="app-btn app-btn-secondary"
+              onClick={() => {
+                setEditandoEstadoId(null);
+                setEditandoEstadoNombre("");
+                setEstadoModalError("");
+                setModalEstadosOpen(true);
+              }}
+            >
+              <Pencil size={14} />
+              Estados
+            </button>
             <button
               type="button"
               id="btn-exportar-formato-estudiantes"
@@ -2112,6 +2156,133 @@ export function EstudiantesPage() {
                     Confirmar Cambio Masivo
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Estados de Estudiante (editar nombres) */}
+      {modalEstadosOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Estados de Estudiante</h3>
+                <p className="text-xs text-slate-500">
+                  Editá y guardá el nombre de cada estado.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalEstadosOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="max-h-[60vh] overflow-y-auto px-6 py-4 space-y-2">
+              {estadoModalError && (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {estadoModalError}
+                </p>
+              )}
+
+              {estadosOrdenados.length === 0 ? (
+                <p className="py-6 text-center text-sm text-slate-400">
+                  No hay estados registrados.
+                </p>
+              ) : (
+                estadosOrdenados.map((est) => {
+                  const enEdicion = editandoEstadoId === est.id;
+                  return (
+                    <div
+                      key={est.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5"
+                    >
+                      {enEdicion ? (
+                        <input
+                          type="text"
+                          value={editandoEstadoNombre}
+                          onChange={(e) => setEditandoEstadoNombre(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") void handleGuardarNombreEstado(est.id);
+                            if (e.key === "Escape") {
+                              setEditandoEstadoId(null);
+                              setEstadoModalError("");
+                            }
+                          }}
+                          autoFocus
+                          className="flex-1 rounded-lg border border-[#dc661f] bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-[#dc661f]/20"
+                        />
+                      ) : (
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold"
+                            style={getEstadoBadgeStyle(est.nombre)}
+                          >
+                            {est.nombre}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {enEdicion ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={guardandoEstado}
+                              onClick={() => void handleGuardarNombreEstado(est.id)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#dc661f] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#c2570f] disabled:opacity-50"
+                            >
+                              {guardandoEstado ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : (
+                                <CheckCircle2 size={13} />
+                              )}
+                              Guardar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={guardandoEstado}
+                              onClick={() => {
+                                setEditandoEstadoId(null);
+                                setEstadoModalError("");
+                              }}
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                            >
+                              Cancelar
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditandoEstadoId(est.id);
+                              setEditandoEstadoNombre(est.nombre);
+                              setEstadoModalError("");
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:border-slate-300 hover:bg-slate-100"
+                          >
+                            <Pencil size={12} />
+                            Editar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="flex justify-end border-t border-slate-100 bg-slate-50 px-6 py-3">
+              <button
+                type="button"
+                onClick={() => setModalEstadosOpen(false)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              >
+                Cerrar
               </button>
             </div>
           </div>

@@ -326,6 +326,14 @@ export async function fetchEstadosEstudiante(): Promise<{ id: number; nombre: st
   return data;
 }
 
+export async function updateEstadoEstudiante(
+  id: number,
+  nombre: string
+): Promise<{ id: number; nombre: string }> {
+  const { data } = await api.put(`/estudiantes/estados/${id}`, { nombre });
+  return data;
+}
+
 export async function fetchGeneros(): Promise<{ id: number; codigo: string; nombre: string }[]> {
   const { data } = await api.get("/estudiantes/catalogos/generos");
   return data;
