@@ -50,7 +50,7 @@ import type {
   ReporteAsistenciaAlumno,
 } from "../types/api";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api/v1";
+export const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api/v1";
 const TOKEN_KEY = "sge_tecba_token";
 const USER_KEY  = "sge_tecba_user";
 const REALTIME_URL = import.meta.env.VITE_REALTIME_URL ?? `${API_URL.replace(/\/api\/v1$/, "")}/api/v1/realtime/stream`;

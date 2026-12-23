@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, FileSpreadsheet, Search, AlertTriangle, Trash2, Loader2, X } from "lucide-react";
-import { api } from "../api/client";
+import { api, API_URL, authStorage } from "../api/client";
 import { PageHeader } from "../components/PageHeader";
 
 interface NotaFinalItem {
@@ -29,6 +29,19 @@ interface ResumenNotas {
   reprobados: number;
 }
 
+interface ImportAvance {
+  processed: number;
+  total: number;
+  insertados: number;
+  ci: string;
+  estudiante: string;
+  encontrado: boolean;
+  asignatura: string;
+  asignaturaEncontrada: boolean;
+  nota: number;
+  gestion: string;
+}
+
 export function RevisionNotasPage() {
   const [items, setItems] = useState<NotaFinalItem[]>([]);
   const [resumen, setResumen] = useState<ResumenNotas | null>(null);
@@ -42,8 +55,8 @@ export function RevisionNotasPage() {
   const [limpiando, setLimpiando] = useState(false);
   const [importando, setImportando] = useState(false);
   const [importFileName, setImportFileName] = useState("");
-  const [importProgress, setImportProgress] = useState(0);
   const [importStatus, setImportStatus] = useState("");
+  const [importAvance, setImportAvance] = useState<ImportAvance | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const loadData = useCallback(async () => {
@@ -79,42 +92,154 @@ export function RevisionNotasPage() {
   const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const formData = new FormData();
-    formData.append("file", file);
     const controller = new AbortController();
     abortControllerRef.current = controller;
     setImportando(true);
     setImportFileName(file.name);
-    setImportProgress(0);
+    setImportAvance(null);
     setImportStatus("Subiendo archivo CSV al servidor...");
     setFeedback(null);
+
+    let rafId: number | null = null;
+    const avanceActual: { valor: ImportAvance | null } = { valor: null };
+    const pintarAvance = () => {
+      rafId = null;
+      if (avanceActual.valor) setImportAvance(avanceActual.valor);
+    };
+    const programarPintado = () => {
+      if (rafId === null) rafId = requestAnimationFrame(pintarAvance);
+    };
+    const estado = {
+      resultado: null as { insertados: number; duplicados: number; total: number } | null,
+      errorServidor: null as string | null,
+    };
+    const procesarLinea = (linea: string) => {
+      if (!linea.trim()) return;
+      let evt: any;
+      try {
+        evt = JSON.parse(linea);
+      } catch {
+        return;
+      }
+      if (evt.type === "start") {
+        setImportStatus(`Cargando ${evt.total} nota(s) del archivo...`);
+        avanceActual.valor = {
+          processed: 0,
+          total: evt.total ?? 0,
+          insertados: 0,
+          ci: "",
+          estudiante: "",
+          encontrado: false,
+          asignatura: "",
+          asignaturaEncontrada: false,
+          nota: 0,
+          gestion: "",
+        };
+        programarPintado();
+      } else if (evt.type === "progress") {
+        avanceActual.valor = {
+          processed: evt.processed ?? 0,
+          total: evt.total ?? 0,
+          insertados: evt.insertados ?? 0,
+          ci: evt.ci ?? "",
+          estudiante: evt.estudiante ?? "",
+          encontrado: Boolean(evt.encontrado),
+          asignatura: evt.asignatura ?? "",
+          asignaturaEncontrada: Boolean(evt.asignatura_encontrada),
+          nota: evt.nota ?? 0,
+          gestion: evt.gestion ?? "",
+        };
+        programarPintado();
+      } else if (evt.type === "done") {
+        estado.resultado = {
+          insertados: evt.insertados ?? 0,
+          duplicados: evt.duplicados ?? 0,
+          total: evt.total ?? 0,
+        };
+      } else if (evt.type === "error") {
+        estado.errorServidor = evt.message || "Error desconocido en el servidor.";
+      }
+    };
+
     try {
-      const res = await api.post<{ insertados: number }>("/notas-finales/importar", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+      const formData = new FormData();
+      formData.append("file", file);
+      const token = authStorage.getToken();
+      const res = await fetch(`${API_URL}/notas-finales/importar`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: formData,
         signal: controller.signal,
-        onUploadProgress: (evt) => {
-          if (evt.total) {
-            const pct = Math.min(100, Math.round((evt.loaded * 100) / evt.total));
-            setImportProgress(pct);
-            if (pct >= 100) {
-              setImportStatus("Procesando y registrando notas en la base de datos...");
-            }
-          }
-        },
       });
-      setFeedback(`Importación completada: ${res.data.insertados} nota(s) nueva(s) registrada(s).`);
+
+      if (!res.ok) {
+        let detail = `Error ${res.status}`;
+        try {
+          const data = await res.json();
+          if (typeof data?.detail === "string") detail = data.detail;
+        } catch {
+          /* ignorar cuerpo no JSON */
+        }
+        if (res.status === 401) {
+          authStorage.clear();
+          window.location.href = "/login";
+        }
+        throw new Error(detail);
+      }
+      if (!res.body) {
+        throw new Error("El servidor no devolvió un flujo de progreso.");
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let idx: number;
+        while ((idx = buffer.indexOf("\n")) >= 0) {
+          const linea = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 1);
+          procesarLinea(linea);
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) procesarLinea(buffer);
+
+      if (estado.errorServidor) {
+        throw new Error(estado.errorServidor);
+      }
+      const resultado = estado.resultado;
+      if (!resultado) {
+        throw new Error("La importación no devolvió un resultado final.");
+      }
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (avanceActual.valor && avanceActual.valor.total > 0) {
+        setImportAvance({ ...avanceActual.valor, processed: avanceActual.valor.total });
+      }
+      const detalleDuplicados =
+        resultado.duplicados > 0 ? ` (${resultado.duplicados} duplicada(s) omitida(s))` : "";
+      setFeedback(
+        `Importación completada: ${resultado.insertados} nota(s) nueva(s) registrada(s)${detalleDuplicados}.`
+      );
       setPage(1);
       await loadData();
     } catch (err: any) {
-      if (err?.code === "ERR_CANCELED" || err?.name === "CanceledError" || controller.signal.aborted) {
+      if (err?.name === "AbortError" || controller.signal.aborted) {
         setFeedback("Subida cancelada por el usuario.");
       } else {
-        setFeedback("Error al importar el archivo CSV.");
+        const detalle = err instanceof Error && err.message ? ` ${err.message}` : "";
+        setFeedback(`Error al importar el archivo CSV.${detalle}`);
       }
     } finally {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       abortControllerRef.current = null;
       setImportando(false);
-      setImportProgress(0);
+      setImportAvance(null);
       setImportStatus("");
       e.target.value = "";
     }
@@ -141,6 +266,11 @@ export function RevisionNotasPage() {
       setLimpiando(false);
     }
   };
+
+  const importPct =
+    importAvance && importAvance.total > 0
+      ? Math.round((importAvance.processed * 100) / importAvance.total)
+      : 0;
 
   return (
     <div className="space-y-6">
@@ -371,20 +501,75 @@ export function RevisionNotasPage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
                 <span>{importStatus || "Procesando..."}</span>
-                <span>{importProgress}%</span>
+                <span>{importPct}%</span>
               </div>
               <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
-                  className="h-full rounded-full bg-teal-600 transition-all duration-200"
-                  style={{ width: `${Math.max(importProgress, 5)}%` }}
+                  className={`h-full rounded-full bg-teal-600 ${
+                    importAvance && importAvance.total > 0 ? "transition-all duration-200" : "animate-pulse"
+                  }`}
+                  style={{ width: `${importAvance && importAvance.total > 0 ? Math.max(importPct, 3) : 15}%` }}
                 />
               </div>
-              {importProgress >= 100 && (
-                <p className="text-[11px] text-amber-700">
-                  Archivo recibido. Esperando respuesta del servidor mientras guarda las filas...
-                </p>
+              {importAvance && importAvance.total > 0 && (
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>
+                    {importAvance.processed} de {importAvance.total} fila(s)
+                  </span>
+                  <span>{importAvance.insertados} nota(s) registrada(s)</span>
+                </div>
               )}
             </div>
+
+            {importAvance && importAvance.total > 0 && importAvance.processed > 0 && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Cargando nota de
+                    </p>
+                    <p className="truncate text-sm font-bold text-slate-800">
+                      {importAvance.encontrado
+                        ? importAvance.estudiante
+                        : `Estudiante no encontrado (CI ${importAvance.ci})`}
+                    </p>
+                    <p className="text-xs text-slate-500">CI: {importAvance.ci}</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      importAvance.encontrado
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-amber-100 text-amber-700"
+                    }`}
+                  >
+                    {importAvance.encontrado ? "Encontrado" : "No encontrado"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 border-t border-slate-200 pt-3 text-xs">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Asignatura</p>
+                    <p className="font-semibold text-slate-800">{importAvance.asignatura}</p>
+                    <span
+                      className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        importAvance.asignaturaEncontrada
+                          ? "bg-emerald-100 text-emerald-700"
+                          : "bg-amber-100 text-amber-700"
+                      }`}
+                    >
+                      {importAvance.asignaturaEncontrada ? "Encontrada" : "No encontrada"}
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Nota</p>
+                    <p className="font-mono text-sm font-bold text-slate-800">{importAvance.nota}</p>
+                    {importAvance.gestion && (
+                      <p className="text-[11px] text-slate-500">Gestión: {importAvance.gestion}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="flex justify-end pt-1">
               <button
