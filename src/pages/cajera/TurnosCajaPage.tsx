@@ -936,6 +936,8 @@ export function TurnosCajaPage() {
                   <option value="ADMISION">Admisión / Reserva</option>
                   <option value="MATRICULA">Matrícula</option>
                   <option value="OTRO">Otros Ingresos / Trámites</option>
+                  <option value="DEUDA_HISTORICA">Deuda Histórica</option>
+                  <option value="DESCUENTO">Descuentos / Condonaciones</option>
                 </select>
               </div>
 
@@ -952,6 +954,7 @@ export function TurnosCajaPage() {
                   <option value="EFECTIVO">Solo Efectivo Físico</option>
                   <option value="QR">Solo Pago QR</option>
                   <option value="TRANSFERENCIA">Solo Transferencia Bancaria</option>
+                  <option value="DESCUENTO">Solo Descuentos / Condonaciones</option>
                 </select>
               </div>
 
@@ -1057,6 +1060,7 @@ export function TurnosCajaPage() {
                       const metodo = (p.metodo_pago || "").toUpperCase();
                       const esEfectivo = metodo === "EFECTIVO" || metodo === "EFECTIVO_BS";
                       const esQr = metodo === "QR";
+                      const esDescuento = metodo === "DESCUENTO";
                       const descuentoMonto = Number(p.descuento_monto || p.descuento_aplicado || 0);
                       const tieneDescuento = descuentoMonto > 0.005;
                       const descuentoPct = Number(p.descuento_pct || 0);
@@ -1138,7 +1142,7 @@ export function TurnosCajaPage() {
                                     title="Abrir carta de autorización cargada"
                                   >
                                     <FileText className="h-3 w-3" />
-                                    Ver carta
+                                    Ver autorización
                                   </a>
                                 ) : (
                                   <p className="text-[10px] text-slate-400">Sin documento adjunto</p>
@@ -1151,21 +1155,27 @@ export function TurnosCajaPage() {
                           <td className="py-3 px-3 text-center whitespace-nowrap">
                             <span
                               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                esEfectivo
+                                esDescuento
+                                  ? "bg-violet-50 text-violet-800 border border-violet-200"
+                                  : esEfectivo
                                   ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
                                   : esQr
                                   ? "bg-sky-50 text-sky-800 border border-sky-200"
-                                  : "bg-violet-50 text-violet-800 border border-violet-200"
+                                  : "bg-slate-50 text-slate-800 border border-slate-200"
                               }`}
                             >
-                              {esEfectivo ? "💵 Efectivo" : esQr ? "📱 QR" : "🏦 Transferencia"}
+                              {esDescuento ? "🎁 Descuento" : esEfectivo ? "💵 Efectivo" : esQr ? "📱 QR" : "🏦 Transferencia"}
                             </span>
                           </td>
                           <td className="py-3 px-3 text-right whitespace-nowrap">
-                            <p className="font-black text-emerald-700 text-sm">Bs {fmtMoney(p.monto)}</p>
+                            <p className={`font-black text-sm ${esDescuento ? "text-violet-700" : "text-emerald-700"}`}>
+                              {esDescuento ? "Sin cobro" : `Bs ${fmtMoney(p.monto)}`}
+                            </p>
                             {tieneDescuento && (
                               <p className="text-[10px] text-slate-400">
-                                Subtotal Bs {fmtMoney(p.monto + descuentoMonto)}
+                                {esDescuento
+                                  ? `Descuento Bs ${fmtMoney(descuentoMonto)}`
+                                  : `Subtotal Bs ${fmtMoney(p.monto + descuentoMonto)}`}
                               </p>
                             )}
                           </td>

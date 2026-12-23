@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, FileSpreadsheet, Search, AlertTriangle, Trash2, Loader2, X } from "lucide-react";
+import { CheckCircle2, FileSpreadsheet, Search, AlertTriangle, Trash2, Loader2, Users, X } from "lucide-react";
 import { api, API_URL, authStorage } from "../api/client";
 import { PageHeader } from "../components/PageHeader";
 
@@ -27,6 +27,7 @@ interface ResumenNotas {
   sin_asignatura: number;
   aprobados: number;
   reprobados: number;
+  abandonos: number;
 }
 
 interface ImportAvance {
@@ -40,6 +41,33 @@ interface ImportAvance {
   asignaturaEncontrada: boolean;
   nota: number;
   gestion: string;
+  estado: string;
+}
+
+interface EstudiantePreview {
+  total_estudiantes: number;
+  ya_registrados: number;
+  no_registrados: number;
+  notas_sin_estudiante: number;
+  por_carrera: { carrera: string; cantidad: number }[];
+  por_estado: { estado: string; cantidad: number }[];
+  muestra: {
+    ci: string;
+    nombre: string;
+    codigo_estudiante: string | null;
+    carrera: string;
+    estado: string;
+  }[];
+}
+
+interface EstudianteRegistroResultado {
+  ok: boolean;
+  total_estudiantes: number;
+  ya_registrados: number;
+  creados: number;
+  codigos_omitidos: number;
+  notas_vinculadas: number;
+  errores: string[];
 }
 
 export function RevisionNotasPage() {
@@ -58,6 +86,12 @@ export function RevisionNotasPage() {
   const [importStatus, setImportStatus] = useState("");
   const [importAvance, setImportAvance] = useState<ImportAvance | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const [studentFile, setStudentFile] = useState<File | null>(null);
+  const [studentPreview, setStudentPreview] = useState<EstudiantePreview | null>(null);
+  const [studentPreviewLoading, setStudentPreviewLoading] = useState(false);
+  const [studentModalOpen, setStudentModalOpen] = useState(false);
+  const [studentRegistering, setStudentRegistering] = useState(false);
+  const [studentResult, setStudentResult] = useState<EstudianteRegistroResultado | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -97,7 +131,7 @@ export function RevisionNotasPage() {
     setImportando(true);
     setImportFileName(file.name);
     setImportAvance(null);
-    setImportStatus("Subiendo archivo CSV al servidor...");
+    setImportStatus("Subiendo archivo al servidor...");
     setFeedback(null);
 
     let rafId: number | null = null;
@@ -134,6 +168,7 @@ export function RevisionNotasPage() {
           asignaturaEncontrada: false,
           nota: 0,
           gestion: "",
+          estado: "",
         };
         programarPintado();
       } else if (evt.type === "progress") {
@@ -148,6 +183,7 @@ export function RevisionNotasPage() {
           asignaturaEncontrada: Boolean(evt.asignatura_encontrada),
           nota: evt.nota ?? 0,
           gestion: evt.gestion ?? "",
+          estado: evt.estado ?? "",
         };
         programarPintado();
       } else if (evt.type === "done") {
@@ -233,7 +269,7 @@ export function RevisionNotasPage() {
         setFeedback("Subida cancelada por el usuario.");
       } else {
         const detalle = err instanceof Error && err.message ? ` ${err.message}` : "";
-        setFeedback(`Error al importar el archivo CSV.${detalle}`);
+        setFeedback(`Error al importar el archivo.${detalle}`);
       }
     } finally {
       if (rafId !== null) cancelAnimationFrame(rafId);
@@ -267,6 +303,97 @@ export function RevisionNotasPage() {
     }
   };
 
+  const handleSelectStudentExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setStudentFile(file);
+    setStudentPreview(null);
+    setStudentResult(null);
+    setStudentPreviewLoading(true);
+    setStudentModalOpen(true);
+    setFeedback(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const token = authStorage.getToken();
+      const res = await fetch(`${API_URL}/notas-finales/estudiantes/preview`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: formData,
+      });
+      if (!res.ok) {
+        let detail = `Error ${res.status}`;
+        try {
+          const data = await res.json();
+          if (typeof data?.detail === "string") detail = data.detail;
+        } catch {
+          /* ignorar cuerpo no JSON */
+        }
+        if (res.status === 401) {
+          authStorage.clear();
+          window.location.href = "/login";
+        }
+        throw new Error(detail);
+      }
+      const data = (await res.json()) as EstudiantePreview;
+      setStudentPreview(data);
+    } catch (err) {
+      const detalle = err instanceof Error && err.message ? ` ${err.message}` : "";
+      setFeedback(`Error al analizar el archivo de estudiantes.${detalle}`);
+      setStudentModalOpen(false);
+    } finally {
+      setStudentPreviewLoading(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleRegistrarEstudiantes = async () => {
+    if (!studentFile) return;
+    setStudentRegistering(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", studentFile);
+      const token = authStorage.getToken();
+      const res = await fetch(`${API_URL}/notas-finales/estudiantes/registrar`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: formData,
+      });
+      if (!res.ok) {
+        let detail = `Error ${res.status}`;
+        try {
+          const data = await res.json();
+          if (typeof data?.detail === "string") detail = data.detail;
+        } catch {
+          /* ignorar cuerpo no JSON */
+        }
+        if (res.status === 401) {
+          authStorage.clear();
+          window.location.href = "/login";
+        }
+        throw new Error(detail);
+      }
+      const data = (await res.json()) as EstudianteRegistroResultado;
+      setStudentResult(data);
+      setStudentPreview(null);
+      setPage(1);
+      await loadData();
+    } catch (err) {
+      const detalle = err instanceof Error && err.message ? ` ${err.message}` : "";
+      setFeedback(`Error al registrar estudiantes.${detalle}`);
+    } finally {
+      setStudentRegistering(false);
+    }
+  };
+
+  const cerrarStudentModal = () => {
+    if (studentRegistering) return;
+    setStudentModalOpen(false);
+    setStudentPreview(null);
+    setStudentResult(null);
+    setStudentFile(null);
+  };
+
   const importPct =
     importAvance && importAvance.total > 0
       ? Math.round((importAvance.processed * 100) / importAvance.total)
@@ -277,7 +404,7 @@ export function RevisionNotasPage() {
       <PageHeader
         eyebrow="Control Académico"
         title="Revisión de Notas"
-        description="Verifica las notas finales importadas, su emparejamiento con estudiantes y asignaturas, o carga nuevos lotes CSV."
+        description="Verifica las notas finales importadas, su emparejamiento con estudiantes y asignaturas. Puedes importar notas desde CSV/Excel (.xlsx) o cargar el Excel kinterno para registrar a los estudiantes faltantes y vincular sus notas."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -289,10 +416,20 @@ export function RevisionNotasPage() {
               <Trash2 className="h-4 w-4" />
               {limpiando ? "Eliminando..." : "Limpiar notas"}
             </button>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700">
+              <Users className="h-4 w-4" />
+              Cargar estudiantes
+              <input
+                type="file"
+                accept=".xlsx,.xlsm"
+                onChange={(e) => void handleSelectStudentExcel(e)}
+                className="hidden"
+              />
+            </label>
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-700">
               <FileSpreadsheet className="h-4 w-4" />
-              Importar CSV
-              <input type="file" accept=".csv" onChange={handleImportCsv} className="hidden" />
+              Importar CSV / Excel
+              <input type="file" accept=".csv,.xlsx,.xlsm" onChange={handleImportCsv} className="hidden" />
             </label>
           </div>
         }
@@ -305,7 +442,7 @@ export function RevisionNotasPage() {
       )}
 
       {resumen && (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
           <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
             <p className="text-[11px] font-bold uppercase text-slate-400">Total Cargadas</p>
             <p className="mt-1 text-xl font-black text-slate-800">{resumen.total}</p>
@@ -329,6 +466,10 @@ export function RevisionNotasPage() {
           <div className="rounded-2xl border border-red-200 bg-red-50 p-3.5">
             <p className="text-[11px] font-bold uppercase text-red-600">Reprobados</p>
             <p className="mt-1 text-xl font-black text-red-800">{resumen.reprobados}</p>
+          </div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
+            <p className="text-[11px] font-bold uppercase text-amber-600">Abandonos</p>
+            <p className="mt-1 text-xl font-black text-amber-800">{resumen.abandonos ?? 0}</p>
           </div>
         </div>
       )}
@@ -359,6 +500,7 @@ export function RevisionNotasPage() {
             <option value="">Todos los estados</option>
             <option value="APROBADO">Aprobado</option>
             <option value="REPROBADO">Reprobado</option>
+            <option value="ABANDONO">Abandono</option>
           </select>
           <select
             value={emparejamiento}
@@ -427,7 +569,9 @@ export function RevisionNotasPage() {
                           className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${
                             n.estado === "APROBADO"
                               ? "bg-emerald-50 text-emerald-700"
-                              : "bg-red-50 text-red-700"
+                              : n.estado === "ABANDONO"
+                                ? "bg-amber-50 text-amber-700"
+                                : "bg-red-50 text-red-700"
                           }`}
                         >
                           {n.estado}
@@ -475,6 +619,173 @@ export function RevisionNotasPage() {
         </div>
       </div>
 
+      {studentModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                  {studentPreviewLoading || studentRegistering ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    <Users className="h-5 w-5" />
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Cargar estudiantes del Excel</h3>
+                  <p className="text-xs text-slate-500 truncate max-w-[280px]">{studentFile?.name}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={cerrarStudentModal}
+                disabled={studentRegistering}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-40"
+                title="Cerrar"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {studentPreviewLoading ? (
+              <p className="text-sm text-slate-600">Analizando estudiantes del archivo...</p>
+            ) : studentResult ? (
+              <div className="space-y-3">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 space-y-1">
+                  <p className="font-bold">Proceso completado</p>
+                  <p>
+                    Se registraron <b>{studentResult.creados}</b> estudiante(s) nuevo(s).
+                  </p>
+                  <p>
+                    Se vincularon <b>{studentResult.notas_vinculadas}</b> nota(s) con su estudiante.
+                  </p>
+                  {studentResult.codigos_omitidos > 0 && (
+                    <p className="text-amber-700">
+                      {studentResult.codigos_omitidos} estudiante(s) quedaron sin código porque el código
+                      original ya estaba en uso.
+                    </p>
+                  )}
+                </div>
+                {studentResult.errores.length > 0 && (
+                  <div className="max-h-28 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                    {studentResult.errores.map((msg, i) => (
+                      <p key={i}>{msg}</p>
+                    ))}
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={cerrarStudentModal}
+                    className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            ) : studentPreview ? (
+              <div className="space-y-4">
+                <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+                  <p>
+                    En este Excel hay <b>{studentPreview.total_estudiantes}</b> estudiante(s) único(s):{" "}
+                    <b>{studentPreview.ya_registrados}</b> ya están registrado(s) y{" "}
+                    <b className={studentPreview.no_registrados > 0 ? "text-amber-700" : "text-emerald-700"}>
+                      {studentPreview.no_registrados}
+                    </b>{" "}
+                    no están registrado(s).
+                  </p>
+                  {studentPreview.no_registrados > 0 && studentPreview.notas_sin_estudiante > 0 && (
+                    <p>
+                      Esos estudiantes tienen <b>{studentPreview.notas_sin_estudiante}</b> nota(s) cargada(s) sin
+                      emparejar. ¿Registramos a los {studentPreview.no_registrados} estudiantes nuevos y vinculamos sus
+                      notas?
+                    </p>
+                  )}
+                  {studentPreview.no_registrados > 0 && studentPreview.notas_sin_estudiante === 0 && (
+                    <p>¿Registramos a los {studentPreview.no_registrados} estudiantes nuevos del archivo?</p>
+                  )}
+                </div>
+
+                {studentPreview.no_registrados > 0 && (
+                  <>
+                    <div className="flex flex-wrap gap-1.5">
+                      {studentPreview.por_estado.map((x) => (
+                        <span
+                          key={x.estado}
+                          className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700"
+                        >
+                          {x.estado}: {x.cantidad}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="max-h-44 overflow-y-auto rounded-xl border border-slate-200">
+                      <table className="w-full text-left text-[11px]">
+                        <thead className="bg-slate-50 text-[10px] uppercase text-slate-500">
+                          <tr>
+                            <th className="px-3 py-2">CI</th>
+                            <th className="px-3 py-2">Estudiante</th>
+                            <th className="px-3 py-2">Carrera</th>
+                            <th className="px-3 py-2">Estado</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {studentPreview.muestra.map((s) => (
+                            <tr key={s.ci}>
+                              <td className="px-3 py-1.5 font-mono text-slate-600">{s.ci}</td>
+                              <td className="px-3 py-1.5 font-semibold text-slate-800">{s.nombre || "—"}</td>
+                              <td className="px-3 py-1.5 text-slate-500">{s.carrera}</td>
+                              <td className="px-3 py-1.5 text-slate-500">{s.estado}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {studentPreview.no_registrados > studentPreview.muestra.length && (
+                      <p className="text-[11px] text-slate-400">
+                        Mostrando {studentPreview.muestra.length} de {studentPreview.no_registrados} estudiantes no
+                        registrados.
+                      </p>
+                    )}
+                  </>
+                )}
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={cerrarStudentModal}
+                    disabled={studentRegistering}
+                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+                  {studentPreview.no_registrados > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleRegistrarEstudiantes()}
+                      disabled={studentRegistering}
+                      className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      {studentRegistering && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      {studentRegistering
+                        ? "Registrando..."
+                        : `Sí, registrar ${studentPreview.no_registrados} estudiante(s)`}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={cerrarStudentModal}
+                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                    >
+                      Cerrar
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+
       {importando && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
@@ -484,7 +795,7 @@ export function RevisionNotasPage() {
                   <Loader2 className="h-5 w-5 animate-spin" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900">Importando notas CSV</h3>
+                  <h3 className="text-base font-black text-slate-900">Importando notas</h3>
                   <p className="text-xs text-slate-500 truncate max-w-[240px]">{importFileName}</p>
                 </div>
               </div>
@@ -531,7 +842,9 @@ export function RevisionNotasPage() {
                     <p className="truncate text-sm font-bold text-slate-800">
                       {importAvance.encontrado
                         ? importAvance.estudiante
-                        : `Estudiante no encontrado (CI ${importAvance.ci})`}
+                        : importAvance.estudiante
+                          ? `${importAvance.estudiante} (no registrado)`
+                          : `Estudiante no encontrado (CI ${importAvance.ci})`}
                     </p>
                     <p className="text-xs text-slate-500">CI: {importAvance.ci}</p>
                   </div>
@@ -565,6 +878,9 @@ export function RevisionNotasPage() {
                     <p className="font-mono text-sm font-bold text-slate-800">{importAvance.nota}</p>
                     {importAvance.gestion && (
                       <p className="text-[11px] text-slate-500">Gestión: {importAvance.gestion}</p>
+                    )}
+                    {importAvance.estado && (
+                      <p className="text-[11px] text-slate-500">Estado: {importAvance.estado}</p>
                     )}
                   </div>
                 </div>

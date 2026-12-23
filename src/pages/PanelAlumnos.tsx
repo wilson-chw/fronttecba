@@ -96,6 +96,7 @@ function descargarBlob(blob: Blob, nombre: string) {
 
 function estadoEstudianteClasses(codigo?: string | null, nombre?: string | null) {
   const value = `${codigo ?? ""} ${nombre ?? ""}`.toUpperCase();
+  if (value.includes("INACTIV")) return "border-slate-200 bg-slate-50 text-slate-600";
   if (value.includes("ACTIV")) return "border-emerald-200 bg-emerald-50 text-emerald-700";
   if (value.includes("INSCRIT") || value.includes("PREINSCRIT")) return "border-sky-200 bg-sky-50 text-sky-700";
   if (value.includes("INTERESAD") || value.includes("PENDIENTE")) return "border-amber-200 bg-amber-50 text-amber-700";
@@ -109,6 +110,7 @@ function estadoMateriaClasses(estado?: string | null) {
   const value = (estado ?? "").toUpperCase();
   if (value === "APROBADO") return "border-emerald-200 bg-emerald-50 text-emerald-700";
   if (value === "REPROBADO") return "border-red-200 bg-red-50 text-red-700";
+  if (value === "ABANDONO") return "border-amber-200 bg-amber-50 text-amber-700";
   return "border-slate-200 bg-slate-50 text-slate-500";
 }
 

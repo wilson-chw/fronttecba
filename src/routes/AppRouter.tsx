@@ -74,6 +74,7 @@ import { LicenciasPage } from "../pages/Licencias";
 import { RevisionNotasPage } from "../pages/RevisionNotas";
 import { EstadoEstudiantePage } from "../pages/EstadoEstudiante";
 import { ControlEntregasPage } from "../pages/ControlEntregas";
+import { MiPerfilUsuarioPage } from "../pages/MiPerfilUsuario";
 
 function ProtectedRoute() {
   const { isAuthenticated } = useAuth();
@@ -154,6 +155,7 @@ export function AppRouter() {
             <Route path="/docente/calificaciones" element={<CalificacionesPage />} />
             <Route path="/docente/asignacion-notas" element={<AsignacionNotasDocentePage />} />
             <Route path="/docente/desglose-notas" element={<AsignacionNotasDocentePage />} />
+            <Route path="/docente/perfil" element={<MiPerfilUsuarioPage />} />
           </Route>
         </Route>
 
@@ -169,6 +171,7 @@ export function AppRouter() {
             <Route path="/secretaria/licencias" element={<LicenciasPage />} />
             <Route path="/secretaria/estado-estudiante" element={<EstadoEstudiantePage />} />
             <Route path="/secretaria/control-entregas"  element={<ControlEntregasPage />} />
+            <Route path="/secretaria/perfil" element={<MiPerfilUsuarioPage />} />
           </Route>
         </Route>
 
@@ -191,6 +194,7 @@ export function AppRouter() {
             <Route path="/cajera/pagos-plan/:planId" element={<PagoPlanDetalleCajeraPage />} />
             <Route path="/cajera/pagos-plan/:planId/historial" element={<HistorialPagosPlanCajeraPage />} />
             <Route path="/cajera/mis-reportes"    element={<ReportesCobroCajeraPage />} />
+            <Route path="/cajera/perfil"          element={<MiPerfilUsuarioPage />} />
           </Route>
           {/* Rutas reservadas para ADMIN_CAJERA y ADMIN */}
           <Route element={<RolGuard allowed={[ROLE_ADMIN_CAJERA, ROLE_ADMIN]} />}>
@@ -238,6 +242,7 @@ export function AppRouter() {
             <Route path="/admin/revision-notas" element={<RevisionNotasPage />} />
             <Route path="/admin/estado-estudiante" element={<EstadoEstudiantePage />} />
             <Route path="/admin/control-entregas"  element={<ControlEntregasPage />} />
+            <Route path="/admin/perfil"            element={<MiPerfilUsuarioPage />} />
           </Route>
 
           <Route element={<RolGuard allowed={[ROLE_ADMIN]} />}>

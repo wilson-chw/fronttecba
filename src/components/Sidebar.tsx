@@ -11,6 +11,7 @@ import {
   UserCheck,
   UserCog,
   UserMinus,
+  UserRound,
   UserSquare2,
   WalletCards,
 } from "lucide-react";
@@ -37,6 +38,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Principal",
     items: [
       { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard, roles: [ROLE_ADMIN, ROLE_DIRECCION] },
+      { label: "Mi perfil", path: "/admin/perfil", icon: UserRound, roles: [ROLE_ADMIN, ROLE_ASISTENTE_ACADEMICO] },
     ],
   },
   {

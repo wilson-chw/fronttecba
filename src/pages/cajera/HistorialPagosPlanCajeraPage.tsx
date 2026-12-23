@@ -20,6 +20,7 @@ import {
   descargarHistorialPagosPlan,
   fetchPagosPlan,
   fetchPlanPago,
+  resolveUploadUrl,
   type PagoPlanHistorial,
   type PlanPagoGuardado,
 } from "../../api/client";
@@ -43,6 +44,7 @@ type GrupoPago = {
   registrado_por: string;
   pagos: PagoPlanHistorial[];
   total: number;
+  descuentoTotal: number;
 };
 
 function agruparPagos(pagos: PagoPlanHistorial[]): GrupoPago[] {
@@ -53,6 +55,7 @@ function agruparPagos(pagos: PagoPlanHistorial[]): GrupoPago[] {
     if (existente) {
       existente.pagos.push(pago);
       existente.total += Number(pago.monto);
+      existente.descuentoTotal += Number(pago.descuento_aplicado || 0);
       continue;
     }
     mapa.set(clave, {
@@ -65,6 +68,7 @@ function agruparPagos(pagos: PagoPlanHistorial[]): GrupoPago[] {
       registrado_por: pago.registrado_por_nombre || "—",
       pagos: [pago],
       total: Number(pago.monto),
+      descuentoTotal: Number(pago.descuento_aplicado || 0),
     });
   }
   for (const grupo of mapa.values()) {
@@ -141,14 +145,14 @@ export function HistorialPagosPlanCajeraPage() {
     [pagos],
   );
 
-  const descargarGrupo = async (grupo: string) => {
-    setDescargandoGrupo(grupo);
+  const descargarGrupo = async (grupo: GrupoPago) => {
+    setDescargandoGrupo(grupo.grupo);
     try {
-      const blob = await descargarComprobantePago(grupo);
+      const blob = await descargarComprobantePago(grupo.grupo, grupo.descuentoTotal > 0);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `Comprobante_${grupo}.pdf`;
+      anchor.download = `Comprobante_${grupo.grupo}.pdf`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -333,31 +337,73 @@ export function HistorialPagosPlanCajeraPage() {
                     </td>
                     <td className="px-2 py-3">
                       <div className="space-y-1">
-                        {grupo.pagos.map((pago) => (
-                          <div key={pago.numero_recibo} className="flex items-baseline justify-between gap-4">
-                            <span className="text-[11px] font-semibold text-slate-700">{pago.descripcion}</span>
-                            <span className="shrink-0 text-[10px] font-bold text-slate-500">Bs {fmt(pago.monto)}</span>
-                          </div>
-                        ))}
+                        {grupo.pagos.map((pago) => {
+                          const autorizacionUrl = resolveUploadUrl(pago.descuento_documento_url);
+                          return (
+                            <div key={pago.numero_recibo} className="flex items-baseline justify-between gap-4">
+                              <div className="min-w-0">
+                                <span className="text-[11px] font-semibold text-slate-700">
+                                  {pago.descripcion}
+                                  {pago.es_descuento && (
+                                    <span className="ml-1.5 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[9px] font-black uppercase text-violet-700">
+                                      Descuento
+                                    </span>
+                                  )}
+                                </span>
+                                {autorizacionUrl && (
+                                  <a
+                                    href={autorizacionUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="mt-0.5 block text-[9.5px] font-bold text-violet-700 underline hover:text-violet-900"
+                                  >
+                                    Ver PDF de autorización
+                                  </a>
+                                )}
+                              </div>
+                              <span className="shrink-0 text-[10px] font-bold text-slate-500">
+                                {pago.monto > 0 && `Bs ${fmt(pago.monto)}`}
+                                {Number(pago.descuento_aplicado || 0) > 0 && (
+                                  <span className="ml-2 text-violet-700">
+                                    {pago.es_descuento ? "− Bs " : "Desc. − Bs "}
+                                    {fmt(Number(pago.descuento_aplicado))}
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                          );
+                        })}
                       </div>
                     </td>
                     <td className="px-2 py-3">
-                      <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                        grupo.metodo === "DESCUENTO"
+                          ? "border-violet-200 bg-violet-50 text-violet-700"
+                          : "border-slate-200 bg-slate-50 text-slate-600"
+                      }`}>
                         {grupo.metodo}
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-2 py-3 font-mono text-[10px] text-slate-500">{grupo.grupo}</td>
                     <td className="whitespace-nowrap px-2 py-3 text-[11px] text-slate-600">{grupo.registrado_por}</td>
-                    <td className="px-2 py-3 text-right text-xs font-black text-emerald-700">Bs {fmt(grupo.total)}</td>
+                    <td className="px-2 py-3 text-right text-xs font-black text-emerald-700">
+                      {grupo.total > 0 && <span className="block">Bs {fmt(grupo.total)}</span>}
+                      {grupo.descuentoTotal > 0 && (
+                        <span className="block text-[10px] font-bold text-violet-700">
+                          Descuento − Bs {fmt(grupo.descuentoTotal)}
+                        </span>
+                      )}
+                      {grupo.total <= 0 && grupo.descuentoTotal <= 0 && <span className="block">Bs 0.00</span>}
+                    </td>
                     <td className="px-4 py-3 text-right">
                       <button
                         type="button"
-                        onClick={() => void descargarGrupo(grupo.grupo)}
+                        onClick={() => void descargarGrupo(grupo)}
                         disabled={descargandoGrupo === grupo.grupo}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                       >
                         <Download size={11} />
-                        {descargandoGrupo === grupo.grupo ? "..." : "Comprobante"}
+                        {descargandoGrupo === grupo.grupo ? "..." : grupo.metodo === "DESCUENTO" ? "Constancia" : "Comprobante"}
                       </button>
                     </td>
                   </tr>

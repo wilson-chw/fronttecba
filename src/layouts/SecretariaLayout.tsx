@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import { useAuth } from "../hooks/AuthProvider";
-import { Award, LayoutDashboard, Users, BookMarked, CalendarRange, ClipboardList, UserCheck, UserMinus, LogOut } from "lucide-react";
+import { Award, LayoutDashboard, Users, BookMarked, CalendarRange, ClipboardList, UserCheck, UserMinus, LogOut, UserRound } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { getUserRoleCode } from "../auth/roles";
 import logo from "../img/Logo.png";
@@ -29,6 +29,7 @@ const navItems = [
   { label: "Reporte Abandono", path: "/secretaria/reporte-abandono", icon: UserMinus       },
   { label: "Estado de Estudiante", path: "/secretaria/estado-estudiante", icon: UserCheck },
   { label: "Control de Entregas",  path: "/secretaria/control-entregas",  icon: CalendarRange },
+  { label: "Mi perfil",        path: "/secretaria/perfil",           icon: UserRound       },
 ];
 
 export function SecretariaLayout() {

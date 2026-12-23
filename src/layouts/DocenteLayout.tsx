@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 import { useAuth } from "../hooks/AuthProvider";
-import { Award, BookOpen, LayoutDashboard, CalendarDays, LogOut } from "lucide-react";
+import { Award, BookOpen, LayoutDashboard, CalendarDays, LogOut, UserRound } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { getUserRoleCode } from "../auth/roles";
 import logo from "../img/Logo.png";
@@ -25,6 +25,7 @@ const navItems = [
   { label: "Mi Horario",      path: "/docente/horario",        icon: CalendarDays    },
   { label: "Notas Finales",   path: "/docente/calificaciones", icon: Award           },
   { label: "Desglose de Notas", path: "/docente/desglose-notas", icon: Award         },
+  { label: "Mi perfil",       path: "/docente/perfil",         icon: UserRound       },
 ];
 
 export function DocenteLayout() {

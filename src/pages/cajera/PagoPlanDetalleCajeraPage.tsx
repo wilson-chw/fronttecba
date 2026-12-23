@@ -445,28 +445,32 @@ export function PagoPlanDetalleCajeraPage() {
   const aplicarDescuentoPct = (value: number) => {
     const pct = Math.min(100, Math.max(0, Number(value) || 0));
     setDescuentoPct(pct);
-    const pendientes = items.filter((item) => pendienteDe(item) > 0);
+    const seleccionadosPendientes = items
+      .filter((item) => seleccionados.has(item.id) && pendienteDe(item) > 0)
+      .sort((a, b) => a.id - b.id);
+
+    if (seleccionadosPendientes.length === 0) {
+      setMontos({});
+      return;
+    }
 
     if (pct <= 0) {
       const init: FormState = {};
-      for (const item of pendientes) {
-        if (seleccionados.has(item.id)) {
-          const pend = pendienteDe(item);
-          init[item.id] = pend > 0 ? pend.toFixed(2) : "";
-        }
+      for (const item of seleccionadosPendientes) {
+        const pend = pendienteDe(item);
+        init[item.id] = pend > 0 ? pend.toFixed(2) : "";
       }
       setMontos(init);
       return;
     }
 
-    const ids = pendientes.map((item) => item.id).sort((a, b) => a - b);
-    setSeleccionados(new Set(ids));
-    const subtotal = pendientes.reduce((sum, item) => sum + pendienteDe(item), 0);
+    const ids = seleccionadosPendientes.map((item) => item.id);
+    const subtotal = seleccionadosPendientes.reduce((sum, item) => sum + pendienteDe(item), 0);
     const descuentoTotal = Math.round(subtotal * pct) / 100;
     const shares: Record<number, number> = {};
     let acumulado = 0;
     ids.forEach((id, index) => {
-      const item = pendientes.find((i) => i.id === id)!;
+      const item = seleccionadosPendientes.find((i) => i.id === id)!;
       const pend = pendienteDe(item);
       let share = index === ids.length - 1
         ? descuentoTotal - acumulado
@@ -482,7 +486,7 @@ export function PagoPlanDetalleCajeraPage() {
       Math.round((descuentoTotal - Object.values(shares).reduce((a, b) => a + b, 0)) * 100) / 100;
     for (const id of [...ids].reverse()) {
       if (Math.abs(diferencia) < 0.005) break;
-      const item = pendientes.find((i) => i.id === id)!;
+      const item = seleccionadosPendientes.find((i) => i.id === id)!;
       const pend = pendienteDe(item);
       if (diferencia > 0) {
         const disponible = Math.max(0, pend - shares[id]);
@@ -496,7 +500,7 @@ export function PagoPlanDetalleCajeraPage() {
       }
     }
     const init: FormState = {};
-    for (const item of pendientes) {
+    for (const item of seleccionadosPendientes) {
       init[item.id] = Math.max(0, pendienteDe(item) - (shares[item.id] || 0)).toFixed(2);
     }
     setMontos(init);
@@ -526,12 +530,13 @@ export function PagoPlanDetalleCajeraPage() {
       return;
     }
     if (descuentoPct > 0) {
-      const pendientes = items.filter((item) => pendienteDe(item) > 0);
-      if (pendientes.some((item) => !seleccionados.has(item.id))) {
-        setPagoError("El descuento por pago total requiere seleccionar todas las cuotas pendientes.");
-        return;
-      }
-      const totalPagar = pendientes.reduce((sum, item) => sum + Number(montos[item.id] || 0), 0);
+      const pendientesSeleccionados = items.filter(
+        (item) => seleccionados.has(item.id) && pendienteDe(item) > 0,
+      );
+      const totalPagar = pendientesSeleccionados.reduce(
+        (sum, item) => sum + Number(montos[item.id] || 0),
+        0,
+      );
       if (Math.abs(totalPagar - totalConDescuento) > 0.05) {
         setPagoError("El total a cobrar no coincide con el descuento aplicado. Volvé a ingresar el porcentaje.");
         return;
@@ -1594,13 +1599,13 @@ export function PagoPlanDetalleCajeraPage() {
                 </div>
               </div>
 
-              {/* Descuento por pago total */}
+              {/* Descuento sobre las cuotas seleccionadas */}
               <div className="rounded-xl border-2 border-violet-200 bg-violet-50/70 p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Tag size={14} className="text-violet-700" />
                     <p className="text-[10px] font-black uppercase tracking-wider text-violet-800">
-                      Descuento por pago total
+                      Descuento sobre cuotas seleccionadas
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -1618,7 +1623,7 @@ export function PagoPlanDetalleCajeraPage() {
                   </div>
                 </div>
                 <p className="text-[10px] text-slate-600">
-                  Se aplica a todas las cuotas pendientes.{" "}
+                  Se aplica solo a las cuotas seleccionadas (1 o varias).{" "}
                   {descuentoPct > 0
                     ? `Descuento: Bs ${fmt(descuentoMonto)} · Total a pagar: Bs ${fmt(totalConDescuento)}`
                     : "Dejá 0 si no corresponde descuento."}

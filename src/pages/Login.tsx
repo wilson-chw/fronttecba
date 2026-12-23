@@ -136,7 +136,7 @@ export function LoginPage() {
 
           <form onSubmit={handleSubmit} className="login-form" noValidate>
             <div className="login-field-group">
-              <label htmlFor="username" className="login-label">Correo (docentes) o usuario</label>
+              <label htmlFor="username" className="login-label">Correo institucional (docentes) o usuario</label>
               <div className="login-input-wrapper">
                 <User size={17} className="login-field-icon" />
                 <input
@@ -146,7 +146,7 @@ export function LoginPage() {
                     setUsername(e.target.value);
                     clearError();
                   }}
-                  placeholder="Correo registrado del docente o usuario"
+                  placeholder="Correo institucional del docente o usuario"
                   autoComplete="username"
                   required
                   className={`login-input login-input-with-icon${username ? " filled" : ""}${
@@ -157,7 +157,7 @@ export function LoginPage() {
             </div>
 
             <div className="login-field-group">
-              <label htmlFor="password" className="login-label">C.I. (docentes) o contraseña</label>
+              <label htmlFor="password" className="login-label">Contraseña</label>
               <div className="login-input-wrapper">
                 <Lock size={17} className="login-field-icon" />
                 <input
@@ -169,7 +169,7 @@ export function LoginPage() {
                     setPassword(e.target.value);
                     clearError();
                   }}
-                  placeholder="C.I. del docente o contraseña"
+                  placeholder="Contraseña"
                   autoComplete="current-password"
                   required
                   className={`login-input login-input-with-icon login-input-password${
@@ -189,7 +189,7 @@ export function LoginPage() {
             </div>
 
             <p style={{ margin: "-8px 0 0", color: "#94a3b8", fontSize: 11, lineHeight: 1.5 }}>
-              Docentes: ingresen con el correo registrado y su C.I. como contraseña.
+              Docentes: ingresen con su correo institucional. La contraseña inicial es ese mismo correo y pueden cambiarla en Mi perfil.
             </p>
 
             {error && (

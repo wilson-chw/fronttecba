@@ -46,6 +46,7 @@ import type {
   Rol,
   SesionResumen,
   TokenResponse,
+  UserSummary,
   Usuario,
   ReporteAsistenciaAlumno,
 } from "../types/api";
@@ -101,6 +102,11 @@ export const authStorage = {
     const raw = localStorage.getItem(USER_KEY);
     return raw ? JSON.parse(raw) : null;
   },
+  updateUser: (patch: Partial<UserSummary>) => {
+    const current = authStorage.getUser();
+    if (!current) return;
+    localStorage.setItem(USER_KEY, JSON.stringify({ ...current, ...patch }));
+  },
 };
 
 export function getRealtimeUrl(): string {
@@ -111,6 +117,39 @@ export async function login(payload: LoginPayload): Promise<TokenResponse> {
   const { data } = await api.post<TokenResponse>("/auth/login", payload);
   authStorage.setSession(data);
   return data;
+}
+
+export interface MiPerfilUsuario {
+  id: number;
+  nombre_usuario: string;
+  nombre_completo: string;
+  correo: string | null;
+  activo: boolean;
+  rol_codigo: string | null;
+  rol_nombre: string | null;
+}
+
+export interface MiPerfilUpdatePayload {
+  nombre_usuario?: string;
+  nombre_completo?: string;
+  correo?: string | null;
+}
+
+export async function fetchMiPerfil(): Promise<MiPerfilUsuario> {
+  const { data } = await api.get<MiPerfilUsuario>("/auth/me");
+  return data;
+}
+
+export async function actualizarMiPerfil(payload: MiPerfilUpdatePayload): Promise<MiPerfilUsuario> {
+  const { data } = await api.put<MiPerfilUsuario>("/auth/me", payload);
+  return data;
+}
+
+export async function cambiarMiPassword(payload: {
+  password_actual: string;
+  password_nueva: string;
+}): Promise<void> {
+  await api.put("/auth/me/password", payload);
 }
 
 export async function uploadImportFile(file: File): Promise<ImportacionResultado> {
@@ -1569,6 +1608,24 @@ export async function deleteDocente(id: number): Promise<void> {
 
 export async function cambiarUsuarioDocente(id: number, nuevo_usuario: string): Promise<void> {
   await api.post(`/docentes/${id}/cambiar-usuario`, { nuevo_usuario });
+}
+
+export interface CredencialesDocente {
+  docente_id: number;
+  nombre_completo: string;
+  usuario: string;
+  correo: string | null;
+  password_es_inicial: boolean;
+  password_visible: string | null;
+}
+
+export async function fetchCredencialesDocente(id: number): Promise<CredencialesDocente> {
+  const { data } = await api.get<CredencialesDocente>(`/docentes/${id}/credenciales`);
+  return data;
+}
+
+export async function cambiarPasswordDocente(id: number, nueva_password: string): Promise<void> {
+  await api.post(`/docentes/${id}/reset-password`, { nueva_password });
 }
 
 export async function sincronizarDocentes(): Promise<{ sincronizados: number; mensaje: string }> {
@@ -3468,12 +3525,15 @@ export interface PagoPlanHistorial {
   concepto: string;
   descripcion: string;
   monto: number;
+  descuento_aplicado?: number;
   metodo_pago: string;
   numero_recibo: string;
   grupo_comprobante: string;
   observacion?: string | null;
   creado_en?: string | null;
   registrado_por_nombre?: string | null;
+  es_descuento?: boolean;
+  descuento_documento_url?: string | null;
 }
 
 export async function pagarItemsPlan(
@@ -4431,6 +4491,7 @@ export interface AuditoriaCobrosResponse {
     suma_efectivo: number;
     suma_qr: number;
     suma_transferencia: number;
+    suma_descuento?: number;
     cantidad_operaciones: number;
   };
 }

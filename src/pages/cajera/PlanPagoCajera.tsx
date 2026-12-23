@@ -48,6 +48,21 @@ import type { PeriodoAcademico } from "../../types/api";
 
 type GuardarPlanPagoItems = GuardarPlanPagoPayload["items"];
 
+const MESES_CRONOGRAMA = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
+];
+
 function fmt(value: number) {
   return value.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -88,6 +103,8 @@ export function PlanPagoCajeraPage() {
   const [, setLoadingModalidades] = useState(true);
   const [selectedModalidadId, setSelectedModalidadId] = useState<number | null>(null);
   const [periodos, setPeriodos] = useState<PeriodoAcademico[]>([]);
+  // Mes manual de inicio del cronograma (null = mes automático del período/actualidad)
+  const [mesInicioManual, setMesInicioManual] = useState<number | null>(null);
 
   // Cargos Iniciales: Admisión y Matrícula
   const [cobrarAdmision, setCobrarAdmision] = useState(false);
@@ -245,6 +262,7 @@ export function PlanPagoCajeraPage() {
   const handleSelectStudent = (student: EstudianteInscripto) => {
     setSelectedStudent(student);
     setSelectedModalidadId(null);
+    setMesInicioManual(null);
     // La cobertura de beca se recalcula según la beca del estudiante seleccionado.
     setCoberturaBeca({});
     setBecaPlanArchivo(null);
@@ -572,6 +590,7 @@ export function PlanPagoCajeraPage() {
     setSelectedStudent(null);
     setSelectedCarreraId(null);
     setSelectedModalidadId(null);
+    setMesInicioManual(null);
     setSearchTerm("");
     setCobrarAdmision(false);
     setDescuentoAdmision(0);
@@ -687,6 +706,11 @@ export function PlanPagoCajeraPage() {
       if (primeraCuota < inicioPeriodo) {
         primeraCuota = new Date(inicioPeriodo.getFullYear(), inicioPeriodo.getMonth() + 1, 15);
       }
+    }
+    // El mes de inicio se puede fijar manualmente; los meses siguientes se
+    // desplazan automáticamente manteniendo el día 15 de vencimiento.
+    if (mesInicioManual !== null) {
+      primeraCuota = new Date(primeraCuota.getFullYear(), mesInicioManual - 1, 15);
     }
 
     const formatearFecha = (fechaVenc: Date) => {
@@ -810,6 +834,9 @@ export function PlanPagoCajeraPage() {
       cuotasSimuladas,
       fechaPracticaRayosX,
       fechaGraduacionRayosX,
+      mesInicioCronograma: primeraCuota.getMonth() + 1,
+      anioInicioCronograma: primeraCuota.getFullYear(),
+      mesInicioAutomatico: mesInicioManual === null,
     };
   }, [
     currentCarrera,
@@ -835,6 +862,7 @@ export function PlanPagoCajeraPage() {
     arancelPracticaBase,
     arancelGraduacionBase,
     periodoPlan,
+    mesInicioManual,
   ]);
 
   const totalPagado = useMemo(
@@ -2578,7 +2606,23 @@ export function PlanPagoCajeraPage() {
                 </div>
               </h4>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800">
+                <span>Inicio de cuotas:</span>
+                <select
+                  value={calculos.mesInicioCronograma}
+                  onChange={(e) => setMesInicioManual(Number(e.target.value))}
+                  title="Elegí el mes de la primera cuota; las siguientes se calculan automáticamente."
+                  className="rounded border border-emerald-200 bg-white px-1.5 py-0.5 text-[11px] font-bold text-emerald-800 outline-none focus:border-emerald-500"
+                >
+                  {MESES_CRONOGRAMA.map((nombreMes, index) => (
+                    <option key={nombreMes} value={index + 1}>
+                      {nombreMes}
+                    </option>
+                  ))}
+                </select>
+                <span className="font-semibold text-emerald-700">{calculos.anioInicioCronograma}</span>
+              </label>
               <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                 📅 Vence día 15 de cada mes
               </span>

@@ -10,6 +10,7 @@ import {
   Search,
   AlertTriangle,
   Calculator,
+  UserRound,
 } from "lucide-react";
 import { useAuth } from "../hooks/AuthProvider";
 import { getUserRoleCode, ROLE_CAJAS } from "../auth/roles";
@@ -27,6 +28,7 @@ const navItems = [
   { label: "Recuperación de Deuda", path: "/cajera/recuperacion-deuda", icon: FileBarChart },
   { label: "Modalidad de cobro",  path: "/cajera/modalidad-cobro", icon: CreditCard      },
   { label: "Finalización de Gestión", path: "/cajera/reportes",   icon: FileBarChart    },
+  { label: "Mi perfil",           path: "/cajera/perfil",         icon: UserRound       },
 ];
 
 const cajeroNavItems = [
@@ -34,6 +36,7 @@ const cajeroNavItems = [
   { label: "Cobros y anticipos",  path: "/cajera/cobros",        icon: Receipt         },
   { label: "Búsqueda de plan",    path: "/cajera/pagos-plan",    icon: Search          },
   { label: "Reportes de Cobro",   path: "/cajera/mis-reportes",  icon: FileBarChart    },
+  { label: "Mi perfil",           path: "/cajera/perfil",        icon: UserRound       },
 ];
 
 function getInitials(name: string) {

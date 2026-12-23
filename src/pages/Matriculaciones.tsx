@@ -117,12 +117,14 @@ function formatearNotaHistorial(nota: number | null | undefined): string {
 function badgeEstadoMateria(estado: string): string {
   if (estado === "APROBADO") return "bg-emerald-50 text-emerald-700 border-emerald-200";
   if (estado === "REPROBADO") return "bg-red-50 text-red-700 border-red-200";
+  if (estado === "ABANDONO") return "bg-amber-50 text-amber-700 border-amber-200";
   return "bg-slate-100 text-slate-600 border-slate-200";
 }
 
 function etiquetaEstadoMateria(estado: string): string {
   if (estado === "APROBADO") return "Aprobado";
   if (estado === "REPROBADO") return "Reprobado";
+  if (estado === "ABANDONO") return "Abandono";
   return "Sin nota";
 }
 

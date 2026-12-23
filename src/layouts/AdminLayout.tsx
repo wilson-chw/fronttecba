@@ -17,6 +17,7 @@ const ROL_CONFIG: Record<string, { label: string; color: string }> = {
 
 const PAGE_META: Array<{ prefix: string; group: string; title: string }> = [
   { prefix: "/dashboard",              group: "Principal",  title: "Dashboard" },
+  { prefix: "/admin/perfil",           group: "Principal",  title: "Mi perfil" },
   { prefix: "/admin/academico",        group: "Académico",  title: "Malla curricular" },
   { prefix: "/admin/mallas",           group: "Académico",  title: "Detalle de malla" },
   { prefix: "/admin/estudiantes",      group: "Académico",  title: "Estudiantes" },

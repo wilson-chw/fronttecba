@@ -147,6 +147,8 @@ function getEstadoBadgeStyle(nombre?: string | null) {
   if (n.includes("PREINSCRIT")) return { background: "#f5f3ff", color: "#6d28d9", border: "1px solid #ddd6fe" };
   // Pendiente de Matrícula -> Ámbar / Naranja vivo
   if (n.includes("PENDIENTE")) return { background: "#fff7ed", color: "#c2410c", border: "1px solid #fed7aa" };
+  // Inactivo -> Gris
+  if (n.includes("INACTIV")) return { background: "#f1f5f9", color: "#475569", border: "1px solid #cbd5e1" };
   // Activo -> Teal / Turquesa refinado
   if (n.includes("ACTIV")) return { background: "#f0fdfa", color: "#0f766e", border: "1px solid #99f6e4" };
   if (n.includes("INTERESAD")) return { background: "#fef3c7", color: "#b45309", border: "1px solid #fde68a" };
@@ -405,7 +407,7 @@ export function EstudiantesPage() {
       const n = nom.toUpperCase();
       if (n.includes("INSCRIT") && !n.includes("PRE")) return 1;
       if (n.includes("PREINSCRIT")) return 2;
-      if (n.includes("ACTIV")) return 3;
+      if (n.includes("ACTIV") && !n.includes("INACTIV")) return 3;
       return 4;
     };
     return score(a.nombre) - score(b.nombre);

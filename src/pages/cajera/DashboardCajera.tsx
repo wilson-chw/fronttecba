@@ -5,6 +5,7 @@ import {
   UserCheck,
   Wallet,
   BarChart3,
+  Search,
   CircleDollarSign,
   Gift,
   X,
@@ -22,6 +23,7 @@ import {
   RefreshCw,
   Layers,
   FileDown,
+  FileText,
 } from "lucide-react";
 
 function openPrintPdf(title: string, subtitle: string, headers: string[], rows: (string | number)[][]) {
@@ -47,15 +49,21 @@ function openPrintPdf(title: string, subtitle: string, headers: string[], rows: 
   win.document.close();
 }
 import {
+  fetchAuditoriaCobros,
   fetchDashboardCajera,
+  fetchEstadoControlCajas,
+  resolveUploadUrl,
+  type AuditoriaCobrosParams,
   type DashboardCajeraEstudiante,
   type DashboardCajeraResumen,
   type DashboardPeriodoDisponible,
+  type PagoAuditoriaItem,
 } from "../../api/client";
 import { PageHeader } from "../../components/PageHeader";
 import { TurnoCajaBanner } from "../../components/cajera/TurnoCajaBanner";
 import { StatCard } from "../../components/StatCard";
 import { useRealtimeRefresh } from "../../realtime/useRealtimeRefresh";
+import { exportarRegistrosCajaPdf } from "../../utils/exportarRegistrosCajaPdf";
 
 function fmtMoney(value: number) {
   return value.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -65,6 +73,79 @@ function fmtFechaCorta(value?: string | null) {
   if (!value) return "—";
   const [y, m, d] = value.slice(0, 10).split("-");
   return y && m && d ? `${d}/${m}` : value;
+}
+
+type RangoRegistros = "hoy" | "ayer" | "personalizado";
+
+function fechaIsoLocal(fecha: Date): string {
+  const y = fecha.getFullYear();
+  const m = String(fecha.getMonth() + 1).padStart(2, "0");
+  const d = String(fecha.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+interface FiltrosRegistrosCaja {
+  rango: RangoRegistros;
+  desde: string;
+  hasta: string;
+  metodo: string;
+  concepto: string;
+  cajeroId: number | "";
+  search: string;
+}
+
+function construirParamsRegistros(filtros: FiltrosRegistrosCaja): AuditoriaCobrosParams | null {
+  let base: AuditoriaCobrosParams | null;
+  if (filtros.rango === "hoy") {
+    base = { filtro_temporal: "hoy" };
+  } else if (filtros.rango === "ayer") {
+    const ayer = new Date();
+    ayer.setDate(ayer.getDate() - 1);
+    const iso = fechaIsoLocal(ayer);
+    base = { filtro_temporal: "personalizado", fecha_inicio: iso, fecha_fin: iso };
+  } else {
+    if (!filtros.desde && !filtros.hasta) return null;
+    base = {
+      filtro_temporal: "personalizado",
+      fecha_inicio: filtros.desde || undefined,
+      fecha_fin: filtros.hasta || undefined,
+    };
+  }
+  if (filtros.metodo && filtros.metodo !== "TODOS") base.metodo_pago = filtros.metodo;
+  if (filtros.concepto && filtros.concepto !== "TODOS") base.concepto = filtros.concepto;
+  if (filtros.cajeroId !== "") base.cajero_id = Number(filtros.cajeroId);
+  if (filtros.search.trim()) base.search = filtros.search.trim();
+  return base;
+}
+
+const ETIQUETA_METODO_REGISTRO: Record<string, string> = {
+  EFECTIVO: "Efectivo",
+  QR: "QR",
+  TRANSFERENCIA: "Transferencia",
+  DESCUENTO: "Descuento",
+};
+
+const ETIQUETA_CONCEPTO_REGISTRO: Record<string, string> = {
+  CUOTA: "Cuota de plan",
+  MATRICULA: "Matrícula",
+  ADMISION: "Admisión",
+  GARANTIA: "Garantía",
+  OTRO: "Otros ingresos",
+  DEUDA_HISTORICA: "Deuda histórica",
+  DESCUENTO: "Descuento",
+};
+
+function etiquetaRangoRegistros(rango: RangoRegistros, desde: string, hasta: string): string {
+  if (rango === "hoy") return `Hoy (${new Date().toLocaleDateString("es-BO")})`;
+  if (rango === "ayer") {
+    const ayer = new Date();
+    ayer.setDate(ayer.getDate() - 1);
+    return `Ayer (${ayer.toLocaleDateString("es-BO")})`;
+  }
+  if (desde && hasta) return `Del ${desde} al ${hasta}`;
+  if (desde) return `Desde ${desde}`;
+  if (hasta) return `Hasta ${hasta}`;
+  return "Rango personalizado";
 }
 
 type CondicionKey = "REGULAR" | "BECADO" | "BECADO_INSTITUCIONAL";
@@ -175,6 +256,29 @@ export function DashboardCajeraPage() {
   const [detalleFiltro, setDetalleFiltro] = useState<DetalleFiltro | null>(null);
   const [detalleEstado, setDetalleEstado] = useState<DetalleEstadoFiltro>("todos");
 
+  // Tabla de registros de cobro del día / rango personalizado
+  const [rangoRegistros, setRangoRegistros] = useState<RangoRegistros>("hoy");
+  const [fechaDesdeRegistros, setFechaDesdeRegistros] = useState("");
+  const [fechaHastaRegistros, setFechaHastaRegistros] = useState("");
+  const [registros, setRegistros] = useState<PagoAuditoriaItem[]>([]);
+  const [totalRegistrosTabla, setTotalRegistrosTabla] = useState(0);
+  const [totalesRegistros, setTotalesRegistros] = useState({
+    suma_recaudado: 0,
+    suma_descuento: 0,
+    cantidad_operaciones: 0,
+  });
+  const [loadingRegistros, setLoadingRegistros] = useState(true);
+  const [exportandoRegistros, setExportandoRegistros] = useState(false);
+  const [errorRegistros, setErrorRegistros] = useState("");
+  const [metodoRegistros, setMetodoRegistros] = useState("TODOS");
+  const [conceptoRegistros, setConceptoRegistros] = useState("TODOS");
+  const [cajeroRegistros, setCajeroRegistros] = useState<number | "">("");
+  const [busquedaRegistros, setBusquedaRegistros] = useState("");
+  const [busquedaRegistrosDebounced, setBusquedaRegistrosDebounced] = useState("");
+  const [cajasFiltro, setCajasFiltro] = useState<
+    Array<{ usuario_id: number; nombre_completo: string; nombre_usuario: string }>
+  >([]);
+
   const load = async (pids?: number[]) => {
     setLoading(true);
     setError("");
@@ -197,9 +301,126 @@ export function DashboardCajeraPage() {
     void load();
   }, []);
 
+  useEffect(() => {
+    fetchEstadoControlCajas()
+      .then((res) =>
+        setCajasFiltro(
+          (res.cajas || []).map((c) => ({
+            usuario_id: c.usuario_id,
+            nombre_completo: c.nombre_completo,
+            nombre_usuario: c.nombre_usuario,
+          })),
+        ),
+      )
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setBusquedaRegistrosDebounced(busquedaRegistros.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [busquedaRegistros]);
+
+  const filtrosRegistrosActuales: FiltrosRegistrosCaja = {
+    rango: rangoRegistros,
+    desde: fechaDesdeRegistros,
+    hasta: fechaHastaRegistros,
+    metodo: metodoRegistros,
+    concepto: conceptoRegistros,
+    cajeroId: cajeroRegistros,
+    search: busquedaRegistrosDebounced,
+  };
+
+  const cargarRegistros = async (paramsArg?: AuditoriaCobrosParams | null) => {
+    const params =
+      paramsArg === undefined
+        ? construirParamsRegistros(filtrosRegistrosActuales)
+        : paramsArg;
+    if (!params) {
+      setRegistros([]);
+      setTotalRegistrosTabla(0);
+      setTotalesRegistros({ suma_recaudado: 0, suma_descuento: 0, cantidad_operaciones: 0 });
+      setErrorRegistros("");
+      setLoadingRegistros(false);
+      return;
+    }
+    setLoadingRegistros(true);
+    setErrorRegistros("");
+    try {
+      const res = await fetchAuditoriaCobros({ ...params, page: 1, page_size: 200 });
+      setRegistros(res.items || []);
+      setTotalRegistrosTabla(res.total || 0);
+      setTotalesRegistros({
+        suma_recaudado: Number(res.totales?.suma_recaudado || 0),
+        suma_descuento: Number(res.totales?.suma_descuento || 0),
+        cantidad_operaciones: Number(res.totales?.cantidad_operaciones ?? res.total ?? 0),
+      });
+    } catch {
+      setErrorRegistros("No se pudieron cargar los registros de caja.");
+    } finally {
+      setLoadingRegistros(false);
+    }
+  };
+
+  useEffect(() => {
+    void cargarRegistros();
+  }, [
+    rangoRegistros,
+    fechaDesdeRegistros,
+    fechaHastaRegistros,
+    metodoRegistros,
+    conceptoRegistros,
+    cajeroRegistros,
+    busquedaRegistrosDebounced,
+  ]);
+
+  const exportarRegistrosPdf = async () => {
+    const params = construirParamsRegistros(filtrosRegistrosActuales);
+    if (!params) return;
+    setExportandoRegistros(true);
+    setErrorRegistros("");
+    try {
+      const todos: PagoAuditoriaItem[] = [];
+      let page = 1;
+      let total = 0;
+      do {
+        const res = await fetchAuditoriaCobros({ ...params, page, page_size: 200 });
+        total = res.total || 0;
+        todos.push(...(res.items || []));
+        page += 1;
+      } while (todos.length < total && page <= 50);
+
+      const filtrosTexto: string[] = [];
+      if (metodoRegistros !== "TODOS") {
+        filtrosTexto.push(`Método: ${ETIQUETA_METODO_REGISTRO[metodoRegistros] || metodoRegistros}`);
+      }
+      if (conceptoRegistros !== "TODOS") {
+        filtrosTexto.push(`Concepto: ${ETIQUETA_CONCEPTO_REGISTRO[conceptoRegistros] || conceptoRegistros}`);
+      }
+      if (cajeroRegistros !== "") {
+        const cajero = cajasFiltro.find((c) => c.usuario_id === Number(cajeroRegistros));
+        filtrosTexto.push(`Cajero: ${cajero?.nombre_completo || `#${cajeroRegistros}`}`);
+      }
+      if (busquedaRegistrosDebounced) {
+        filtrosTexto.push(`Búsqueda: "${busquedaRegistrosDebounced}"`);
+      }
+      await exportarRegistrosCajaPdf({
+        rangoLabel: etiquetaRangoRegistros(rangoRegistros, fechaDesdeRegistros, fechaHastaRegistros),
+        filtros: filtrosTexto,
+        items: todos,
+      });
+    } catch {
+      setErrorRegistros("No se pudieron cargar los registros para exportar.");
+    } finally {
+      setExportandoRegistros(false);
+    }
+  };
+
   useRealtimeRefresh({
     modules: ["dashboard", "estudiantes", "matriculaciones", "cajera"],
-    onRefresh: () => void load(),
+    onRefresh: () => {
+      void load();
+      void cargarRegistros();
+    },
   });
 
   const periodosDisponibles: DashboardPeriodoDisponible[] = data?.periodos_disponibles ?? [];
@@ -230,6 +451,14 @@ export function DashboardCajeraPage() {
 
   const carreras = data?.carreras ?? [];
   const estudiantesDetalle = data?.estudiantes_detalle ?? [];
+  const opcionesCajeros =
+    cajasFiltro.length > 0
+      ? cajasFiltro
+      : (data?.cajeros_resumen ?? []).map((c) => ({
+          usuario_id: c.usuario_id,
+          nombre_completo: c.nombre_cajero,
+          nombre_usuario: c.usuario_login,
+        }));
   const composicion = data?.composicion ?? {
     regulares: 0,
     becados_social: 0,
@@ -1223,6 +1452,304 @@ export function DashboardCajeraPage() {
                   <td className="px-3 py-3 text-center text-slate-400">—</td>
                 </tr>
               </tfoot>
+            </table>
+          </div>
+        )}
+      </article>
+
+      {/* 4. Registros de Caja por día / rango personalizado */}
+      <article
+        className="mt-6 rounded-2xl bg-white p-6 shadow-sm"
+        style={{ border: "1px solid #f1f5f9" }}
+      >
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2">
+            <FileText className="h-4 w-4 text-[#dc661f]" />
+            <div>
+              <h3 className="text-sm font-black uppercase tracking-[0.12em] text-slate-800">
+                Registros de Caja
+              </h3>
+              <p className="text-[10px] text-slate-400">
+                Cobros y descuentos registrados. Filtra por hoy, ayer o un rango personalizado.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "hoy" as const, label: "Hoy" },
+                { id: "ayer" as const, label: "Ayer" },
+                { id: "personalizado" as const, label: "Personalizado" },
+              ]
+            ).map((opcion) => (
+              <button
+                key={opcion.id}
+                type="button"
+                onClick={() => setRangoRegistros(opcion.id)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  rangoRegistros === opcion.id
+                    ? "bg-[#dc661f] text-white shadow-sm"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {opcion.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => void cargarRegistros()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingRegistros ? "animate-spin" : ""}`} />
+              Actualizar
+            </button>
+            <button
+              type="button"
+              onClick={() => void exportarRegistrosPdf()}
+              disabled={exportandoRegistros || registros.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-900 disabled:opacity-50"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              {exportandoRegistros ? "Generando..." : "Exportar PDF"}
+            </button>
+          </div>
+        </div>
+
+        {rangoRegistros === "personalizado" && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-bold text-slate-600">Desde:</span>
+              <input
+                type="date"
+                value={fechaDesdeRegistros}
+                onChange={(e) => setFechaDesdeRegistros(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-[#dc661f] focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-bold text-slate-600">Hasta:</span>
+              <input
+                type="date"
+                value={fechaHastaRegistros}
+                onChange={(e) => setFechaHastaRegistros(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-[#dc661f] focus:outline-none"
+              />
+            </div>
+            {!fechaDesdeRegistros && !fechaHastaRegistros && (
+              <span className="text-[11px] text-amber-700">Selecciona una fecha desde o hasta para consultar.</span>
+            )}
+          </div>
+        )}
+
+        {/* Filtros adicionales de registros */}
+        <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+          <div>
+            <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-slate-500">
+              Método de pago
+            </label>
+            <select
+              value={metodoRegistros}
+              onChange={(e) => setMetodoRegistros(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-[#dc661f] focus:outline-none"
+            >
+              <option value="TODOS">Todos los métodos</option>
+              <option value="EFECTIVO">Efectivo</option>
+              <option value="QR">QR</option>
+              <option value="TRANSFERENCIA">Transferencia</option>
+              <option value="DESCUENTO">Descuento</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-slate-500">
+              Concepto
+            </label>
+            <select
+              value={conceptoRegistros}
+              onChange={(e) => setConceptoRegistros(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-[#dc661f] focus:outline-none"
+            >
+              <option value="TODOS">Todos los conceptos</option>
+              <option value="CUOTA">Cuota de plan</option>
+              <option value="MATRICULA">Matrícula</option>
+              <option value="ADMISION">Admisión</option>
+              <option value="GARANTIA">Garantía</option>
+              <option value="OTRO">Otros ingresos</option>
+              <option value="DEUDA_HISTORICA">Deuda histórica</option>
+              <option value="DESCUENTO">Descuento / Condonación</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-slate-500">
+              Cajero / Caja
+            </label>
+            <select
+              value={cajeroRegistros}
+              onChange={(e) => setCajeroRegistros(e.target.value ? Number(e.target.value) : "")}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-[#dc661f] focus:outline-none"
+            >
+              <option value="">Todos los cajeros</option>
+              {opcionesCajeros.map((cajero) => (
+                <option key={cajero.usuario_id} value={cajero.usuario_id}>
+                  {cajero.nombre_completo} (@{cajero.nombre_usuario})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[10px] font-black uppercase tracking-wider text-slate-500">
+              Buscar
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={busquedaRegistros}
+                onChange={(e) => setBusquedaRegistros(e.target.value)}
+                placeholder="Estudiante, CI, recibo, motivo..."
+                className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-8 pr-3 text-xs text-slate-700 focus:border-[#dc661f] focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="rounded-full bg-slate-100 px-3 py-1 font-bold text-slate-600">
+            {etiquetaRangoRegistros(rangoRegistros, fechaDesdeRegistros, fechaHastaRegistros)}
+          </span>
+          <span className="rounded-full bg-emerald-50 px-3 py-1 font-bold text-emerald-700">
+            {totalRegistrosTabla} registro(s)
+          </span>
+          <span className="rounded-full bg-emerald-50 px-3 py-1 font-bold text-emerald-700">
+            Recaudado: Bs {fmtMoney(totalesRegistros.suma_recaudado)}
+          </span>
+          <span className="rounded-full bg-violet-50 px-3 py-1 font-bold text-violet-700">
+            Descuentos: Bs {fmtMoney(totalesRegistros.suma_descuento)}
+          </span>
+          {totalRegistrosTabla > registros.length && registros.length > 0 && (
+            <span className="text-[10px] text-slate-400">
+              Mostrando los últimos {registros.length}; el PDF incluye todos.
+            </span>
+          )}
+        </div>
+
+        {errorRegistros && (
+          <div className="mb-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+            <AlertCircle size={14} /> {errorRegistros}
+          </div>
+        )}
+
+        {loadingRegistros ? (
+          <p className="py-8 text-center text-sm text-slate-400">Cargando registros de caja...</p>
+        ) : registros.length === 0 ? (
+          <div className="py-10 text-center text-sm text-slate-500">
+            No se encontraron registros para el rango seleccionado.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1050px] text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-600">
+                <tr>
+                  <th className="px-3 py-3">Fecha</th>
+                  <th className="px-3 py-3">Estudiante</th>
+                  <th className="px-3 py-3">Carrera</th>
+                  <th className="px-3 py-3">Concepto / Detalle</th>
+                  <th className="px-3 py-3 text-center">Método</th>
+                  <th className="px-3 py-3 text-right">Monto (Bs)</th>
+                  <th className="px-3 py-3 text-right">Descuento (Bs)</th>
+                  <th className="px-3 py-3 text-center">Autorización</th>
+                  <th className="px-3 py-3">Registró</th>
+                  <th className="px-3 py-3 text-center">Turno</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {registros.map((r) => {
+                  const metodo = (r.metodo_pago || "").toUpperCase();
+                  const esDescuento = metodo === "DESCUENTO";
+                  const docUrl = resolveUploadUrl(r.descuento_documento_url);
+                  const descuento = Number(r.descuento_monto || r.descuento_aplicado || 0);
+                  return (
+                    <tr key={`${r.grupo_comprobante || r.id}-${r.id}`} className="align-top hover:bg-slate-50/70">
+                      <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                        <p className="font-bold text-slate-700">
+                          {r.fecha_pago ? new Date(r.fecha_pago).toLocaleDateString("es-BO") : "—"}
+                        </p>
+                        <p className="text-[10px] text-slate-400">{r.hora || "—"}</p>
+                        <p className="max-w-[110px] truncate font-mono text-[9px] text-slate-400" title={r.grupo_comprobante || r.numero_recibo || ""}>
+                          {r.grupo_comprobante || r.numero_recibo || "—"}
+                        </p>
+                      </td>
+                      <td className="px-3 py-2.5 max-w-[180px]">
+                        <p className="font-bold text-slate-800 line-clamp-2">{r.estudiante_nombre}</p>
+                        <p className="text-[10px] text-slate-400">CI: {r.estudiante_ci || "—"}</p>
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600">{r.carrera_nombre || "—"}</td>
+                      <td className="px-3 py-2.5 max-w-[240px]">
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                          {r.concepto}
+                        </span>
+                        {r.descripcion && (
+                          <p className="mt-1 text-[10px] text-slate-500 line-clamp-2" title={r.descripcion}>
+                            {r.descripcion}
+                          </p>
+                        )}
+                        {(r.descuento_motivo || r.observacion) && (
+                          <p className="mt-0.5 text-[10px] text-slate-400 line-clamp-1">
+                            {r.descuento_motivo || r.observacion}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                            esDescuento
+                              ? "border-violet-200 bg-violet-50 text-violet-700"
+                              : metodo === "EFECTIVO" || metodo === "EFECTIVO_BS"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : metodo === "QR"
+                                  ? "border-sky-200 bg-sky-50 text-sky-700"
+                                  : "border-slate-200 bg-slate-50 text-slate-600"
+                          }`}
+                        >
+                          {esDescuento ? "Descuento" : r.metodo_pago || "—"}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-bold text-slate-800">
+                        {esDescuento ? "Sin cobro" : `Bs ${fmtMoney(Number(r.monto || 0))}`}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-bold text-violet-700">
+                        {descuento > 0.005 ? `− Bs ${fmtMoney(descuento)}` : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-center">
+                        {docUrl ? (
+                          <a
+                            href={docUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-700 underline hover:text-violet-900"
+                          >
+                            <FileText className="h-3 w-3" /> Ver
+                          </a>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600">
+                        <p className="font-semibold">{r.cajero_nombre || "—"}</p>
+                        <p className="text-[10px] text-slate-400">@{r.cajero_usuario || "—"}</p>
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        {r.turno_caja_id ? (
+                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                            #{r.turno_caja_id}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
             </table>
           </div>
         )}

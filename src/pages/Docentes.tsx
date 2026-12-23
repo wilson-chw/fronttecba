@@ -2,13 +2,17 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Eye,
+  EyeOff,
   FileDown,
   FileSpreadsheet,
+  KeyRound,
   Loader2,
   Trash2,
   Upload,
 } from "lucide-react";
 import {
+  cambiarPasswordDocente,
   cambiarPasswordUsuario,
   cambiarUsuarioDocente,
   createAsignacionDocente,
@@ -22,6 +26,7 @@ import {
   exportarDocentesExcel,
   fetchAsignacionesDocente,
   fetchCarrerasLista,
+  fetchCredencialesDocente,
   fetchDocentes,
   fetchHorariosPorPeriodo,
   fetchPeriodosLista,
@@ -32,6 +37,7 @@ import {
   updateDocente,
   updateUsuario,
   type AsignacionRead,
+  type CredencialesDocente,
   type ImportacionDocentesResult,
 } from "../api/client";
 import { PageHeader } from "../components/PageHeader";
@@ -117,6 +123,90 @@ function TabDocentes() {
   const [confirmDelete, setConfirmDelete] = useState<Docente | null>(null);
   const [deleting, setDeleting]           = useState(false);
   const [deleteError, setDeleteError]     = useState("");
+
+  // Modal de credenciales del docente
+  const [credDocente, setCredDocente] = useState<Docente | null>(null);
+  const [credenciales, setCredenciales] = useState<CredencialesDocente | null>(null);
+  const [credLoading, setCredLoading] = useState(false);
+  const [credError, setCredError] = useState("");
+  const [credOk, setCredOk] = useState("");
+  const [nuevaPassword, setNuevaPassword] = useState("");
+  const [confirmarPassword, setConfirmarPassword] = useState("");
+  const [verPasswordModal, setVerPasswordModal] = useState(false);
+  const [guardandoPasswordModal, setGuardandoPasswordModal] = useState(false);
+
+  const abrirCredenciales = async (docente: Docente) => {
+    setCredDocente(docente);
+    setCredenciales(null);
+    setCredError("");
+    setCredOk("");
+    setNuevaPassword("");
+    setConfirmarPassword("");
+    setVerPasswordModal(false);
+    setCredLoading(true);
+    try {
+      setCredenciales(await fetchCredencialesDocente(docente.id));
+    } catch (err: unknown) {
+      setCredError(mensajeErrorApi(err, "No se pudieron cargar las credenciales del docente."));
+    } finally {
+      setCredLoading(false);
+    }
+  };
+
+  const cerrarCredenciales = () => {
+    if (guardandoPasswordModal) return;
+    setCredDocente(null);
+    setCredenciales(null);
+    setCredError("");
+    setCredOk("");
+    setNuevaPassword("");
+    setConfirmarPassword("");
+  };
+
+  const guardarPasswordDocente = async (password: string) => {
+    if (!credDocente) return;
+    setCredError("");
+    setCredOk("");
+    if (password.length < 4) {
+      setCredError("La contraseña debe tener al menos 4 caracteres.");
+      return;
+    }
+    setGuardandoPasswordModal(true);
+    try {
+      await cambiarPasswordDocente(credDocente.id, password);
+      const data = await fetchCredencialesDocente(credDocente.id);
+      setCredenciales(data);
+      setNuevaPassword("");
+      setConfirmarPassword("");
+      setCredOk("Contraseña actualizada correctamente.");
+      showToast("Contraseña del docente actualizada");
+    } catch (err: unknown) {
+      setCredError(mensajeErrorApi(err, "No se pudo cambiar la contraseña del docente."));
+    } finally {
+      setGuardandoPasswordModal(false);
+    }
+  };
+
+  const cambiarPasswordManual = async () => {
+    if (nuevaPassword.length < 4) {
+      setCredError("La nueva contraseña debe tener al menos 4 caracteres.");
+      return;
+    }
+    if (nuevaPassword !== confirmarPassword) {
+      setCredError("Las contraseñas no coinciden.");
+      return;
+    }
+    await guardarPasswordDocente(nuevaPassword);
+  };
+
+  const restablecerPasswordCorreo = async () => {
+    const correo = credenciales?.correo || credDocente?.correo || "";
+    if (!correo) {
+      setCredError("El docente no tiene correo institucional registrado.");
+      return;
+    }
+    await guardarPasswordDocente(correo);
+  };
 
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [deletingAll, setDeletingAll]           = useState(false);
@@ -216,11 +306,9 @@ function TabDocentes() {
 
   const handleSave = async () => {
     if (!form.nombres.trim() || !form.apellidos.trim()) { setFormError("Nombres y apellidos son obligatorios."); return; }
-    if (!form.cedula_identidad.trim()) { setFormError("La C.I. del docente es obligatoria para iniciar sesión."); return; }
+    if (!form.cedula_identidad.trim()) { setFormError("La C.I. del docente es obligatoria."); return; }
     const correo = form.correo.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { setFormError("Ingresa un correo válido para el acceso docente."); return; }
-    const usuarioFinal = form.nombre_usuario.trim() || form.cedula_identidad.trim();
-    if (!editing && !usuarioFinal) { setFormError("El usuario de login (o la cédula de identidad) es obligatorio."); return; }
     setSaving(true); setFormError("");
     try {
       if (editing) {
@@ -235,8 +323,8 @@ function TabDocentes() {
           profesion:        form.profesion.trim()        || null,
           activo:           form.activo,
         });
-        if (form.nombre_usuario.trim() && form.nombre_usuario.trim() !== (editing.nombre_usuario ?? "")) {
-          await cambiarUsuarioDocente(editing.id, form.nombre_usuario.trim());
+        if ((editing.nombre_usuario ?? "").trim().toLowerCase() !== correo) {
+          await cambiarUsuarioDocente(editing.id, correo);
         }
       } else {
         await createDocente({
@@ -248,8 +336,8 @@ function TabDocentes() {
           phone:            form.phone.trim()            || null,
           correo,
           profesion:        form.profesion.trim()        || null,
-          nombre_usuario:   usuarioFinal,
-          password:         form.cedula_identidad.trim(),
+          nombre_usuario:   correo,
+          password:         correo,
         });
       }
       closeModal();
@@ -411,7 +499,7 @@ function TabDocentes() {
           return p + 4;
         }
         if (p < 92) {
-          setImportPhase("Generando cuentas de usuario (C.I.) y claves...");
+          setImportPhase("Generando cuentas de usuario (correo institucional) y claves...");
           return p + 2;
         }
         if (p < 98) {
@@ -609,6 +697,9 @@ function TabDocentes() {
                       </span>
                     </td>
                     <td className="py-3 text-right flex justify-end gap-1 flex-wrap">
+                      <button onClick={() => void abrirCredenciales(item)} className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50" title="Ver usuario y contraseña / cambiar contraseña">
+                        <KeyRound size={12} /> Credenciales
+                      </button>
                       <button onClick={() => openEdit(item)} className="rounded-lg px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200">Editar</button>
                       <button onClick={() => void openMaterias(item)} className="rounded-lg px-3 py-1 text-xs font-semibold hover:bg-orange-50" style={{ color: PRIMARY }}>Ver materias</button>
                       <button onClick={() => { setDeleteError(""); setConfirmDelete(item); }} className="rounded-lg px-3 py-1 text-xs font-semibold text-red-500 hover:bg-red-50">Eliminar</button>
@@ -655,11 +746,7 @@ function TabDocentes() {
                   value={form.cedula_identidad}
                   onChange={(e) => {
                     const ci = e.target.value.trim();
-                    setForm((f) => ({
-                      ...f,
-                      cedula_identidad: ci,
-                      ...(!editing && (!f.nombre_usuario || f.nombre_usuario === f.cedula_identidad) ? { nombre_usuario: ci } : {}),
-                    }));
+                    setForm((f) => ({ ...f, cedula_identidad: ci }));
                   }}
                 />
               </div>
@@ -671,14 +758,15 @@ function TabDocentes() {
               </div>
               <div><label className={labelCls}>Profesión</label><input className={inputCls} placeholder="Ej: Licenciado en Sistemas" value={form.profesion} onChange={(e) => setForm((f) => ({ ...f, profesion: e.target.value }))} /></div>
               <div>
-                <label className={labelCls}>Usuario interno</label>
-                <input className={inputCls} placeholder="Por defecto su C.I." value={form.nombre_usuario}
-                  onChange={(e) => setForm((f) => ({ ...f, nombre_usuario: e.target.value.toLowerCase().replace(/\s/g, "") }))} />
-                <p className="mt-1 text-[11px] text-slate-400">El ingreso docente se realiza con el correo y la C.I.</p>
+                <label className={labelCls}>Usuario de acceso</label>
+                <div className={`${inputCls} flex items-center bg-slate-50 text-slate-600`}>
+                  {form.correo.trim().toLowerCase() || "Se usará el correo institucional"}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-400">El usuario es el correo institucional; el docente solo podrá cambiar su contraseña en Mi perfil.</p>
               </div>
               {!editing ? (
                 <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-800">
-                Acceso docente: correo registrado como usuario y C.I. como contraseña.
+                Acceso docente: correo institucional como usuario y contraseña inicial. Luego podrá cambiarla en Mi perfil.
                 </div>
               ) : (
                 <div className="flex items-center gap-3 pt-5">
@@ -699,6 +787,140 @@ function TabDocentes() {
                 {saving ? "Guardando..." : "Guardar"}
               </button>
             </div>
+          </div>
+        </div>
+      ) : null}
+
+      {credDocente ? (
+        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-black/40 px-4 py-6">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+                  <KeyRound size={18} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">Credenciales del docente</h2>
+                  <p className="text-xs font-semibold text-slate-500">
+                    {credDocente.apellidos} {credDocente.nombres}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={cerrarCredenciales}
+                disabled={guardandoPasswordModal}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-40"
+                title="Cerrar"
+              >
+                ✕
+              </button>
+            </div>
+
+            {credLoading ? (
+              <div className="py-6 text-center text-sm text-slate-400">Cargando credenciales...</div>
+            ) : (
+              <div className="space-y-4">
+                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Usuario de acceso</p>
+                    <p className="mt-0.5 break-all font-mono text-sm font-bold text-slate-800">
+                      {credenciales?.usuario || credDocente.nombre_usuario || credDocente.correo || "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Contraseña actual</p>
+                    {credenciales?.password_visible ? (
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                        <p className="break-all font-mono text-sm font-bold text-slate-800">
+                          {verPasswordModal
+                            ? credenciales.password_visible
+                            : "•".repeat(Math.min(24, credenciales.password_visible.length))}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setVerPasswordModal((v) => !v)}
+                          className="rounded-lg p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+                          title={verPasswordModal ? "Ocultar contraseña" : "Mostrar contraseña"}
+                        >
+                          {verPasswordModal ? <EyeOff size={14} /> : <Eye size={14} />}
+                        </button>
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          Inicial (correo institucional)
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="mt-0.5 text-xs font-semibold text-amber-700">
+                        Contraseña personalizada (no se puede mostrar por seguridad). Puedes asignar una nueva abajo.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <p className="text-xs font-black uppercase tracking-wider text-slate-500">
+                    Asignar nueva contraseña
+                  </p>
+                  <input
+                    type={verPasswordModal ? "text" : "password"}
+                    className={inputCls}
+                    placeholder="Nueva contraseña (mín. 4 caracteres)"
+                    value={nuevaPassword}
+                    onChange={(e) => setNuevaPassword(e.target.value)}
+                    autoComplete="new-password"
+                  />
+                  <input
+                    type={verPasswordModal ? "text" : "password"}
+                    className={inputCls}
+                    placeholder="Confirmar nueva contraseña"
+                    value={confirmarPassword}
+                    onChange={(e) => setConfirmarPassword(e.target.value)}
+                    autoComplete="new-password"
+                  />
+
+                  {credError ? (
+                    <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                      {credError}
+                    </p>
+                  ) : null}
+                  {credOk ? (
+                    <p className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+                      <CheckCircle2 size={14} /> {credOk}
+                    </p>
+                  ) : null}
+
+                  <div className="flex flex-wrap justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={cerrarCredenciales}
+                      disabled={guardandoPasswordModal}
+                      className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      Cerrar
+                    </button>
+                    {credenciales?.correo ? (
+                      <button
+                        type="button"
+                        onClick={() => void restablecerPasswordCorreo()}
+                        disabled={guardandoPasswordModal}
+                        className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-700 hover:bg-amber-100 disabled:opacity-50"
+                        title="La contraseña vuelve a ser el correo institucional"
+                      >
+                        Usar correo institucional
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => void cambiarPasswordManual()}
+                      disabled={guardandoPasswordModal}
+                      className="rounded-xl bg-violet-600 px-5 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
+                    >
+                      {guardandoPasswordModal ? "Guardando..." : "Guardar contraseña"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       ) : null}
@@ -1022,7 +1244,7 @@ function TabDocentes() {
                 </div>
 
                 <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-[11px] leading-relaxed text-blue-800">
-                  ⚡ <strong>Acceso docente:</strong> Ingresará con el correo registrado y su C.I. como contraseña. Asegúrate de incluir ambos datos.
+                  ⚡ <strong>Acceso docente:</strong> Ingresará con su correo institucional como usuario; la contraseña inicial será ese mismo correo y podrá cambiarla en Mi perfil.
                 </div>
               </div>
             ) : (
@@ -1035,7 +1257,7 @@ function TabDocentes() {
                 </div>
 
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-[11px] leading-relaxed text-emerald-900">
-                  ✨ <strong>Carga inteligente:</strong> Se registrarán y actualizarán las fichas docentes. Para ingresar, cada docente necesita un correo válido y su C.I.
+                  ✨ <strong>Carga inteligente:</strong> Se registrarán y actualizarán las fichas docentes. Para ingresar, cada docente necesita un correo institucional válido; su usuario y contraseña inicial serán ese correo.
                 </div>
 
                 {importError && (
@@ -1446,7 +1668,7 @@ export function DocentesPage() {
 
       {/* Info banner */}
       <div className="mb-5 rounded-2xl border border-sky-200 bg-sky-50 px-5 py-3 text-xs text-sky-700">
-        <strong>Acceso docente:</strong> Debe ingresar con el correo registrado en su ficha y su C.I. como contraseña. Registra ambos datos al crear o importar docentes.
+        <strong>Acceso docente:</strong> Debe ingresar con su correo institucional como usuario. La contraseña inicial es ese mismo correo y el docente puede cambiarla en su panel Mi perfil.
       </div>
 
       {tab === "docentes" ? <TabDocentes /> : <TabUsuarios />}
