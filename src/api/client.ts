@@ -2875,6 +2875,8 @@ export interface CarreraInscripta {
   carrera_id: number;
   carrera_nombre: string;
   carrera_codigo: string;
+  modalidad_academica_codigo?: string | null;
+  modalidad_academica_nombre?: string | null;
   matriculacion_id?: number | null;
   total_materias: number;
   materias: MateriaInscripta[];
@@ -3400,6 +3402,7 @@ export interface PlanPagoGuardado {
   matriculacion_id?: number | null;
   periodo_academico_id?: number | null;
   carrera_id?: number | null;
+  tipo_plan_pago?: string | null;
   total_plan: number;
   total_inicial: number;
   total_colegiatura: number;
@@ -3465,6 +3468,7 @@ export interface PlanPagoResumen {
   cedula_identidad?: string | null;
   codigo_estudiante?: string | null;
   carrera_nombre?: string | null;
+  tipo_plan_pago?: string | null;
   estudiante_activo?: boolean;
   estado_estudiante_codigo?: string | null;
   estado_estudiante_nombre?: string | null;
@@ -3478,6 +3482,7 @@ export interface GuardarPlanPagoPayload {
   matriculacion_id?: number | null;
   periodo_academico_id?: number | null;
   carrera_id?: number | null;
+  tipo_plan_pago?: string | null;
   total_plan: number;
   total_inicial: number;
   total_colegiatura: number;

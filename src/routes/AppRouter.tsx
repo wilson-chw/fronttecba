@@ -6,7 +6,6 @@ import {
   ROLE_ADMIN_CAJERA,
   ROLE_CAJAS,
   ROLE_ASISTENTE_ACADEMICO,
-  ROLE_DIRECCION,
   ROLE_DOCENTE,
   ROLE_MKT,
   ROLE_ESTUDIANTE,
@@ -15,7 +14,6 @@ import {
 import { useAuth } from "../hooks/AuthProvider";
 import { AdminLayout } from "../layouts/AdminLayout";
 import { CajeraLayout } from "../layouts/CajeraLayout";
-import { DireccionLayout } from "../layouts/DireccionLayout";
 import { DocenteLayout } from "../layouts/DocenteLayout";
 import { EstudianteLayout } from "../layouts/EstudianteLayout";
 import { MKTLayout } from "../layouts/MKTLayout";
@@ -84,7 +82,9 @@ function ProtectedRoute() {
 function GuestRoute() {
   const { isAuthenticated, user } = useAuth();
   if (!isAuthenticated) return <Outlet />;
-  return <Navigate to={getDefaultRouteForUser(user)} replace />;
+  const target = getDefaultRouteForUser(user);
+  if (target === "/login") return <Outlet />;
+  return <Navigate to={target} replace />;
 }
 
 function RolGuard({ allowed }: { allowed: string[] }) {
@@ -172,15 +172,6 @@ export function AppRouter() {
             <Route path="/secretaria/estado-estudiante" element={<EstadoEstudiantePage />} />
             <Route path="/secretaria/control-entregas"  element={<ControlEntregasPage />} />
             <Route path="/secretaria/perfil" element={<MiPerfilUsuarioPage />} />
-          </Route>
-        </Route>
-
-        <Route element={<DireccionLayout />}>
-          <Route element={<RolGuard allowed={[ROLE_DIRECCION, ROLE_ADMIN]} />}>
-            <Route path="/direccion/dashboard"       element={<DashboardPage />} />
-            <Route path="/direccion/carreras"        element={<CarrerasPage />} />
-            <Route path="/direccion/reportes"        element={<ReportesPage />} />
-            <Route path="/direccion/calificaciones"  element={<CalificacionesPage />} />
           </Route>
         </Route>
 

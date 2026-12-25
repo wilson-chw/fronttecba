@@ -47,6 +47,28 @@ import {
 import type { PeriodoAcademico } from "../../types/api";
 
 type GuardarPlanPagoItems = GuardarPlanPagoPayload["items"];
+type TipoPlanPago = "ANUAL" | "SEMESTRAL" | "MODULAR";
+
+const OPCIONES_TIPO_PLAN_PAGO: Array<{ value: TipoPlanPago; label: string; desc: string }> = [
+  { value: "ANUAL", label: "Plan Anual", desc: "10 cuotas / gestión anual" },
+  { value: "SEMESTRAL", label: "Plan Semestral", desc: "5 cuotas / semestre" },
+  { value: "MODULAR", label: "Plan Modular", desc: "Por módulos" },
+];
+
+const LABEL_TIPO_PLAN_PAGO: Record<TipoPlanPago, string> = {
+  ANUAL: "Plan Anual",
+  SEMESTRAL: "Plan Semestral",
+  MODULAR: "Plan Modular",
+};
+
+function normalizarTipoPlan(valor: string | null | undefined): TipoPlanPago | null {
+  const txt = String(valor || "").trim().toUpperCase();
+  if (!txt) return null;
+  if (txt.includes("MODULAR") || txt.includes("MODULO") || txt.includes("MÓDULO")) return "MODULAR";
+  if (txt.includes("SEMESTRAL")) return "SEMESTRAL";
+  if (txt.includes("ANUAL")) return "ANUAL";
+  return null;
+}
 
 const MESES_CRONOGRAMA = [
   "Enero",
@@ -102,6 +124,8 @@ export function PlanPagoCajeraPage() {
   const [modalidadesCatalogo, setModalidadesCatalogo] = useState<ModalidadPago[]>([]);
   const [, setLoadingModalidades] = useState(true);
   const [selectedModalidadId, setSelectedModalidadId] = useState<number | null>(null);
+  const [tipoPlanPago, setTipoPlanPago] = useState<TipoPlanPago>("ANUAL");
+  const [tipoPlanManual, setTipoPlanManual] = useState(false);
   const [periodos, setPeriodos] = useState<PeriodoAcademico[]>([]);
   // Mes manual de inicio del cronograma (null = mes automático del período/actualidad)
   const [mesInicioManual, setMesInicioManual] = useState<number | null>(null);
@@ -262,6 +286,7 @@ export function PlanPagoCajeraPage() {
   const handleSelectStudent = (student: EstudianteInscripto) => {
     setSelectedStudent(student);
     setSelectedModalidadId(null);
+    setTipoPlanManual(false);
     setMesInicioManual(null);
     // La cobertura de beca se recalcula según la beca del estudiante seleccionado.
     setCoberturaBeca({});
@@ -510,6 +535,30 @@ export function PlanPagoCajeraPage() {
     return modalidadesCatalogo.find((m) => m.regimen !== null) || null;
   }, [modalidadesCatalogo, selectedModalidadId, modalidadEnfermeria, modalidadRayosX]);
 
+  // Tipo de plan de pago sugerido automáticamente según la carrera y su modalidad/tarifario
+  const tipoPlanSugerido = useMemo<TipoPlanPago>(() => {
+    const modCarrera = normalizarTipoPlan(currentCarrera?.modalidad_academica_codigo);
+    const modPagoTipo = normalizarTipoPlan(activeModalidad?.modalidad_pago);
+    const regTarifa = normalizarTipoPlan(activeModalidad?.regimen);
+    if (modCarrera === "MODULAR" || modPagoTipo === "MODULAR" || esRayosX) return "MODULAR";
+    if (regTarifa) return regTarifa;
+    if (modCarrera) return modCarrera;
+    return "ANUAL";
+  }, [currentCarrera, activeModalidad, esRayosX]);
+
+  // Sincroniza automáticamente el tipo de plan al cambiar de estudiante o carrera
+  useEffect(() => {
+    setTipoPlanManual(false);
+  }, [selectedStudent?.estudiante_id, selectedCarreraId]);
+
+  useEffect(() => {
+    if (!tipoPlanManual) {
+      setTipoPlanPago(tipoPlanSugerido);
+    }
+  }, [tipoPlanSugerido, tipoPlanManual]);
+
+  const labelTipoPlanPago = LABEL_TIPO_PLAN_PAGO[tipoPlanPago];
+
   // Mantiene el tarifario visible sincronizado con la tarifa de Enfermería o Rayos X del año.
   useEffect(() => {
     if (modalidadEnfermeria && selectedModalidadId !== modalidadEnfermeria.id) {
@@ -552,15 +601,15 @@ export function PlanPagoCajeraPage() {
   // (anual, semestral o modular). Pueden coexistir varios períodos vigentes.
   const periodoPlan = useMemo(() => {
     const vigentes = periodos.filter((periodo) => periodo.actual);
-    const regimen = activeModalidad?.regimen;
-    if (regimen) {
+    const regimenObjetivo = tipoPlanPago || activeModalidad?.regimen;
+    if (regimenObjetivo) {
       const match = vigentes.find(
-        (periodo) => normalizeText(periodo.modalidad_nombre || "") === normalizeText(regimen),
+        (periodo) => normalizeText(periodo.modalidad_nombre || "") === normalizeText(regimenObjetivo),
       );
       if (match) return match;
     }
     return vigentes[0] ?? periodos[0] ?? null;
-  }, [periodos, activeModalidad]);
+  }, [periodos, activeModalidad, tipoPlanPago]);
 
   // Valores de arancel de Admisión y Matrícula desde el catálogo
   const arancelAdmisionBase = useMemo(() => {
@@ -590,6 +639,8 @@ export function PlanPagoCajeraPage() {
     setSelectedStudent(null);
     setSelectedCarreraId(null);
     setSelectedModalidadId(null);
+    setTipoPlanPago("ANUAL");
+    setTipoPlanManual(false);
     setMesInicioManual(null);
     setSearchTerm("");
     setCobrarAdmision(false);
@@ -612,7 +663,14 @@ export function PlanPagoCajeraPage() {
     // Total oficial de materias del semestre/nivel según la malla de la carrera.
     const totalPensumRegular = totalMateriasSemestre > 0 ? totalMateriasSemestre : cantMaterias;
 
-    const nroCuotas = activeModalidad?.nro_cuotas || (activeModalidad?.regimen === "ANUAL" ? 10 : 5);
+    let nroCuotas = activeModalidad?.nro_cuotas || (activeModalidad?.regimen === "ANUAL" ? 10 : 5);
+    if (tipoPlanManual && !esEnfermeria && !esRayosX) {
+      if (tipoPlanPago === "ANUAL") {
+        nroCuotas = activeModalidad?.regimen === "ANUAL" ? (activeModalidad.nro_cuotas || 10) : 10;
+      } else if (tipoPlanPago === "SEMESTRAL") {
+        nroCuotas = activeModalidad?.regimen === "SEMESTRAL" ? (activeModalidad.nro_cuotas || 5) : 5;
+      }
+    }
     const pagoMensualRegular = activeModalidad?.pago || 450;
     const costoCreditoMateria =
       activeModalidad?.costo_credito || (activeModalidad?.regimen === "ANUAL" ? 562.5 : 375.0);
@@ -794,7 +852,7 @@ export function PlanPagoCajeraPage() {
         cuotasSimuladas.push(
           crearCuota(
             i,
-            `Cuota ${i} de ${nroCuotas} — ${activeModalidad?.regimen || "Regular"}`,
+            `Cuota ${i} de ${nroCuotas} — ${labelTipoPlanPago}`,
             cuotaMensualCalculada,
             fechaVenc,
           ),
@@ -841,6 +899,9 @@ export function PlanPagoCajeraPage() {
   }, [
     currentCarrera,
     activeModalidad,
+    tipoPlanPago,
+    tipoPlanManual,
+    labelTipoPlanPago,
     totalMateriasSemestre,
     esEnfermeria,
     esRayosX,
@@ -1192,6 +1253,7 @@ export function PlanPagoCajeraPage() {
       ["Código Institucional:", selectedStudent.codigo_estudiante],
       ["Teléfono / Celular:", selectedStudent.telefono || "S/T"],
       ["Carrera:", currentCarrera.carrera_nombre],
+      ["Plan de Pago:", labelTipoPlanPago],
       ["Régimen Académico:", activeModalidad?.regimen || "Regular"],
       ["Período Académico:", periodoPlan?.nombre ?? "—"],
       ["Vigencia:", periodoPlan?.fecha_inicio && periodoPlan?.fecha_fin
@@ -1345,6 +1407,7 @@ export function PlanPagoCajeraPage() {
         matriculacion_id: currentCarrera.matriculacion_id ?? null,
         periodo_academico_id: periodoPlan?.id ?? null,
         carrera_id: currentCarrera.carrera_id,
+        tipo_plan_pago: tipoPlanPago,
         total_plan: planTotalBruto,
         total_inicial: planAplicado.totalInicial,
         total_colegiatura: planAplicado.totalCuotas,
@@ -1810,6 +1873,76 @@ export function PlanPagoCajeraPage() {
                     </select>
                   </div>
                 )}
+              </div>
+
+              {/* Selector de Tipo de Plan de Pago (por defecto según la carrera) */}
+              <div className="mt-4 rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-emerald-900">
+                      Plan de Pago
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${
+                        tipoPlanManual
+                          ? "bg-amber-100 text-amber-800 border border-amber-200"
+                          : "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                      }`}
+                    >
+                      {tipoPlanManual
+                        ? `Modificado (carrera: ${LABEL_TIPO_PLAN_PAGO[tipoPlanSugerido]})`
+                        : "Por defecto según carrera"}
+                    </span>
+                  </div>
+                  {tipoPlanManual && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTipoPlanManual(false);
+                        setTipoPlanPago(tipoPlanSugerido);
+                      }}
+                      className="text-[10px] font-bold text-emerald-700 underline hover:text-emerald-900"
+                    >
+                      Usar {LABEL_TIPO_PLAN_PAGO[tipoPlanSugerido]}
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {OPCIONES_TIPO_PLAN_PAGO.map((op) => {
+                    const activo = tipoPlanPago === op.value;
+                    const esSugerido = op.value === tipoPlanSugerido;
+                    return (
+                      <button
+                        key={op.value}
+                        type="button"
+                        onClick={() => {
+                          setTipoPlanPago(op.value);
+                          setTipoPlanManual(op.value !== tipoPlanSugerido);
+                        }}
+                        className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition-all ${
+                          activo
+                            ? "border-emerald-500 bg-white shadow-sm ring-1 ring-emerald-400"
+                            : "border-slate-200 bg-white/70 hover:border-emerald-300 hover:bg-white"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span className={`text-xs font-extrabold ${activo ? "text-emerald-800" : "text-slate-700"}`}>
+                              {op.label}
+                            </span>
+                            {esSugerido && (
+                              <span className="rounded bg-slate-100 px-1 py-0.5 text-[8px] font-bold uppercase text-slate-500">
+                                Carrera
+                              </span>
+                            )}
+                          </div>
+                          <span className="block text-[10px] text-slate-500">{op.desc}</span>
+                        </div>
+                        {activo && <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Fila de Parámetros de la Carrera Activa */}
@@ -2569,7 +2702,7 @@ export function PlanPagoCajeraPage() {
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-emerald-600" />
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                Cronograma de Pagos — {calculos.nroCuotasCronograma} {esRayosX ? "movimientos" : "Cuotas"} ({activeModalidad?.regimen || "Regular"})
+                Cronograma de Pagos — {calculos.nroCuotasCronograma} {esRayosX ? "movimientos" : "Cuotas"} ({labelTipoPlanPago})
                 <div className="ml-auto flex flex-wrap items-center gap-2">
                   <select
                     value={descuentoTipo}
@@ -2999,6 +3132,12 @@ export function PlanPagoCajeraPage() {
                 <div className="flex justify-between py-0.5">
                   <span className="text-slate-500">Plan Nº</span>
                   <span className="font-mono font-bold text-slate-800">{planRegistrado.id}</span>
+                </div>
+                <div className="flex justify-between py-0.5">
+                  <span className="text-slate-500">Tipo de Plan</span>
+                  <span className="font-bold text-emerald-700">
+                    {LABEL_TIPO_PLAN_PAGO[normalizarTipoPlan(planRegistrado.tipo_plan_pago) ?? tipoPlanPago]}
+                  </span>
                 </div>
                 <div className="flex justify-between py-0.5">
                   <span className="text-slate-500">Total del plan (base)</span>

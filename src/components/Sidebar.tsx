@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 
-import { ROLE_ADMIN, ROLE_ASISTENTE_ACADEMICO, ROLE_DIRECCION, getUserRoleCode, userHasAnyRole } from "../auth/roles";
+import { ROLE_ADMIN, ROLE_ASISTENTE_ACADEMICO, getUserRoleCode, userHasAnyRole } from "../auth/roles";
 import { useAuth } from "../hooks/AuthProvider";
 import logo from "../img/Logo.png";
 
@@ -37,7 +37,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "Principal",
     items: [
-      { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard, roles: [ROLE_ADMIN, ROLE_DIRECCION] },
+      { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard, roles: [ROLE_ADMIN] },
       { label: "Mi perfil", path: "/admin/perfil", icon: UserRound, roles: [ROLE_ADMIN, ROLE_ASISTENTE_ACADEMICO] },
     ],
   },
@@ -67,7 +67,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "Análisis",
     items: [
-      { label: "Reportes", path: "/admin/reportes", icon: BarChart3, roles: [ROLE_ADMIN, ROLE_DIRECCION] },
+      { label: "Reportes", path: "/admin/reportes", icon: BarChart3, roles: [ROLE_ADMIN] },
     ],
   },
 ];
