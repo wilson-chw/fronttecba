@@ -99,11 +99,11 @@ export function OfertasPage() {
 
   useEffect(() => {
     void Promise.all([
-      fetchCarrerasLista().then(setCarreras),
-      fetchPeriodosLista().then(setPeriodos),
-      fetchNiveles().then(setNiveles),
-      fetchTurnos().then(setTurnos),
-      fetchGrupos().then(setGrupos),
+      fetchCarrerasLista().then(setCarreras).catch(() => undefined),
+      fetchPeriodosLista().then(setPeriodos).catch(() => undefined),
+      fetchNiveles().then(setNiveles).catch(() => undefined),
+      fetchTurnos().then(setTurnos).catch(() => undefined),
+      fetchGrupos().then(setGrupos).catch(() => undefined),
     ]);
   }, []);
 

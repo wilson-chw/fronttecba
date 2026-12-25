@@ -22,6 +22,13 @@ export function useRealtimeRefresh({
     refreshRef.current = onRefresh;
   }, [onRefresh]);
 
+  useEffect(() => {
+    if (!enabled && timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, [enabled]);
+
   useEffect(() => () => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
   }, []);

@@ -155,9 +155,11 @@ export function CarrerasPage() {
 
   useEffect(() => {
     void Promise.all([
-      fetchModalidadesLista().then(setModalidades),
-      fetchPeriodosLista().then(setPeriodos),
-      fetchFacultades({ page: 1, pageSize: 100, soloActivas: true }).then((r) => setFacultades(r.items)),
+      fetchModalidadesLista().then(setModalidades).catch(() => undefined),
+      fetchPeriodosLista().then(setPeriodos).catch(() => undefined),
+      fetchFacultades({ page: 1, pageSize: 100, soloActivas: true })
+        .then((r) => setFacultades(r.items))
+        .catch(() => undefined),
     ]);
   }, []);
 

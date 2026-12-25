@@ -1,5 +1,6 @@
 import axios from "axios";
 
+import { invalidateApiCache, managedAdapter } from "./requestManager";
 import type {
   AdminPorOfertaResponse,
   AlumnoParaSesion,
@@ -70,6 +71,13 @@ export function resolveUploadUrl(path?: string | null): string | null {
 
 export const api = axios.create({ baseURL: API_URL, timeout: 30000 });
 
+// Todas las peticiones pasan por el gestor centralizado:
+// cola con concurrencia limitada, deduplicacion GET, cache de catalogos,
+// cancelacion por AbortController y reintentos con backoff para GET.
+api.defaults.adapter = managedAdapter;
+
+let redirectingToLogin = false;
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) config.headers.Authorization = `Bearer ${token}`;
@@ -82,7 +90,10 @@ api.interceptors.response.use(
     const isLoginEndpoint = (error.config?.url ?? "").includes("/auth/login");
     if (error.response?.status === 401 && !isLoginEndpoint) {
       authStorage.clear();
-      window.location.href = "/login";
+      if (!redirectingToLogin && window.location.pathname !== "/login") {
+        redirectingToLogin = true;
+        window.location.href = "/login";
+      }
     }
     return Promise.reject(error);
   }
@@ -91,10 +102,13 @@ api.interceptors.response.use(
 export const authStorage = {
   getToken: () => localStorage.getItem(TOKEN_KEY),
   setSession: (payload: TokenResponse) => {
+    invalidateApiCache();
+    redirectingToLogin = false;
     localStorage.setItem(TOKEN_KEY, payload.access_token);
     localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
   },
   clear: () => {
+    invalidateApiCache();
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
   },

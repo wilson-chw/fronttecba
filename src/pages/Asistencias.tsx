@@ -484,19 +484,21 @@ export function AsistenciasPage() {
 
   useEffect(() => {
     void Promise.all([
-      fetchPeriodosLista().then((pers) => {
-        setPeriodos(pers);
-        const activo = pers.find((p) => p.activo) || pers[0];
-        if (activo) {
-          setPeriodoActivoId(activo.id);
-          setPeriodoSelAbrir(activo.id);
-          setPeriodoHistorialIds([activo.id]);
-        }
-      }),
-      fetchCarrerasLista().then(setCarreras),
-      fetchEstadosAsistencia().then(setEstados),
-      cargarSesionesHoy(),
-      cargarLicencias(),
+      fetchPeriodosLista()
+        .then((pers) => {
+          setPeriodos(pers);
+          const activo = pers.find((p) => p.activo) || pers[0];
+          if (activo) {
+            setPeriodoActivoId(activo.id);
+            setPeriodoSelAbrir(activo.id);
+            setPeriodoHistorialIds([activo.id]);
+          }
+        })
+        .catch(() => undefined),
+      fetchCarrerasLista().then(setCarreras).catch(() => undefined),
+      fetchEstadosAsistencia().then(setEstados).catch(() => undefined),
+      cargarSesionesHoy().catch(() => undefined),
+      cargarLicencias().catch(() => undefined),
     ]);
   }, []);
 

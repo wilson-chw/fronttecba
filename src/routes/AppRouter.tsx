@@ -1,4 +1,7 @@
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+
+import { cancelQueuedRequestsFromOtherPaths } from "../api/requestManager";
 
 import {
   getDefaultRouteForUser,
@@ -116,6 +119,12 @@ function RolGuard({ allowed }: { allowed: string[] }) {
 }
 
 export function AppRouter() {
+  const location = useLocation();
+
+  useEffect(() => {
+    cancelQueuedRequestsFromOtherPaths(location.pathname);
+  }, [location.pathname]);
+
   return (
     <Routes>
       <Route path="/" element={<LoginPage />} />
