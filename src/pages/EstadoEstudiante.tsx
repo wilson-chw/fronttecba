@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   FileText,
+  GraduationCap,
   Search,
   Trash2,
   UploadCloud,
@@ -40,7 +41,7 @@ import {
 } from "../api/client";
 import type { Estudiante, Matriculacion } from "../types/api";
 
-export type NuevoEstadoTipo = "CONGELADO" | "ABANDONO" | "RETIRADO" | "INACTIVO" | "LICENCIA";
+export type NuevoEstadoTipo = "CONGELADO" | "ABANDONO" | "RETIRADO" | "INACTIVO" | "LICENCIA" | "EGRESADO";
 
 export const ESTADOS_DISPONIBLES: {
   id: NuevoEstadoTipo;
@@ -108,6 +109,17 @@ export const ESTADOS_DISPONIBLES: {
     textColor: "#6d28d9",
     icon: Clock,
   },
+  {
+    id: "EGRESADO",
+    dbId: 3,
+    label: "Egresado (Titulado)",
+    sublabel: "Finalizó sus estudios en la institución",
+    color: "#0d9488",
+    borderColor: "#5eead4",
+    bgColor: "#f0fdfa",
+    textColor: "#0f766e",
+    icon: GraduationCap,
+  },
 ];
 
 const CAUSAS_ESTADO = [
@@ -125,6 +137,8 @@ const CAUSAS_ESTADO = [
   "No hizo toma de materia",
   "Reprobado",
   "congelamiento voluntario",
+  "finalización de estudios",
+  "egreso",
 ];
 
 const MAPA_MOTIVOS_BD: Record<string, number> = {

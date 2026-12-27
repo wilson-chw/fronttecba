@@ -5,6 +5,7 @@ import {
   CheckSquare,
   ChevronDown,
   CreditCard,
+  GraduationCap,
   Search,
   Snowflake,
   Square,
@@ -54,6 +55,7 @@ interface AcademicoResumenResponse {
   becados: number;
   abandonos: number;
   congelados: number;
+  egresados?: number;
   licencias?: number;
   licencias_vigentes?: number;
   licencias_programadas?: number;
@@ -78,6 +80,7 @@ type CardKey =
   | "becados"
   | "abandonos"
   | "congelados"
+  | "egresados"
   | "licencias";
 
 export function DashboardPage() {
@@ -232,6 +235,15 @@ export function DashboardPage() {
         bg: "border-amber-200 bg-amber-50/60",
       },
       {
+        key: "egresados",
+        title: "Egresados",
+        value: selectedIds.length === 0 ? 0 : (data?.egresados ?? 0),
+        subtitle: "Finalizaron sus estudios",
+        icon: GraduationCap,
+        accent: "text-teal-700",
+        bg: "border-teal-200 bg-teal-50/60",
+      },
+      {
         key: "licencias",
         title: "Licencias Temporales",
         value: selectedIds.length === 0 ? 0 : (data?.licencias ?? 0),
@@ -258,6 +270,8 @@ export function DashboardPage() {
           return e.estado_codigo === "ABANDONO";
         case "congelados":
           return e.estado_codigo === "CONGELADO";
+        case "egresados":
+          return e.estado_codigo === "EGRESADO";
         case "licencias":
           return e.estado_codigo === "LICENCIA";
       }
@@ -358,7 +372,7 @@ export function DashboardPage() {
         </div>
       ) : (
         <>
-          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8">
             {cards.map((card) => {
               const Icon = card.icon;
               return (

@@ -478,6 +478,7 @@ export interface DashboardAcademicoFiltrosData {
 export interface DashboardAcademicoKPIs {
   total_inscritos: number;
   total_abandonos: number;
+  total_egresados: number;
   activos_al_cierre: number;
   carreras_con_estudiantes: number;
   variacion_inscritos_pct: number | null;
@@ -573,6 +574,7 @@ export interface DashboardAcademicoComparativaCarrera {
   regulares?: number;
   becados?: number;
   congelados?: number;
+  egresados?: number;
   activos: number;
   abandonos: number;
 }
@@ -600,6 +602,7 @@ export type TipoDashboardEstudiante =
   | "inscritos"
   | "abandonos"
   | "activos"
+  | "egresados"
   | "congelados"
   | "retirados"
   | "inactivos"
@@ -1716,6 +1719,7 @@ export interface CarreraCierreResumen {
   inscritos: number;
   abandonos: number;
   congelados: number;
+  egresados: number;
   otros: number;
 }
 
@@ -1736,6 +1740,7 @@ export interface ResumenCierrePeriodo {
   total_otros_estados: number;
   total_abandonos?: number;
   total_congelados?: number;
+  total_egresados?: number;
   total_estudiantes: number;
   carreras?: CarreraCierreResumen[];
   turnos_grupos?: TurnoGrupoCierreResumen[];
@@ -2442,6 +2447,51 @@ export async function fetchPlanificacion(
     params: { periodo_academico_id, carrera_id },
   });
   return Array.isArray(data) ? data : [];
+}
+
+export interface EstudiantePlanificacionItem {
+  estudiante_id: number;
+  nombre_completo: string;
+  nombres?: string | null;
+  apellido_paterno?: string | null;
+  apellido_materno?: string | null;
+  cedula_identidad?: string | null;
+  codigo_estudiante?: string | null;
+  nivel_id?: number | null;
+  nivel_nombre?: string | null;
+  turno_id?: number | null;
+  turno_nombre?: string | null;
+  grupo_id?: number | null;
+  grupo_nombre?: string | null;
+  estado_codigo: string;
+  estado_nombre: string;
+  numero_matricula?: string | null;
+  fecha_matricula?: string | null;
+}
+
+export async function fetchEstudiantesPlanificacion(
+  periodo_academico_id: number,
+  carrera_id: number,
+): Promise<{ total: number; items: EstudiantePlanificacionItem[] }> {
+  const { data } = await api.get<{ total: number; items: EstudiantePlanificacionItem[] }>(
+    "/oferta-asignaturas/planificacion/estudiantes",
+    { params: { periodo_academico_id, carrera_id } },
+  );
+  return data;
+}
+
+export async function egresarEstudiantesLote(payload: {
+  estudiante_ids: number[];
+  observacion?: string | null;
+}): Promise<{
+  ok: boolean;
+  total_actualizados: number;
+  total_omitidos: number;
+  nuevo_estado: string;
+  mensaje: string;
+}> {
+  const { data } = await api.patch("/estudiantes/egresar-lote", payload);
+  return data;
 }
 
 export async function cargarMallaPlanificacion(payload: {

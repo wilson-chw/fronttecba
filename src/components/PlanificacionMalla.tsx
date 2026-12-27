@@ -29,7 +29,9 @@ import {
   deleteHorarioClase,
   deleteOferta,
   downloadHorarioClasesPdf,
+  egresarEstudiantesLote,
   fetchDocentesLista,
+  fetchEstudiantesPlanificacion,
   fetchGrupos,
   fetchPeriodosClase,
   fetchPlanificacion,
@@ -37,6 +39,7 @@ import {
   obtenerOCrearGrupo,
   updateHorarioClase,
 } from "../api/client";
+import type { EstudiantePlanificacionItem } from "../api/client";
 import type {
   Carrera,
   CatalogoItem,
@@ -163,6 +166,20 @@ export function PlanificacionMalla({
   const [asignandoDocente, setAsignandoDocente] = useState(false);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
 
+  // Estudiantes matriculados en el período/carrera (contador y modal de egreso masivo)
+  const [estudiantesPlan, setEstudiantesPlan] = useState<EstudiantePlanificacionItem[]>([]);
+  const [loadingEstudiantesPlan, setLoadingEstudiantesPlan] = useState(false);
+  const [modalMatriculadosOpen, setModalMatriculadosOpen] = useState(false);
+  const [matBusqueda, setMatBusqueda] = useState("");
+  const [matNivel, setMatNivel] = useState("TODOS");
+  const [matTurno, setMatTurno] = useState("TODOS");
+  const [matGrupo, setMatGrupo] = useState("TODOS");
+  const [matEstado, setMatEstado] = useState("TODOS");
+  const [matSeleccionados, setMatSeleccionados] = useState<Set<number>>(new Set());
+  const [matCambiando, setMatCambiando] = useState(false);
+  const [matMensaje, setMatMensaje] = useState<string | null>(null);
+  const [matError, setMatError] = useState<string | null>(null);
+
   const handleDescargarHorarioPdf = async (nivelId?: number | null, nivelNombre?: string | null) => {
     try {
       setDescargandoPdf(true);
@@ -184,6 +201,18 @@ export function PlanificacionMalla({
     }
   };
 
+  const cargarEstudiantesPlan = async () => {
+    setLoadingEstudiantesPlan(true);
+    try {
+      const res = await fetchEstudiantesPlanificacion(periodo.id, carrera.id);
+      setEstudiantesPlan(res.items ?? []);
+    } catch {
+      setEstudiantesPlan([]);
+    } finally {
+      setLoadingEstudiantesPlan(false);
+    }
+  };
+
   const cargar = async () => {
     setLoading(true);
     setError(null);
@@ -194,6 +223,7 @@ export function PlanificacionMalla({
     } finally {
       setLoading(false);
     }
+    await cargarEstudiantesPlan();
   };
 
   useEffect(() => {
@@ -529,6 +559,133 @@ export function PlanificacionMalla({
   const modalidad = modalidadMalla(data);
   const niveles = useMemo(() => agruparPorNivel(data), [data]);
 
+  const estudiantesFiltradosNivel = useMemo(() => {
+    if (nivelFiltro === "TODOS") return estudiantesPlan;
+    return estudiantesPlan.filter((e) => (e.nivel_nombre ?? "Sin nivel") === nivelFiltro);
+  }, [estudiantesPlan, nivelFiltro]);
+  const totalEstudiantesNivel = estudiantesFiltradosNivel.length;
+
+  const nivelesEstudiantes = useMemo(() => {
+    const names = new Set<string>();
+    estudiantesPlan.forEach((e) => names.add(e.nivel_nombre ?? "Sin nivel"));
+    return Array.from(names).sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
+  }, [estudiantesPlan]);
+
+  const turnosEstudiantes = useMemo(() => {
+    const names = new Set<string>();
+    estudiantesPlan.forEach((e) => { if (e.turno_nombre) names.add(e.turno_nombre); });
+    return Array.from(names).sort((a, b) => a.localeCompare(b, "es"));
+  }, [estudiantesPlan]);
+
+  const gruposEstudiantes = useMemo(() => {
+    const names = new Set<string>();
+    estudiantesPlan.forEach((e) => { if (e.grupo_nombre) names.add(e.grupo_nombre); });
+    return Array.from(names).sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
+  }, [estudiantesPlan]);
+
+  const estadosEstudiantes = useMemo(() => {
+    const map = new Map<string, string>();
+    estudiantesPlan.forEach((e) => {
+      const codigo = (e.estado_codigo || "").toUpperCase();
+      if (codigo && !map.has(codigo)) map.set(codigo, e.estado_nombre || codigo);
+    });
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], "es"));
+  }, [estudiantesPlan]);
+
+  const estudiantesModal = useMemo(() => {
+    const q = matBusqueda.trim().toLowerCase();
+    return estudiantesPlan.filter((e) => {
+      if (matNivel !== "TODOS" && (e.nivel_nombre ?? "Sin nivel") !== matNivel) return false;
+      if (matTurno !== "TODOS" && (e.turno_nombre ?? "Sin asignar") !== matTurno) return false;
+      if (matGrupo !== "TODOS" && (e.grupo_nombre ?? "Sin asignar") !== matGrupo) return false;
+      if (matEstado !== "TODOS" && (e.estado_codigo || "").toUpperCase() !== matEstado) return false;
+      if (q) {
+        const coincide =
+          (e.nombre_completo ?? "").toLowerCase().includes(q) ||
+          (e.cedula_identidad ?? "").toLowerCase().includes(q) ||
+          (e.codigo_estudiante ?? "").toLowerCase().includes(q) ||
+          (e.numero_matricula ?? "").toLowerCase().includes(q);
+        if (!coincide) return false;
+      }
+      return true;
+    });
+  }, [estudiantesPlan, matBusqueda, matNivel, matTurno, matGrupo, matEstado]);
+
+  const esElegibleEgreso = (e: EstudiantePlanificacionItem) =>
+    (e.estado_codigo || "").toUpperCase() === "INSCRITO";
+  const inscritosFiltrados = useMemo(
+    () => estudiantesModal.filter(esElegibleEgreso),
+    [estudiantesModal],
+  );
+  const seleccionadosInscritos = useMemo(
+    () => estudiantesModal.filter((e) => esElegibleEgreso(e) && matSeleccionados.has(e.estudiante_id)),
+    [estudiantesModal, matSeleccionados],
+  );
+
+  const abrirModalMatriculados = () => {
+    setMatNivel(nivelFiltro === "TODOS" ? "TODOS" : nivelFiltro);
+    setMatBusqueda("");
+    setMatTurno("TODOS");
+    setMatGrupo("TODOS");
+    setMatEstado("TODOS");
+    setMatSeleccionados(new Set());
+    setMatMensaje(null);
+    setMatError(null);
+    setModalMatriculadosOpen(true);
+    void cargarEstudiantesPlan();
+  };
+
+  const toggleSeleccionMat = (id: number) => {
+    setMatSeleccionados((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSeleccionarTodosInscritos = () => {
+    setMatSeleccionados((prev) => {
+      const todosSeleccionados =
+        inscritosFiltrados.length > 0 &&
+        inscritosFiltrados.every((e) => prev.has(e.estudiante_id));
+      const next = new Set(prev);
+      if (todosSeleccionados) {
+        inscritosFiltrados.forEach((e) => next.delete(e.estudiante_id));
+      } else {
+        inscritosFiltrados.forEach((e) => next.add(e.estudiante_id));
+      }
+      return next;
+    });
+  };
+
+  const handleEgresarSeleccionados = async () => {
+    const ids = seleccionadosInscritos.map((e) => e.estudiante_id);
+    if (ids.length === 0) return;
+    const confirmar = window.confirm(
+      `¿Marcar ${ids.length} estudiante(s) en estado Inscrito como Egresado?\n\n` +
+      "Solo se cambiarán los estudiantes INSCRITO. Los que estén en Abandono, Congelado u otro estado no se modificarán.",
+    );
+    if (!confirmar) return;
+    setMatCambiando(true);
+    setMatError(null);
+    setMatMensaje(null);
+    try {
+      const res = await egresarEstudiantesLote({
+        estudiante_ids: ids,
+        observacion: "Egreso por finalización de estudios (gestión desde planificación académica)",
+      });
+      setMatMensaje(res.mensaje);
+      setMatSeleccionados(new Set());
+      await cargarEstudiantesPlan();
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      setMatError(detail ?? "No se pudo actualizar el estado de los estudiantes.");
+    } finally {
+      setMatCambiando(false);
+    }
+  };
+
   const totalGrupos = data.reduce((acc, materia) => acc + materia.grupos.length, 0);
   const totalDocentes = data.reduce(
     (acc, materia) => acc + materia.grupos.reduce((sum, grupo) => sum + grupo.docentes.length, 0),
@@ -748,7 +905,7 @@ export function PlanificacionMalla({
       </div>
 
       {/* Tarjetas de Métricas / KPI */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Materias Totales</p>
           <div className="mt-1.5 flex items-baseline justify-between">
@@ -763,6 +920,23 @@ export function PlanificacionMalla({
             <Users size={18} className="text-slate-300" />
           </div>
         </div>
+        <button
+          type="button"
+          onClick={abrirModalMatriculados}
+          className="rounded-xl border border-slate-200 bg-white p-3.5 text-left shadow-xs transition hover:border-teal-300 hover:bg-teal-50/40 hover:shadow-sm"
+          title="Ver estudiantes matriculados y cambiar estado a Egresado"
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Estudiantes Matriculados</p>
+          <div className="mt-1.5 flex items-baseline justify-between">
+            <span className="text-2xl font-bold tracking-tight text-teal-700">
+              {loadingEstudiantesPlan ? "…" : totalEstudiantesNivel}
+            </span>
+            <GraduationCap size={18} className="text-teal-500" />
+          </div>
+          <p className="mt-0.5 truncate text-[10px] text-slate-400">
+            {nivelFiltro === "TODOS" ? "Todos los niveles · clic para ver" : `${nivelFiltro} · clic para ver`}
+          </p>
+        </button>
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Docentes</p>
           <div className="mt-1.5 flex items-baseline justify-between">
@@ -1581,6 +1755,230 @@ export function PlanificacionMalla({
                 disabled={docenteAsignarId === "" || asignandoDocente}
               >
                 {asignandoDocente ? "Asignando..." : "Asignar docente"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de estudiantes matriculados: filtros y cambio masivo a Egresado */}
+      {modalMatriculadosOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+          onClick={() => setModalMatriculadosOpen(false)}
+        >
+          <div
+            className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-700">
+                  <GraduationCap size={12} /> Estudiantes matriculados
+                </span>
+                <h3 className="mt-1 text-base font-black text-slate-900">{carrera.nombre}</h3>
+                <p className="text-xs text-slate-500">
+                  {periodo.nombre} · {matNivel === "TODOS" ? "Todos los niveles" : matNivel} ·{" "}
+                  {estudiantesModal.length} de {estudiantesPlan.length} estudiante(s)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalMatriculadosOpen(false)}
+                className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Filtros del modal */}
+            <div className="space-y-3 border-b border-slate-100 bg-slate-50/60 px-5 py-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
+                <div className="relative sm:col-span-2">
+                  <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Buscar nombre, CI, código o N° matrícula..."
+                    value={matBusqueda}
+                    onChange={(e) => setMatBusqueda(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 outline-none transition focus:border-[#dc661f]"
+                  />
+                </div>
+                <select
+                  value={matNivel}
+                  onChange={(e) => setMatNivel(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none"
+                >
+                  <option value="TODOS">Todos los niveles</option>
+                  {nivelesEstudiantes.map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+                <select
+                  value={matTurno}
+                  onChange={(e) => setMatTurno(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none"
+                >
+                  <option value="TODOS">Todos los turnos</option>
+                  {turnosEstudiantes.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+                <select
+                  value={matGrupo}
+                  onChange={(e) => setMatGrupo(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none"
+                >
+                  <option value="TODOS">Todos los grupos</option>
+                  {gruposEstudiantes.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+                <select
+                  value={matEstado}
+                  onChange={(e) => setMatEstado(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none"
+                >
+                  <option value="TODOS">Todos los estados</option>
+                  {estadosEstudiantes.map(([codigo, nombre]) => (
+                    <option key={codigo} value={codigo}>{nombre}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={toggleSeleccionarTodosInscritos}
+                    disabled={inscritosFiltrados.length === 0}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Filter size={11} />
+                    {inscritosFiltrados.length > 0 && inscritosFiltrados.every((e) => matSeleccionados.has(e.estudiante_id))
+                      ? "Quitar selección"
+                      : `Seleccionar todos los Inscritos (${inscritosFiltrados.length})`}
+                  </button>
+                  <span className="text-[11px] text-slate-500">
+                    Solo se pueden egresar estudiantes en estado <strong className="text-emerald-700">Inscrito</strong>.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleEgresarSeleccionados()}
+                  disabled={seleccionadosInscritos.length === 0 || matCambiando}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <GraduationCap size={14} />
+                  {matCambiando ? "Actualizando..." : `Pasar a Egresado (${seleccionadosInscritos.length})`}
+                </button>
+              </div>
+            </div>
+
+            {matMensaje && (
+              <div className="mx-5 mt-3 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
+                <span>{matMensaje}</span>
+              </div>
+            )}
+            {matError && (
+              <div className="mx-5 mt-3 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <AlertTriangle size={14} className="shrink-0 text-red-600" />
+                <span>{matError}</span>
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto px-5 py-3">
+              {loadingEstudiantesPlan ? (
+                <div className="py-10 text-center text-xs text-slate-500">
+                  <RefreshCw size={20} className="mx-auto mb-2 animate-spin text-teal-600" />
+                  Cargando estudiantes matriculados...
+                </div>
+              ) : estudiantesModal.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400">
+                  No hay estudiantes matriculados para los filtros seleccionados.
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                      <tr>
+                        <th className="w-8 px-3 py-2"></th>
+                        <th className="px-3 py-2">Estudiante</th>
+                        <th className="px-3 py-2">Código / CI</th>
+                        <th className="px-3 py-2">Nivel</th>
+                        <th className="px-3 py-2">Turno</th>
+                        <th className="px-3 py-2">Grupo</th>
+                        <th className="px-3 py-2">N° Matrícula</th>
+                        <th className="px-3 py-2">Estado actual</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {estudiantesModal.map((e) => {
+                        const elegible = esElegibleEgreso(e);
+                        const seleccionado = elegible && matSeleccionados.has(e.estudiante_id);
+                        const estadoUpper = (e.estado_codigo || "").toUpperCase();
+                        const badgeClass =
+                          estadoUpper === "INSCRITO"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : estadoUpper === "EGRESADO"
+                            ? "border-teal-200 bg-teal-50 text-teal-700"
+                            : estadoUpper === "ABANDONO"
+                            ? "border-red-200 bg-red-50 text-red-700"
+                            : estadoUpper === "CONGELADO"
+                            ? "border-sky-200 bg-sky-50 text-sky-700"
+                            : estadoUpper === "LICENCIA"
+                            ? "border-violet-200 bg-violet-50 text-violet-700"
+                            : "border-slate-200 bg-slate-100 text-slate-600";
+                        return (
+                          <tr key={e.estudiante_id} className={seleccionado ? "bg-teal-50/50" : "hover:bg-slate-50/70"}>
+                            <td className="px-3 py-2">
+                              <input
+                                type="checkbox"
+                                checked={seleccionado}
+                                disabled={!elegible}
+                                onChange={() => toggleSeleccionMat(e.estudiante_id)}
+                                title={
+                                  elegible
+                                    ? "Seleccionar para egresar"
+                                    : "Solo se pueden egresar estudiantes en estado Inscrito"
+                                }
+                                className="h-4 w-4 rounded border-slate-300 accent-teal-600 disabled:cursor-not-allowed disabled:opacity-40"
+                              />
+                            </td>
+                            <td className="px-3 py-2 font-semibold text-slate-800">{e.nombre_completo}</td>
+                            <td className="px-3 py-2 text-slate-500">
+                              <div className="font-mono text-[11px]">{e.codigo_estudiante || "—"}</div>
+                              <div className="font-mono text-[10px]">{e.cedula_identidad || "—"}</div>
+                            </td>
+                            <td className="px-3 py-2 text-slate-600">{e.nivel_nombre || "Sin nivel"}</td>
+                            <td className="px-3 py-2 text-slate-600">{e.turno_nombre || "Sin asignar"}</td>
+                            <td className="px-3 py-2 text-slate-600">{e.grupo_nombre || "Sin asignar"}</td>
+                            <td className="px-3 py-2 font-mono text-[11px] text-slate-600">{e.numero_matricula || "—"}</td>
+                            <td className="px-3 py-2">
+                              <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeClass}`}>
+                                {e.estado_nombre || e.estado_codigo || "Sin estado"}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500">
+              <span>
+                Mostrando {estudiantesModal.length} estudiante(s) · {seleccionadosInscritos.length} seleccionado(s) para egresar
+              </span>
+              <button
+                type="button"
+                onClick={() => setModalMatriculadosOpen(false)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+              >
+                Cerrar
               </button>
             </div>
           </div>

@@ -99,6 +99,7 @@ type TipoEstudiante =
   | "inscritos"
   | "abandonos"
   | "activos"
+  | "egresados"
   | "congelados"
   | "retirados"
   | "inactivos"
@@ -184,6 +185,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
             regulares: Number(c.regulares ?? 0),
             becados: Number(c.becados ?? 0),
             congelados: Number(c.congelados ?? 0),
+            egresados: Number(c.egresados ?? 0),
             activos: Number(c.activos || 0),
             abandonos: Number(c.abandonos || 0),
             periodos_nombres: periodoNombre ? [periodoNombre] : [],
@@ -193,6 +195,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
           prev.regulares = (prev.regulares ?? 0) + Number(c.regulares ?? 0);
           prev.becados = (prev.becados ?? 0) + Number(c.becados ?? 0);
           prev.congelados = (prev.congelados ?? 0) + Number(c.congelados ?? 0);
+          prev.egresados = (prev.egresados ?? 0) + Number(c.egresados ?? 0);
           prev.activos += Number(c.activos || 0);
           prev.abandonos += Number(c.abandonos || 0);
           if (periodoNombre && !prev.periodos_nombres.includes(periodoNombre)) {
@@ -874,6 +877,24 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
           </p>
         </div>
 
+        {/* KPI 2b: Egresados */}
+        <div style={{ ...cardStyle, borderLeft: "5px solid #0d9488" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+            <div>
+              <span style={labelStyle}>Egresados</span>
+              <p style={{ margin: "4px 0", fontSize: 28, fontWeight: 900, color: "#0d9488" }}>
+                {loadingResumen ? "..." : (kpis?.total_egresados ?? 0).toLocaleString("es-BO")}
+              </p>
+            </div>
+            <div style={{ background: "#ccfbf1", padding: 10, borderRadius: 12, color: "#0d9488" }}>
+              <GraduationCap size={22} />
+            </div>
+          </div>
+          <p style={{ margin: "8px 0 0", fontSize: 11, color: "#64748b" }}>
+            Estudiantes en estado Egresado que finalizaron sus estudios
+          </p>
+        </div>
+
         {/* KPI 3: Activos al Cierre */}
         <div style={{ ...cardStyle, borderLeft: `5px solid ${VERDE_ACTIVO}` }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
@@ -1015,7 +1036,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
               Distribución del Estado Académico
             </h3>
             <p style={{ margin: "2px 0 0", fontSize: 11, color: "#64748b" }}>
-              Proporción de estudiantes activos al cierre vs abandonos
+              Proporción de estudiantes activos al cierre, abandonos y egresados
             </p>
           </div>
 
@@ -1134,6 +1155,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                 const bec = rows.reduce((s, x) => s + Number(x.becados ?? 0), 0);
                 const aban = rows.reduce((s, x) => s + Number(x.abandonos ?? 0), 0);
                 const cong = rows.reduce((s, x) => s + Number(x.congelados ?? 0), 0);
+                const egr = rows.reduce((s, x) => s + Number(x.egresados ?? 0), 0);
                 const periodosHtml = periodos.length
                   ? periodos.map((periodo) => `<li>${escapeHtml(periodo)}</li>`).join("")
                   : "<li>Sin período seleccionado</li>";
@@ -1161,7 +1183,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                 const trs = rows
                   .map((r) => {
                     const v = Number(r.total_estudiantes || 0);
-                    return `<tr><td style="font-weight:600">${r.carrera_nombre}</td><td style="text-align:center;font-weight:800;color:${colorBar}">${v}</td><td style="text-align:center">${Number(r.regulares ?? 0)}</td><td style="text-align:center">${Number(r.becados ?? 0)}</td><td style="text-align:center;color:#dc2626">${Number(r.abandonos ?? 0)}</td><td style="text-align:center;color:#0284c7">${Number(r.congelados ?? 0)}</td></tr>`;
+                    return `<tr><td style="font-weight:600">${r.carrera_nombre}</td><td style="text-align:center;font-weight:800;color:${colorBar}">${v}</td><td style="text-align:center">${Number(r.regulares ?? 0)}</td><td style="text-align:center">${Number(r.becados ?? 0)}</td><td style="text-align:center;color:#dc2626">${Number(r.abandonos ?? 0)}</td><td style="text-align:center;color:#0284c7">${Number(r.congelados ?? 0)}</td><td style="text-align:center;color:#0d9488;font-weight:700">${Number(r.egresados ?? 0)}</td></tr>`;
                   })
                   .join("");
                 return `
@@ -1182,17 +1204,18 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                         ${barsSvg || `<text x="${svgW / 2}" y="80" text-anchor="middle" font-size="11" fill="#94a3b8">Sin datos</text>`}
                       </svg>
                     </div>
-                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;font-size:10px">
+                    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px;font-size:10px">
                       <div style="background:#f1f5f9;padding:6px 8px;border-radius:6px"><div style="color:#64748b;font-weight:700;font-size:8px">TOTAL INSCRIPTOS</div><div style="font-size:14px;font-weight:900">${tot}</div></div>
                       <div style="background:#e0f2fe;padding:6px 8px;border-radius:6px"><div style="color:#0284c7;font-weight:700;font-size:8px">REGULARES</div><div style="font-size:14px;font-weight:900;color:#0369a1">${reg}</div></div>
                       <div style="background:#ede9fe;padding:6px 8px;border-radius:6px"><div style="color:#7c3aed;font-weight:700;font-size:8px">BECADOS</div><div style="font-size:14px;font-weight:900;color:#6d28d9">${bec}</div></div>
                       <div style="background:#fee2e2;padding:6px 8px;border-radius:6px"><div style="color:#dc2626;font-weight:700;font-size:8px">ABANDONOS</div><div style="font-size:14px;font-weight:900;color:#b91c1c">${aban}</div></div>
                       <div style="background:#e0f2fe;padding:6px 8px;border-radius:6px"><div style="color:#0284c7;font-weight:700;font-size:8px">CONGELA (CONGELADO)</div><div style="font-size:14px;font-weight:900;color:#0369a1">${cong}</div></div>
+                      <div style="background:#ccfbf1;padding:6px 8px;border-radius:6px"><div style="color:#0d9488;font-weight:700;font-size:8px">EGRESADOS</div><div style="font-size:14px;font-weight:900;color:#0f766e">${egr}</div></div>
                       <div style="background:#ccfbf1;padding:6px 8px;border-radius:6px"><div style="color:#0d9488;font-weight:700;font-size:8px">CARRERAS</div><div style="font-size:14px;font-weight:900;color:#0f766e">${rows.length}</div></div>
                     </div>
                     <table style="width:100%;border-collapse:collapse;font-size:10px">
-                      <thead><tr style="background:#f8fafc"><th style="text-align:left;border-bottom:1px solid #cbd5e1;padding:5px">Carrera</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Total</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Reg.</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Bec.</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Aband.</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Cong.</th></tr></thead>
-                      <tbody>${trs || "<tr><td colspan='6' style='text-align:center;padding:8px'>Sin datos</td></tr>"}</tbody>
+                      <thead><tr style="background:#f8fafc"><th style="text-align:left;border-bottom:1px solid #cbd5e1;padding:5px">Carrera</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Total</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Reg.</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Bec.</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Aband.</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Cong.</th><th style="text-align:center;border-bottom:1px solid #cbd5e1;padding:5px">Egr.</th></tr></thead>
+                      <tbody>${trs || "<tr><td colspan='7' style='text-align:center;padding:8px'>Sin datos</td></tr>"}</tbody>
                     </table>
                   </div>`;
               };
@@ -1369,7 +1392,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                     <YAxis tick={{ fontSize: 10, fill: "#64748b" }} allowDecimals={false} />
                     <RechartsTooltip
                       formatter={(val: any, _name: any, item: any) => [
-                        `${val} estudiantes (Regulares: ${item.payload.regulares ?? 0}, Becados: ${item.payload.becados ?? 0}, Abandonos: ${item.payload.abandonos ?? 0}, Congelados: ${item.payload.congelados ?? 0})`,
+                        `${val} estudiantes (Regulares: ${item.payload.regulares ?? 0}, Becados: ${item.payload.becados ?? 0}, Abandonos: ${item.payload.abandonos ?? 0}, Congelados: ${item.payload.congelados ?? 0}, Egresados: ${item.payload.egresados ?? 0})`,
                         "Total Matriculados",
                       ]}
                       labelFormatter={(l: any, payload: any) => {
@@ -1441,6 +1464,10 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #bae6fd" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#0284c7", textTransform: "uppercase" }}>Congela (Congelado)</div>
                 <div style={{ fontSize: 16, fontWeight: 900, color: "#0369a1" }}>{comp1DataFiltrada.reduce((s, x) => s + Number(x.congelados ?? 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #99f6e4" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#0d9488", textTransform: "uppercase" }}>Egresados</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0f766e" }}>{comp1DataFiltrada.reduce((s, x) => s + Number(x.egresados ?? 0), 0)}</div>
               </div>
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#0d9488", textTransform: "uppercase" }}>Carreras</div>
@@ -1596,7 +1623,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                     <YAxis tick={{ fontSize: 10, fill: "#64748b" }} allowDecimals={false} />
                     <RechartsTooltip
                       formatter={(val: any, _name: any, item: any) => [
-                        `${val} estudiantes (Regulares: ${item.payload.regulares ?? 0}, Becados: ${item.payload.becados ?? 0}, Abandonos: ${item.payload.abandonos ?? 0}, Congelados: ${item.payload.congelados ?? 0})`,
+                        `${val} estudiantes (Regulares: ${item.payload.regulares ?? 0}, Becados: ${item.payload.becados ?? 0}, Abandonos: ${item.payload.abandonos ?? 0}, Congelados: ${item.payload.congelados ?? 0}, Egresados: ${item.payload.egresados ?? 0})`,
                         "Total Matriculados",
                       ]}
                       labelFormatter={(l: any, payload: any) => {
@@ -1668,6 +1695,10 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #bae6fd" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#0284c7", textTransform: "uppercase" }}>Congela (Congelado)</div>
                 <div style={{ fontSize: 16, fontWeight: 900, color: "#0369a1" }}>{comp2DataFiltrada.reduce((s, x) => s + Number(x.congelados ?? 0), 0)}</div>
+              </div>
+              <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #99f6e4" }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: "#0d9488", textTransform: "uppercase" }}>Egresados</div>
+                <div style={{ fontSize: 16, fontWeight: 900, color: "#0f766e" }}>{comp2DataFiltrada.reduce((s, x) => s + Number(x.egresados ?? 0), 0)}</div>
               </div>
               <div style={{ background: "#fff", borderRadius: 10, padding: "8px 10px", border: "1px solid #e2e8f0" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#0d9488", textTransform: "uppercase" }}>Carreras</div>
@@ -1849,6 +1880,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                   { key: "inscritos", label: "Inscritos", icon: Users, color: AZUL },
                   { key: "abandonos", label: "Abandonos", icon: UserX, color: ROJO_ALERTA },
                   { key: "activos", label: "Activos al Cierre", icon: UserCheck, color: VERDE_ACTIVO },
+                  { key: "egresados", label: "Egresados", icon: GraduationCap, color: "#0d9488" },
                   { key: "congelados", label: "Congela (Congelado)", icon: Snowflake, color: "#0284c7" },
                   { key: "retirados", label: "Retirado", icon: UserX, color: "#d97706" },
                   { key: "inactivos", label: "Inactivo (Faltas)", icon: ShieldAlert, color: "#64748b" },
@@ -2009,7 +2041,7 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                             <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>Tipo</th>
                           </>
                         )}
-                        {["activos", "congelados", "retirados", "inactivos", "licencias"].includes(modalTab) && (
+                        {["activos", "egresados", "congelados", "retirados", "inactivos", "licencias"].includes(modalTab) && (
                           <th style={{ padding: "10px 14px", borderBottom: "1px solid #e2e8f0" }}>
                             {modalTab === "activos" ? "Estado al Cierre" : "Estado"}
                           </th>
@@ -2072,6 +2104,13 @@ export function DashboardAcademico({ modo = "dashboard" }: { modo?: "dashboard" 
                               <td style={{ padding: "10px 14px" }}>
                                 <span style={{ background: "#d1fae5", color: "#065f46", borderRadius: 20, padding: "2px 10px", fontSize: 10, fontWeight: 800 }}>
                                   {est.estado_cierre || "Activo"}
+                                </span>
+                              </td>
+                            )}
+                            {modalTab === "egresados" && (
+                              <td style={{ padding: "10px 14px" }}>
+                                <span style={{ background: "#ccfbf1", color: "#0f766e", borderRadius: 20, padding: "2px 10px", fontSize: 10, fontWeight: 800 }}>
+                                  {est.estado_cierre || "Egresado"}
                                 </span>
                               </td>
                             )}

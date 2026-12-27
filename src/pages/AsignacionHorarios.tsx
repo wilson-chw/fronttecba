@@ -3341,8 +3341,8 @@ export function AsignacionHorariosPage() {
                   </div>
                 </div>
 
-                {/* Métricas del período en 4 tarjetas */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {/* Métricas del período en 5 tarjetas */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                   <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-center">
                     <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">
                       Inscritos
@@ -3379,6 +3379,18 @@ export function AsignacionHorariosPage() {
                     </p>
                   </div>
 
+                  <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-3 text-center">
+                    <span className="text-[10px] font-bold text-teal-800 uppercase tracking-wider block">
+                      Egresados
+                    </span>
+                    <span className="text-xl font-black text-teal-900">
+                      {resumenCierre?.total_egresados ?? 0}
+                    </span>
+                    <p className="text-[10px] text-teal-700 mt-0.5">
+                      Finalizaron estudios
+                    </p>
+                  </div>
+
                   <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center">
                     <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
                       Total Alumnos
@@ -3397,7 +3409,7 @@ export function AsignacionHorariosPage() {
                   <div className="rounded-xl border border-slate-200 overflow-hidden">
                     <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600 flex justify-between items-center">
                       <span>Distribución por Carreras ({resumenCierre.carreras.length})</span>
-                      <span className="text-[10px] text-slate-400 font-normal">Inscritos / Abandonos / Congelados</span>
+                      <span className="text-[10px] text-slate-400 font-normal">Inscritos / Abandonos / Congelados / Egresados</span>
                     </div>
                     <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 text-xs">
                       {resumenCierre.carreras.map((c) => (
@@ -3417,6 +3429,11 @@ export function AsignacionHorariosPage() {
                             {c.congelados > 0 ? (
                               <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-amber-700 font-bold border border-amber-200" title="Congelados">
                                 {c.congelados} cong.
+                              </span>
+                            ) : null}
+                            {(c.egresados ?? 0) > 0 ? (
+                              <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-teal-700 font-bold border border-teal-200" title="Egresados">
+                                {c.egresados} egr.
                               </span>
                             ) : null}
                             <span className="text-slate-600 font-bold">
@@ -3441,6 +3458,9 @@ export function AsignacionHorariosPage() {
                     </li>
                     <li>
                       <strong>Estudiantes en Abandono ({resumenCierre?.total_abandonos ?? 0}):</strong> Se mantendrán intactos en <em>"Abandono"</em> para resguardar el historial de deserción.
+                    </li>
+                    <li>
+                      <strong>Estudiantes Egresados ({resumenCierre?.total_egresados ?? 0}):</strong> Conservarán el estado <em>"Egresado"</em> porque finalizaron sus estudios; no pasan a Pendiente de Matrícula.
                     </li>
                     <li>
                       <strong>Historial Académico:</strong> Las calificaciones, asistencias y materias de este ciclo quedan selladas y consolidadas de forma permanente.
