@@ -50,6 +50,7 @@ import {
   fetchTurnos,
   updateEstudiante,
   upsertBecaActiva,
+  resolveUploadUrl,
 } from "../api/client";
 import { api } from "../api/client";
 import { getUserRoleCode, ROLE_ADMIN, ROLE_ASISTENTE_ACADEMICO } from "../auth/roles";
@@ -1023,7 +1024,7 @@ export function EstudiantesPage() {
                       <div className="flex items-center gap-2.5">
                         {item.foto_perfil_url ? (
                           <img
-                            src={item.foto_perfil_url}
+                            src={resolveUploadUrl(item.foto_perfil_url) ?? undefined}
                             alt={item.nombres}
                             className="h-8 w-8 rounded-full object-cover border border-orange-200 shrink-0"
                             onError={(e) => { e.currentTarget.style.display = "none"; }}
@@ -1658,7 +1659,7 @@ export function EstudiantesPage() {
                               </p>
                               <p className="mt-0.5">
                                 {becaActiva.documento_url ? (
-                                  <a href={becaActiva.documento_url} target="_blank" rel="noreferrer" className="font-semibold underline">
+                                  <a href={resolveUploadUrl(becaActiva.documento_url) ?? "#"} target="_blank" rel="noreferrer" className="font-semibold underline">
                                     Ver documento de beca
                                   </a>
                                 ) : (

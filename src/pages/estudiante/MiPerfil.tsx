@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { api } from "../../api/client";
+import { api, resolveUploadUrl } from "../../api/client";
 import {
   AlertCircle,
   Award,
@@ -1083,7 +1083,7 @@ export function MiPerfilPage() {
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   {cargado && (
                     <a
-                      href={docItem.url}
+                      href={resolveUploadUrl(docItem.url) ?? "#"}
                       target="_blank"
                       rel="noreferrer"
                       title="Ver documento"

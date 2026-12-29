@@ -1291,7 +1291,7 @@ export function MatriculacionesPage() {
                               }}
                             >
                               {item.foto_perfil_url ? (
-                                <img src={item.foto_perfil_url} alt="" className="h-8 w-8 rounded-md object-cover" />
+                                <img src={resolveUploadUrl(item.foto_perfil_url) ?? undefined} alt="" className="h-8 w-8 rounded-md object-cover" />
                               ) : (
                                 <span className="grid h-8 w-8 place-items-center rounded-md bg-slate-100 text-[10px] font-bold text-slate-500">
                                   {item.nombre_completo.charAt(0)}
@@ -1316,7 +1316,7 @@ export function MatriculacionesPage() {
                     <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-4">
                       <div className="flex items-start gap-3">
                         {student.foto_perfil_url ? (
-                          <img src={student.foto_perfil_url} alt="" className="h-14 w-14 rounded-lg object-cover" />
+                          <img src={resolveUploadUrl(student.foto_perfil_url) ?? undefined} alt="" className="h-14 w-14 rounded-lg object-cover" />
                         ) : (
                           <span className="grid h-14 w-14 place-items-center rounded-lg bg-white text-slate-400">
                             <UserRound size={22} />

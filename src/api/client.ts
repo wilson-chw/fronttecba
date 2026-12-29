@@ -57,16 +57,27 @@ const TOKEN_KEY = "sge_tecba_token";
 const USER_KEY  = "sge_tecba_user";
 const REALTIME_URL = import.meta.env.VITE_REALTIME_URL ?? `${API_URL.replace(/\/api\/v1$/, "")}/api/v1/realtime/stream`;
 
+/**
+ * Base del backend sin el sufijo `/api/v1`.
+ * En producción la API vive en `https://sgetecba.tecba.tech/api/api/v1`,
+ * por lo que los archivos estáticos `/uploads/...` se sirven en
+ * `https://sgetecba.tecba.tech/api/uploads/...` (no en la raíz del frontend).
+ */
+const BACKEND_BASE_URL = (() => {
+  const base = API_URL.replace(/\/api\/v1\/?$/i, "").replace(/\/$/, "");
+  try {
+    const parsed = new URL(base || "/", window.location.origin);
+    return `${parsed.origin}${parsed.pathname}`.replace(/\/$/, "");
+  } catch {
+    return base;
+  }
+})();
+
 /** Convierte las rutas relativas de archivos (/uploads/...) en URLs absolutas al backend. */
 export function resolveUploadUrl(path?: string | null): string | null {
   if (!path) return null;
   if (/^(https?:|data:|blob:)/i.test(path)) return path;
-  try {
-    const origin = new URL(API_URL, window.location.origin).origin;
-    return `${origin}${path.startsWith("/") ? "" : "/"}${path}`;
-  } catch {
-    return path;
-  }
+  return `${BACKEND_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 }
 
 export const api = axios.create({ baseURL: API_URL, timeout: 30000 });

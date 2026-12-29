@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { X, FileText, Download, ExternalLink, Upload, CheckCircle2, AlertCircle, Eye, User, GraduationCap, Award } from "lucide-react";
 import type { Estudiante } from "../types/api";
-import { fetchFotosEstudiante, uploadFotoEstudiante, downloadFichaInscripcionPdf } from "../api/client";
+import { fetchFotosEstudiante, uploadFotoEstudiante, downloadFichaInscripcionPdf, resolveUploadUrl } from "../api/client";
 
 interface Props {
   estudiante: Estudiante | null;
@@ -74,7 +74,7 @@ export function ModalDocumentosEstudiante({ estudiante, onClose, onDocumentoActu
     }
   };
 
-  const currentUrl = fotos[activeTab];
+  const currentUrl = resolveUploadUrl(fotos[activeTab]);
 
   const tabs: { key: TabTipo; label: string; icon: React.ReactNode; count: boolean }[] = [
     { key: "ci", label: "Cédula de Identidad", icon: <Eye size={14} />, count: Boolean(fotos.ci) },

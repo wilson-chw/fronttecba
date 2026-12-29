@@ -28,6 +28,7 @@ import {
   fetchPeriodosLista,
   fetchPensum,
   fetchBecaEstudianteCaja,
+  resolveUploadUrl,
   guardarPlanPago,
   descargarPlanPagoRegistrado,
   eliminarPagosAnticiposEstudiante,
@@ -1558,7 +1559,7 @@ export function PlanPagoCajeraPage() {
                     <div className="flex items-center gap-3">
                       {est.foto_perfil_url ? (
                         <img
-                          src={est.foto_perfil_url}
+                          src={resolveUploadUrl(est.foto_perfil_url) ?? undefined}
                           alt={est.nombre_completo}
                           className="h-9 w-9 shrink-0 rounded-lg border border-emerald-200 object-cover"
                           onError={(e) => { e.currentTarget.style.display = "none"; }}
@@ -1608,7 +1609,7 @@ export function PlanPagoCajeraPage() {
                 <div className="flex min-w-0 items-center gap-3">
                   {selectedStudent.foto_perfil_url ? (
                     <img
-                      src={selectedStudent.foto_perfil_url}
+                      src={resolveUploadUrl(selectedStudent.foto_perfil_url) ?? undefined}
                       alt={selectedStudent.nombre_completo}
                       className="h-14 w-14 shrink-0 rounded-xl border border-emerald-200 object-cover"
                       onError={(e) => { e.currentTarget.style.display = "none"; }}
@@ -2033,7 +2034,7 @@ export function PlanPagoCajeraPage() {
 
                   <p className="mt-1.5 text-[10px] text-slate-600">
                     {becaEstudiante.documento_url ? (
-                      <a href={becaEstudiante.documento_url} target="_blank" rel="noreferrer" className="font-bold text-violet-700 underline">
+                      <a href={resolveUploadUrl(becaEstudiante.documento_url) ?? "#"} target="_blank" rel="noreferrer" className="font-bold text-violet-700 underline">
                         Ver documento de beca
                       </a>
                     ) : (
@@ -3050,7 +3051,7 @@ export function PlanPagoCajeraPage() {
                     className="block w-full text-[10px] text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-violet-50 file:px-2 file:py-1.5 file:text-[10px] file:font-bold file:text-violet-700"
                   />
                   {becaPlanDocumentoUrl && (
-                    <a href={becaPlanDocumentoUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-violet-700 underline">
+                    <a href={resolveUploadUrl(becaPlanDocumentoUrl) ?? "#"} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-violet-700 underline">
                       <FileText size={11} /> Ver documento actual
                     </a>
                   )}

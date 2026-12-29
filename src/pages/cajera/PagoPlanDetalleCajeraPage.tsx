@@ -964,7 +964,7 @@ export function PagoPlanDetalleCajeraPage() {
               <div className="relative flex items-center gap-3">
                 {plan.foto_perfil_url ? (
                   <img
-                    src={plan.foto_perfil_url}
+                    src={resolveUploadUrl(plan.foto_perfil_url) ?? undefined}
                     alt={plan.nombre_completo ?? "Estudiante"}
                     className="h-14 w-14 rounded-2xl border-2 border-white/20 object-cover shadow-lg"
                     onError={(e) => { e.currentTarget.style.display = "none"; }}
@@ -1930,7 +1930,7 @@ export function PagoPlanDetalleCajeraPage() {
                   <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Documento de beca</label>
                   <input type="file" accept="image/*,application/pdf" onChange={(e) => setBecaArchivo(e.target.files?.[0] ?? null)} className="block w-full text-[10px] text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-sky-50 file:px-2 file:py-1.5 file:text-[10px] file:font-bold file:text-sky-700" />
                   {becaDocumentoUrl && (
-                    <a href={becaDocumentoUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-sky-700 underline">
+                    <a href={resolveUploadUrl(becaDocumentoUrl) ?? "#"} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-sky-700 underline">
                       <FileText size={11} /> Ver documento actual
                     </a>
                   )}
