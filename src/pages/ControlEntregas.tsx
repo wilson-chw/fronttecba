@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Calendar,
   Check,
@@ -49,8 +49,12 @@ export function ControlEntregasPage() {
   const [tab, setTab] = useState<"plazos" | "cumplimiento">("cumplimiento");
 
   // Catálogos
-  const [periodos, setPeriodos] = useState<{ id: number; nombre: string }[]>([]);
-  const [carreras, setCarreras] = useState<{ id: number; nombre: string }[]>([]);
+  const [periodos, setPeriodos] = useState<
+    { id: number; nombre: string; modalidad_academica_id?: number | null; modalidad_nombre?: string | null }[]
+  >([]);
+  const [carreras, setCarreras] = useState<
+    { id: number; nombre: string; modalidad_academica_id?: number | null; modalidad_nombre?: string | null }[]
+  >([]);
 
   // Pestaña 1: Plazos
   const [plazos, setPlazos] = useState<PlazoEntrega[]>([]);
@@ -206,6 +210,24 @@ export function ControlEntregasPage() {
       setExportandoPdf(false);
     }
   };
+
+  const carrerasFiltradas = useMemo(() => {
+    if (!filtroPeriodo) return carreras;
+    const pSel = periodos.find((p) => p.id === Number(filtroPeriodo));
+    if (!pSel) return carreras;
+    const modId = pSel.modalidad_academica_id;
+    const modNom = (pSel.modalidad_nombre || "").toLowerCase().trim();
+    if (modId == null && !modNom) return carreras;
+    return carreras.filter((c) => {
+      if (modId != null && c.modalidad_academica_id != null) {
+        return Number(c.modalidad_academica_id) === Number(modId);
+      }
+      if (modNom && c.modalidad_nombre) {
+        return c.modalidad_nombre.toLowerCase().trim() === modNom;
+      }
+      return false;
+    });
+  }, [carreras, periodos, filtroPeriodo]);
 
   const countATiempo = items.filter((i) => i.estado_entrega === "A_TIEMPO").length;
   const countRetrasado = items.filter((i) => i.estado_entrega === "RETRASADO").length;
@@ -588,13 +610,16 @@ export function ControlEntregasPage() {
 
               <select
                 value={filtroPeriodo}
-                onChange={(e) => setFiltroPeriodo(e.target.value)}
+                onChange={(e) => {
+                  setFiltroPeriodo(e.target.value);
+                  setFiltroCarrera("");
+                }}
                 className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"
               >
                 <option value="">Todos los períodos</option>
                 {periodos.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.nombre}
+                    {p.modalidad_nombre ? `[${p.modalidad_nombre}] ` : ""}{p.nombre}
                   </option>
                 ))}
               </select>
@@ -605,7 +630,7 @@ export function ControlEntregasPage() {
                 className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"
               >
                 <option value="">Todas las carreras</option>
-                {carreras.map((c) => (
+                {carrerasFiltradas.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.nombre}
                   </option>

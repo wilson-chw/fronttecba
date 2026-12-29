@@ -77,6 +77,22 @@ export function CalificacionesAdminPage() {
     }
   };
 
+  const carrerasFiltradas = useMemo(() => {
+    if (!selectedPeriodo) return [];
+    const modId = selectedPeriodo.modalidad_academica_id;
+    const modNombre = String(selectedPeriodo.modalidad_nombre || "").trim().toLowerCase();
+    if (modId == null && !modNombre) return carreras;
+    return carreras.filter((c) => {
+      if (modId != null && c.modalidad_academica_id != null) {
+        return Number(c.modalidad_academica_id) === Number(modId);
+      }
+      if (modNombre && c.modalidad_nombre) {
+        return c.modalidad_nombre.trim().toLowerCase() === modNombre;
+      }
+      return false;
+    });
+  }, [carreras, selectedPeriodo]);
+
   const nivelesDisponibles = useMemo(() => {
     const map = new Map<string, number>();
     for (const o of ofertas) {
@@ -236,24 +252,58 @@ export function CalificacionesAdminPage() {
           ))}
         </div>
       ) : !selectedCarrera ? (
-        /* Paso 2: Carreras */
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {carreras.map((c) => (
+        /* Paso 2: Carreras filtradas por modalidad del período */
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
+            <span className="font-semibold text-slate-600">
+              {selectedPeriodo.modalidad_nombre
+                ? `Mostrando carreras de modalidad ${selectedPeriodo.modalidad_nombre} (${carrerasFiltradas.length})`
+                : `Mostrando carreras disponibles (${carrerasFiltradas.length})`}
+            </span>
             <button
-              key={c.id}
               type="button"
-              onClick={() => void handleSelectCarrera(c)}
-              className="group flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-orange-400 hover:shadow-md"
+              onClick={() => {
+                setSelectedPeriodo(null);
+                setSelectedCarrera(null);
+                setSelectedNivel(null);
+                setSelectedOferta(null);
+                setOfertas([]);
+                setNotas([]);
+              }}
+              className="inline-flex items-center gap-1 font-bold text-slate-600 hover:text-orange-600"
             >
-              <div className="rounded-xl bg-slate-100 p-2.5 text-slate-700 group-hover:bg-orange-600 group-hover:text-white">
-                <GraduationCap className="h-5 w-5" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-slate-800">{c.nombre}</p>
-                <p className="mt-0.5 text-xs text-slate-500">{c.codigo}</p>
-              </div>
+              <ArrowLeft className="h-3.5 w-3.5" /> Cambiar período
             </button>
-          ))}
+          </div>
+
+          {carrerasFiltradas.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
+              No hay carreras registradas para la modalidad{" "}
+              {selectedPeriodo.modalidad_nombre || "del período seleccionado"}.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {carrerasFiltradas.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => void handleSelectCarrera(c)}
+                  className="group flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-orange-400 hover:shadow-md"
+                >
+                  <div className="rounded-xl bg-slate-100 p-2.5 text-slate-700 group-hover:bg-orange-600 group-hover:text-white">
+                    <GraduationCap className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-slate-800">{c.nombre}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {c.codigo}
+                      {c.modalidad_nombre ? ` • ${c.modalidad_nombre}` : ""}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       ) : !selectedNivel ? (
         /* Paso 3: Semestre / Año */

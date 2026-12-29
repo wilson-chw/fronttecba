@@ -315,6 +315,24 @@ export function AsistenciasPage() {
     return { total, confirmadas, porConfirmar, ausentes };
   }, [sesionesHoy]);
 
+  const carrerasHoyFiltradas = useMemo(() => {
+    if (!filtroPeriodoHoy) return carreras;
+    const pSel = periodos.find((p) => p.id === Number(filtroPeriodoHoy));
+    if (!pSel) return carreras;
+    const modId = pSel.modalidad_academica_id;
+    const modNom = (pSel.modalidad_nombre || "").toLowerCase().trim();
+    if (modId == null && !modNom) return carreras;
+    return carreras.filter((c) => {
+      if (modId != null && c.modalidad_academica_id != null) {
+        return Number(c.modalidad_academica_id) === Number(modId);
+      }
+      if (modNom && c.modalidad_nombre) {
+        return c.modalidad_nombre.toLowerCase().trim() === modNom;
+      }
+      return false;
+    });
+  }, [carreras, periodos, filtroPeriodoHoy]);
+
   const sesionesHoyFiltradas = useMemo(() => {
     return sesionesHoy.filter((s) => {
       if (filtroPeriodoHoy && s.periodo_academico_id !== filtroPeriodoHoy) return false;
@@ -1554,7 +1572,11 @@ export function AsistenciasPage() {
                 {/* Filtro Período */}
                 <select
                   value={filtroPeriodoHoy}
-                  onChange={(e) => setFiltroPeriodoHoy(e.target.value ? Number(e.target.value) : "")}
+                  onChange={(e) => {
+                    const nextId = e.target.value ? Number(e.target.value) : "";
+                    setFiltroPeriodoHoy(nextId);
+                    setFiltroCarreraHoy("");
+                  }}
                   className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-slate-50"
                 >
                   <option value="">-- Todos los períodos --</option>
@@ -1572,7 +1594,7 @@ export function AsistenciasPage() {
                   className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-400 bg-slate-50"
                 >
                   <option value="">-- Todas las carreras --</option>
-                  {carreras.map((c) => (
+                  {carrerasHoyFiltradas.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nombre}
                     </option>
